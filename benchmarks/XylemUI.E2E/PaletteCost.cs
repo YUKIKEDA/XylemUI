@@ -237,7 +237,7 @@ internal static class PaletteCost
             _context = new TextContext(_fonts);
             _tree = new UiTree(_context);
             _tree.SetTextEditing(TextEditingSettings.Default with { CaretBlink = null });
-            _tree.Animations.ReduceMotion = true;
+            _tree.MainWindow.Animations.ReduceMotion = true;
             NodeHandle root = _tree.CreateNode(new LayoutStyle());
             _frames = new WindowFrames(_tree, root, new NoTarget(), _atlas, new NoScheduler(), default);
             _input = new WindowInput(_tree, _frames, new NoPlatform());
@@ -278,7 +278,7 @@ internal static class PaletteCost
             _input.SetActive(true);
             _frames.Resize(new Size(1_280, 800), 1);
             _frames.RunFrame();
-            if (!_tree.Focus.Focus(_target))
+            if (!_tree.MainWindow.Focus.Focus(_target))
             {
                 throw new InvalidOperationException("The node did not take the focus.");
             }
@@ -297,7 +297,7 @@ internal static class PaletteCost
 
         public void RequireOpen(bool open)
         {
-            if (_open.Get() != open || _tree.Popups.Count > 0 != open)
+            if (_open.Get() != open || _tree.MainWindow.Popups.Count > 0 != open)
             {
                 throw new InvalidOperationException(open ? "The palette did not open." : "Esc did not close the palette.");
             }
@@ -403,7 +403,7 @@ internal static class PaletteCost
         // names assistive technology reads; 0 when the palette shows that nothing matches.
         public int Matches()
         {
-            _tree.Accessibility.Start();
+            _tree.MainWindow.Accessibility.Start();
             int count = 0;
             string? last = null;
             while (SelectedName() is { } name && name != last)
@@ -419,8 +419,8 @@ internal static class PaletteCost
 
         private string? SelectedName()
         {
-            _tree.Accessibility.Update();
-            return Find(_tree.Accessibility.Root!);
+            _tree.MainWindow.Accessibility.Update();
+            return Find(_tree.MainWindow.Accessibility.Root!);
 
             static string? Find(AccessibilityNode node)
             {
@@ -569,7 +569,7 @@ internal static class PaletteCost
     {
         public void Draw(ReadOnlySpan<DisplayList> lists, Color clearColor, GlyphAtlas atlas, TextureCache images) { }
 
-        public void Present() { }
+        public PresentResult Present() => PresentResult.Shown;
     }
 
     private sealed class NoScheduler : IFrameScheduler

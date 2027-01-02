@@ -11,21 +11,21 @@ namespace XylemUI;
 /// </summary>
 internal sealed class NodeWriter
 {
+    private readonly UiWindow _window;
     private readonly UiTree _tree;
     private readonly Utf8JsonWriter _json;
 
     /// <summary>
-    /// Initializes a new instance of the <see cref="NodeWriter"/> class, and brings the accessibility tree up to date, which it makes
-    /// when no assistive technology has asked for it yet.
+    /// Initializes a new instance of the <see cref="NodeWriter"/> class, and brings the accessibility tree up to date.
     /// </summary>
-    /// <param name="tree">The tree.</param>
+    /// <param name="window">The window, whose accessibility tree the caller holds (<see cref="AccessibilityReader"/>).</param>
     /// <param name="json">Where the nodes go.</param>
-    public NodeWriter(UiTree tree, Utf8JsonWriter json)
+    public NodeWriter(UiWindow window, Utf8JsonWriter json)
     {
-        _tree = tree;
+        _window = window;
+        _tree = window.Tree;
         _json = json;
-        tree.Accessibility.Start();
-        tree.Accessibility.Update();
+        window.Accessibility.Update();
     }
 
     /// <summary>
@@ -57,6 +57,23 @@ internal sealed class NodeWriter
 
         var node = new NodeHandle(index, generation);
         return tree.Nodes.IsAlive(node) ? node : throw new DevToolsException(DevToolsError.NotFound, "The node " + id + " is gone.");
+    }
+
+    /// <summary>
+    /// Writes a line of the app's code, as fields of the object that goes on: the full path of the file and the line, when the app's
+    /// symbols have them, and the method.
+    /// </summary>
+    /// <param name="place">The line.</param>
+    /// <param name="json">Where they go.</param>
+    public static void WritePlace(ChangePlace place, Utf8JsonWriter json)
+    {
+        if (place.File is { } file)
+        {
+            json.WriteString("file", file);
+            json.WriteNumber("line", place.Line);
+        }
+
+        json.WriteString("method", place.Method);
     }
 
     /// <summary>
@@ -111,7 +128,7 @@ internal sealed class NodeWriter
             _json.WriteString("testId", testId);
         }
 
-        if (_tree.Accessibility.Find(node) is { } accessible && !_tree.Accessibility.IsHidden(accessible))
+        if (_window.Accessibility.Find(node) is { } accessible && !_window.Accessibility.IsHidden(accessible))
         {
             _json.WriteString("role", accessible.Role.ToString());
             if (!string.IsNullOrEmpty(accessible.Name))
@@ -125,10 +142,17 @@ internal sealed class NodeWriter
             _json.WriteBoolean("hidden", true);
         }
 
+        if (_tree.PlaceOf(node) is { } place)
+        {
+            _json.WriteStartObject("madeAt");
+            WritePlace(place, _json);
+            _json.WriteEndObject();
+        }
+
         if (details)
         {
             WriteLayout(n.Layout.Style);
-            WriteLook(node, n.Visual, n.Pseudo, n.Text is not null);
+            WriteLook(node, n.Visual, _tree.WrittenStatesOf(node), n.Text is not null);
         }
 
         _json.WriteEndObject();
@@ -150,13 +174,6 @@ internal sealed class NodeWriter
             LengthKind.Percent => Text(value * 100) + "%",
             _ => kind.ToString(),
         };
-
-    private static string Text(Color color) =>
-        color.A == 255
-            ? string.Create(CultureInfo.InvariantCulture, $"#{color.R:X2}{color.G:X2}{color.B:X2}")
-            : string.Create(CultureInfo.InvariantCulture, $"#{color.R:X2}{color.G:X2}{color.B:X2}{color.A:X2}");
-
-    private static string Text(Paint paint) => paint.Gradient is null ? Text(paint.Color) : "Gradient";
 
     // JSON has no NaN and no infinity.
     private void Number(string name, float value)
@@ -241,6 +258,9 @@ internal sealed class NodeWriter
             case LayoutAlgorithm.Cells:
                 _json.WriteString("algorithm", "Cells");
                 break;
+            case LayoutAlgorithm.Spans:
+                _json.WriteString("algorithm", "Spans");
+                break;
             case LayoutAlgorithm.Viewbox { Fit: var fit }:
                 _json.WriteString("algorithm", "Viewbox");
                 _json.WriteString("fit", fit.ToString());
@@ -310,12 +330,12 @@ internal sealed class NodeWriter
         _json.WriteStartObject("look");
         if (visual?.Background is { } background)
         {
-            _json.WriteString("background", Text(background));
+            _json.WriteString("background", StyleValues.Of(background));
         }
 
         if (visual?.BorderPaint is { } border)
         {
-            _json.WriteString("borderPaint", Text(border));
+            _json.WriteString("borderPaint", StyleValues.Of(border));
         }
 
         if (visual is not null && visual.Radii != default)
@@ -331,7 +351,7 @@ internal sealed class NodeWriter
         if (visual?.Shadow is { } shadow)
         {
             _json.WriteStartObject("shadow");
-            _json.WriteString("color", Text(shadow.Color));
+            _json.WriteString("color", StyleText.Of(shadow.Color));
             Number("x", shadow.Offset.X);
             Number("y", shadow.Offset.Y);
             Number("blur", shadow.BlurRadius);
@@ -340,6 +360,7 @@ internal sealed class NodeWriter
             _json.WriteEndObject();
         }
 
+        WriteTextShadows(visual?.TextShadows);
         Number("opacity", visual?.Opacity ?? 1);
         if (visual?.Transform is { } transform)
         {
@@ -366,9 +387,10 @@ internal sealed class NodeWriter
             Number("lineHeight", text.LineHeight);
             if (text.Color is { } color)
             {
-                _json.WriteString("color", Text(color));
+                _json.WriteString("color", StyleText.Of(color));
             }
 
+            WriteTextShadows(text.Shadows);
             _json.WriteEndObject();
         }
 
@@ -378,5 +400,27 @@ internal sealed class NodeWriter
         }
 
         _json.WriteEndObject();
+    }
+
+    // The shadows of text a node says; an empty array for none on purpose, and nothing where it takes the ones around it.
+    private void WriteTextShadows(TextShadows? shadows)
+    {
+        if (shadows is null)
+        {
+            return;
+        }
+
+        _json.WriteStartArray("textShadows");
+        foreach (TextShadow shadow in shadows)
+        {
+            _json.WriteStartObject();
+            _json.WriteString("color", StyleText.Of(shadow.Color));
+            Number("x", shadow.Offset.X);
+            Number("y", shadow.Offset.Y);
+            Number("blur", shadow.BlurRadius);
+            _json.WriteEndObject();
+        }
+
+        _json.WriteEndArray();
     }
 }

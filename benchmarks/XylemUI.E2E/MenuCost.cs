@@ -186,9 +186,9 @@ internal static class MenuCost
             // counts in the order of Tab.
             if (kind != MenuKind.Plain)
             {
-                _ = _tree.Focus.MoveToTabEnd(last: false);
-                _ = _tree.Focus.MoveInTabOrder(backward: false);
-                if (!_tree.Actions.IsAvailable(_tree.Focus.Focused, Actions[0].Action))
+                _ = _tree.MainWindow.Focus.MoveToTabEnd(last: false);
+                _ = _tree.MainWindow.Focus.MoveInTabOrder(backward: false);
+                if (!_tree.MainWindow.Actions.IsAvailable(_tree.MainWindow.Focus.Focused, Actions[0].Action))
                 {
                     throw new InvalidOperationException("The todo's field did not take the focus.");
                 }
@@ -197,7 +197,7 @@ internal static class MenuCost
             _frames.RunFrame();
         }
 
-        public int Rows => _tree.Keymap.Rows.Length;
+        public int Rows => _tree.MainWindow.Keymap.Rows.Length;
 
         // The median microseconds and the bytes of one read of each of the 10 actions at the focused node, the menu closed.
         public (double Us, double Bytes) TimeRead(Action<Element, IAction> read)
@@ -266,9 +266,9 @@ internal static class MenuCost
             }
 
             // Each input moves the focus to another item; one that did not would time nothing.
-            NodeHandle focused = _tree.Focus.Focused;
+            NodeHandle focused = _tree.MainWindow.Focus.Focused;
             Frame(input);
-            if (_tree.Focus.Focused == focused || _tree.Popups.PopupContaining(_tree.Focus.Focused) is null)
+            if (_tree.MainWindow.Focus.Focused == focused || _tree.MainWindow.Popups.PopupContaining(_tree.MainWindow.Focus.Focused) is null)
             {
                 throw new InvalidOperationException("The input did not move the focus between the menu's items.");
             }
@@ -386,7 +386,7 @@ internal static class MenuCost
     {
         public void Draw(ReadOnlySpan<DisplayList> lists, Color clearColor, GlyphAtlas atlas, TextureCache images) { }
 
-        public void Present() { }
+        public PresentResult Present() => PresentResult.Shown;
     }
 
     private sealed class NoScheduler : IFrameScheduler

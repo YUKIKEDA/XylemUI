@@ -18,15 +18,15 @@ internal static unsafe class QuadShaders
     public const int StateRows = 3 + (4 * DisplayList.MaxRoundedClips);
 
     /// <summary>
-    /// Makes the vertex shader of the commands outside every state, and its input layout.
+    /// Makes a vertex shader of commands outside every state, and its input layout.
     /// </summary>
     /// <param name="device">The device.</param>
+    /// <param name="bytecode">The shader: the paths' or the other commands'.</param>
     /// <param name="inputLayout">The input layout: the elements of an instance.</param>
     /// <returns>The shader; the caller releases it and the layout.</returns>
     /// <exception cref="InvalidOperationException">Direct3D could not make the shader or its input layout.</exception>
-    public static ID3D11VertexShader* CreateVertexShader(ID3D11Device* device, out ID3D11InputLayout* inputLayout)
+    public static ID3D11VertexShader* CreateVertexShader(ID3D11Device* device, ReadOnlySpan<byte> bytecode, out ID3D11InputLayout* inputLayout)
     {
-        ReadOnlySpan<byte> bytecode = QuadShaderBytecode.Vertex;
         fixed (byte* code = bytecode)
         {
             nuint size = (nuint)bytecode.Length;
@@ -54,18 +54,18 @@ internal static unsafe class QuadShaders
     }
 
     /// <summary>
-    /// Makes the vertex shader of the commands inside a clip or a transform, and its input layout: the instance's elements
+    /// Makes a vertex shader of commands inside a clip or a transform, and its input layout: the instance's elements
     /// and, from the second vertex buffer, its state and text scale.
     /// </summary>
     /// <param name="device">The device.</param>
+    /// <param name="bytecode">The shader: the paths' or the other commands'.</param>
     /// <param name="inputLayout">The input layout.</param>
     /// <returns>The shader; the caller releases it and the layout.</returns>
     /// <exception cref="InvalidOperationException">
     /// Direct3D could not make the shader or its input layout; nothing made is kept.
     /// </exception>
-    public static ID3D11VertexShader* CreateStatedVertexShader(ID3D11Device* device, out ID3D11InputLayout* inputLayout)
+    public static ID3D11VertexShader* CreateStatedVertexShader(ID3D11Device* device, ReadOnlySpan<byte> bytecode, out ID3D11InputLayout* inputLayout)
     {
-        ReadOnlySpan<byte> bytecode = QuadShaderBytecode.StatedVertex;
         fixed (byte* code = bytecode)
         {
             nuint size = (nuint)bytecode.Length;
@@ -107,6 +107,24 @@ internal static unsafe class QuadShaders
                 inputLayout = layout;
                 return shader;
             }
+        }
+    }
+
+    /// <summary>
+    /// Makes the vertex shader of stretched glyphs outside every state (row T14). It reads the instance as the first one does, so that
+    /// the input layout of <see cref="CreateVertexShader"/> serves both.
+    /// </summary>
+    /// <param name="device">The device.</param>
+    /// <returns>The shader; the caller releases it.</returns>
+    /// <exception cref="InvalidOperationException">Direct3D could not make the shader.</exception>
+    public static ID3D11VertexShader* CreateStretchedVertexShader(ID3D11Device* device)
+    {
+        ReadOnlySpan<byte> bytecode = QuadShaderBytecode.StretchedVertex;
+        fixed (byte* code = bytecode)
+        {
+            ID3D11VertexShader* shader;
+            HResults.ThrowIfFailed(device->CreateVertexShader(code, (nuint)bytecode.Length, null, &shader), "ID3D11Device::CreateVertexShader");
+            return shader;
         }
     }
 

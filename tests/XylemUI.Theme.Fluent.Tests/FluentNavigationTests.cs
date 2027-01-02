@@ -105,6 +105,112 @@ public sealed class FluentNavigationTests
     }
 
     /// <summary>
+    /// The separator between the items takes a whole number of pixels in each form of the view (row W3).
+    /// </summary>
+    /// <param name="mode">The view's form.</param>
+    /// <param name="open">Whether the pane is open.</param>
+    /// <param name="scale">The screen's scale.</param>
+    /// <param name="pixels">The separator's pixels.</param>
+    /// <remarks>
+    /// Preconditions:
+    /// - The view in one form, at 125 % or 150 %, whose third item is a separator.
+    ///
+    /// Steps:
+    /// - Pump; find the boxes without children that are between 0 and 3 thick and 20 or more long.
+    ///
+    /// Expected:
+    /// - The separator is among them, across the form's axis: 1 pixel thick at 125 % and 2 at 150 %.
+    /// </remarks>
+    [UiTheory]
+    [InlineData(NavigationViewMode.Left, true, 1.25f, 1)]
+    [InlineData(NavigationViewMode.Left, true, 1.5f, 2)]
+    [InlineData(NavigationViewMode.Left, false, 1.25f, 1)]
+    [InlineData(NavigationViewMode.Left, false, 1.5f, 2)]
+    [InlineData(NavigationViewMode.Top, true, 1.25f, 1)]
+    [InlineData(NavigationViewMode.Top, true, 1.5f, 2)]
+    public async Task Separator_IsWholePixelsThick(NavigationViewMode mode, bool open, float scale, int pixels)
+    {
+        await using Scene scene = await Scene.StartAsync(mode, scale: scale);
+        scene.PaneOpen.Set(open);
+        _ = scene.App.PumpAndSettle();
+
+        UiTree tree = scene.App.Tree;
+        var lines = new List<Rect>();
+        NodeHandle top = scene.Of("Home").Item;
+        while (!tree.Nodes.GetRef(top).Parent.IsNone)
+        {
+            top = tree.Nodes.GetRef(top).Parent;
+        }
+
+        Find(top);
+        bool vertical = mode == NavigationViewMode.Top;
+        Assert.Contains(lines, line => vertical == line.Height > line.Width);
+        Assert.All(lines.Where(line => vertical == line.Height > line.Width), line => Near(pixels, (vertical ? line.Width : line.Height) * scale));
+
+        void Find(NodeHandle node)
+        {
+            NodeHandle child = tree.Nodes.GetRef(node).FirstChild;
+            Rect rect = tree.Nodes.GetRef(node).Layout.Rect;
+            float thin = Math.Min(rect.Width, rect.Height);
+            if (child.IsNone && thin > 0 && thin < 3 && Math.Max(rect.Width, rect.Height) >= 20)
+            {
+                lines.Add(rect);
+            }
+
+            for (; !child.IsNone; child = tree.Nodes.GetRef(child).NextSibling)
+            {
+                Find(child);
+            }
+        }
+    }
+
+    /// <summary>
+    /// The pane that opens over the content leaves with its motion and is gone, with the list of its foot, whose items go before the
+    /// main list's (Issue #2116: the app ended when the leave did).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The view in the compact form, its pane closed, with motion; a main list and a foot. With no accessibility tree, or with one that
+    ///   is active from the start.
+    ///
+    /// Steps:
+    /// - Press the pane's button with the pointer, settle, and count the popups; press Space, on the button of the pane that opened;
+    ///   settle, and count them again. Do both once more.
+    ///
+    /// Expected:
+    /// - 1, 0, 1, 0; the app goes on, with the strip's items.
+    /// </remarks>
+    /// <param name="accessibility">Whether the accessibility tree is active.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task OverlayPane_ClosesWithItsMotion(bool accessibility)
+    {
+        await using Scene scene = await Scene.StartAsync(NavigationViewMode.LeftCompact, paneOpen: false);
+        HeadlessApp app = scene.App;
+        var popups = new List<int>();
+        if (accessibility)
+        {
+            _ = app.AccessibilityTree();
+        }
+
+        for (int i = 0; i < 2; i++)
+        {
+            Element button = app.FindByRole(SemanticsRole.Button)[0];
+            app.Pointer.Click(button);
+            _ = app.PumpAndSettle();
+            popups.Add(app.Popups.Count);
+            _ = app.Keyboard.Press(Key.Space);
+            _ = app.PumpAndSettle();
+            popups.Add(app.Popups.Count);
+        }
+
+        Assert.Equal([1, 0, 1, 0], popups);
+        Assert.True(app.Tree.Nodes.IsAlive(scene.Of("Home").Item));
+    }
+
+    /// <summary>
     /// In high contrast the selected item is Highlight with HighlightText, and its mark lies inside it.
     /// </summary>
     /// <remarks>
@@ -392,6 +498,78 @@ public sealed class FluentNavigationTests
     }
 
     /// <summary>
+    /// The Fluent view passes the app's content for no selection to the primitive: it shows while no item is selected, and hides
+    /// while one is.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A Fluent view in the left form with nothing selected and a content for no selection that counts its makes.
+    ///
+    /// Steps:
+    /// - Pump; read the makes and whether the content shows. Select Home; read whether it shows. Write null; read the makes and
+    ///   whether it shows.
+    ///
+    /// Expected:
+    /// - 1 and shown; hidden; 1 and shown.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task NoSelectionContent_PassesThrough()
+    {
+        Signal<string?> selected = Signal.Create<string?>(null);
+        int made = 0;
+        Element none = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+                Fluent
+                    .NavigationView(
+                        Signal.Create<IReadOnlyList<string>>(["Home"]),
+                        static s => s,
+                        static _ => Signal.Create<IReadOnlyList<string>>([]),
+                        static _ => false,
+                        selected,
+                        static look => Elements.Text(() => look.Item.Get()),
+                        static item => Elements.Text(() => item.Get()),
+                        options: new NavigationViewOptions<string, string>
+                        {
+                            Mode = NavigationViewMode.Left,
+                            NoSelectionContent = () =>
+                            {
+                                made++;
+                                return none = Box().Width(100).Height(100);
+                            },
+                        }
+                    )
+                    .Width(1100)
+                    .Height(500),
+            Options(Light)
+        );
+        _ = app.PumpAndSettle();
+        var seen = new List<string> { $"{made} {Shown()}" };
+        selected.Set("Home");
+        _ = app.PumpAndSettle();
+        seen.Add($"{Shown()}");
+        selected.Set(null);
+        _ = app.PumpAndSettle();
+        seen.Add($"{made} {Shown()}");
+
+        Assert.Equal(["1 True", "False", "1 True"], seen);
+
+        bool Shown()
+        {
+            for (NodeHandle at = none.Node; !at.IsNone; at = app.Tree.Nodes.GetRef(at).Parent)
+            {
+                if (app.Tree.Nodes.GetRef(at).HidesSubtree)
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+    }
+
+    /// <summary>
     /// The band's bar rests on the new item at once with less motion asked for, and when no item was selected before.
     /// </summary>
     /// <remarks>
@@ -545,7 +723,7 @@ public sealed class FluentNavigationTests
         _ = app.PumpAndSettle();
 
         theme.Set(dark);
-        int queued = app.Tree.LayoutRoots.Count;
+        int queued = app.Tree.MainWindow.LayoutRoots.Count;
         _ = app.PumpAndSettle();
         _ = PerformanceAssert.DoesNotAllocate(50, _ =>
         {
@@ -694,10 +872,13 @@ public sealed class FluentNavigationTests
             Signal<FluentTheme>? theme = null,
             bool golden = false,
             string? disabled = null,
-            float width = 1100
+            float width = 1100,
+            float scale = 1,
+            bool paneOpen = true
         )
         {
             var scene = new Scene { Selected = Signal.Create<string?>(selected) };
+            scene.PaneOpen.Set(paneOpen);
             IReadOnlyList<string> foot = ["Settings"];
             var options = new NavigationViewOptions<string, string>
             {
@@ -749,6 +930,7 @@ public sealed class FluentNavigationTests
                     Width = golden ? 480 : 1200,
                     Height = golden ? 440 : 600,
                     ReduceMotion = reduceMotion,
+                    Scale = scale,
                     Renderer = golden ? () => new WarpRenderer() : null,
                 }
             );

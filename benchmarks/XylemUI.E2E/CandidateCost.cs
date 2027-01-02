@@ -283,11 +283,11 @@ internal static class CandidateCost
             }
 
             _field = field.Node;
-            _tree.SetTextInput(_ime);
+            _tree.MainWindow.SetTextInput(_ime);
             _input.SetActive(true);
             _frames.Resize(new Size(800, 600), 1);
             _frames.RunFrame();
-            if (!_tree.Focus.Focus(_field))
+            if (!_tree.MainWindow.Focus.Focus(_field))
             {
                 throw new InvalidOperationException("The text field did not take the focus.");
             }
@@ -452,12 +452,12 @@ internal static class CandidateCost
         // count is the matches of the field's text (the composition included).
         private int Count()
         {
-            if (_open is null || !_open.Get() || _tree.Popups.Count == 0)
+            if (_open is null || !_open.Get() || _tree.MainWindow.Popups.Count == 0)
             {
                 return 0;
             }
 
-            if (_tree.Nodes.GetRef(_tree.Popups.Opened[0].Frame).Layout.Style.Hidden)
+            if (_tree.Nodes.GetRef(_tree.MainWindow.Popups.Opened[0].Frame).Layout.Style.Hidden)
             {
                 return 0;
             }
@@ -509,7 +509,7 @@ internal static class CandidateCost
     {
         public void Draw(ReadOnlySpan<DisplayList> lists, Color clearColor, GlyphAtlas atlas, TextureCache images) { }
 
-        public void Present() { }
+        public PresentResult Present() => PresentResult.Shown;
     }
 
     private sealed class NoScheduler : IFrameScheduler

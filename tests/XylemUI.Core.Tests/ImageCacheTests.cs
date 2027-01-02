@@ -64,15 +64,21 @@ public sealed class ImageCacheTests(UiThreadFixture ui)
                 }
 
                 _ = second.Show(Sized(10, 10));
-                Assert.Equal((3, 4), (first.Tree.Images.Count, second.Tree.Images.Count));
+                Assert.Equal((3, 4), (first.Tree.MainWindow.Images.Count, second.Tree.MainWindow.Images.Count));
 
                 ImageCache.MaximumCount = 2;
-                Assert.Equal((2, 2, 2, 2), (first.Cache.CountedCount, first.Tree.Images.Count, second.Cache.CountedCount, second.Tree.Images.Count));
+                Assert.Equal(
+                    (2, 2, 2, 2),
+                    (first.Cache.CountedCount, first.Tree.MainWindow.Images.Count, second.Cache.CountedCount, second.Tree.MainWindow.Images.Count)
+                );
                 using var third = new ImageScene();
                 Assert.Equal((2, 2), (ImageCache.MaximumCount, third.Cache.MaximumCount));
 
                 ImageCache.MaximumCount = 0;
-                Assert.Equal((0, 0, 0, 1), (first.Cache.CountedCount, first.Tree.Images.Count, second.Cache.CountedCount, second.Tree.Images.Count));
+                Assert.Equal(
+                    (0, 0, 0, 1),
+                    (first.Cache.CountedCount, first.Tree.MainWindow.Images.Count, second.Cache.CountedCount, second.Tree.MainWindow.Images.Count)
+                );
                 _ = Assert.Single(second.Draw());
             })
         );
@@ -108,17 +114,17 @@ public sealed class ImageCacheTests(UiThreadFixture ui)
                 ImageCache.MaximumBytes = 800;
                 Assert.Equal(
                     (800L, 2, 800L, 2),
-                    (first.Cache.CountedBytes, first.Tree.Images.Count, second.Cache.CountedBytes, second.Tree.Images.Count)
+                    (first.Cache.CountedBytes, first.Tree.MainWindow.Images.Count, second.Cache.CountedBytes, second.Tree.MainWindow.Images.Count)
                 );
 
                 using var third = new ImageScene();
                 Assert.Equal((800L, 800L), (ImageCache.MaximumBytes, third.Cache.MaximumBytes));
                 Shown large = third.Show(Sized(20, 20));
                 _ = Assert.Single(third.Draw());
-                Assert.Equal((0, 1), (third.Cache.CountedCount, third.Tree.Images.Count));
+                Assert.Equal((0, 1), (third.Cache.CountedCount, third.Tree.MainWindow.Images.Count));
 
                 Scope.Dispose(large.Scope);
-                Assert.Equal((0, 0), (third.Tree.Images.Count, third.Cache.Count));
+                Assert.Equal((0, 0), (third.Tree.MainWindow.Images.Count, third.Cache.Count));
             })
         );
 
@@ -150,7 +156,7 @@ public sealed class ImageCacheTests(UiThreadFixture ui)
 
                 Assert.Equal((1_000, 104_857_600L), (ImageCache.MaximumCount, ImageCache.MaximumBytes));
                 Assert.Equal((1_000, 104_857_600L), (scene.Cache.MaximumCount, scene.Cache.MaximumBytes));
-                Assert.Equal((2, 2), (scene.Cache.CountedCount, scene.Tree.Images.Count));
+                Assert.Equal((2, 2), (scene.Cache.CountedCount, scene.Tree.MainWindow.Images.Count));
             })
         );
 
@@ -188,21 +194,21 @@ public sealed class ImageCacheTests(UiThreadFixture ui)
                 ShowAndLeave(first, Sized(10, 10));
                 Shown shown = second.Show(ImageSource.FromBytes(bytes));
                 ImageHandle image = Assert.Single(second.Draw()).Image;
-                Assert.Equal((4, 3, 1), (Decodes, first.Tree.Images.Count, second.Tree.Images.Count));
+                Assert.Equal((4, 3, 1), (Decodes, first.Tree.MainWindow.Images.Count, second.Tree.MainWindow.Images.Count));
 
                 ImageCache.Evict(ImageSource.FromBytes(bytes));
 
-                Assert.Equal((1, 1), (first.Tree.Images.Count, first.Cache.Count));
-                Assert.Equal((0, 0, 1), (second.Cache.Count, second.Cache.CountedCount, second.Tree.Images.Count));
-                Assert.True(second.Tree.Images.IsAlive(image));
+                Assert.Equal((1, 1), (first.Tree.MainWindow.Images.Count, first.Cache.Count));
+                Assert.Equal((0, 0, 1), (second.Cache.Count, second.Cache.CountedCount, second.Tree.MainWindow.Images.Count));
+                Assert.True(second.Tree.MainWindow.Images.IsAlive(image));
                 Assert.Equal(image, Assert.Single(second.Draw()).Image);
 
                 _ = second.Show(ImageSource.FromBytes(bytes));
-                Assert.Equal((5, 2), (Decodes, second.Tree.Images.Count));
+                Assert.Equal((5, 2), (Decodes, second.Tree.MainWindow.Images.Count));
 
                 Scope.Dispose(shown.Scope);
-                Assert.False(second.Tree.Images.IsAlive(image));
-                Assert.Equal((1, 1), (second.Tree.Images.Count, second.Cache.Count));
+                Assert.False(second.Tree.MainWindow.Images.IsAlive(image));
+                Assert.Equal((1, 1), (second.Tree.MainWindow.Images.Count, second.Cache.Count));
             })
         );
 
@@ -243,15 +249,15 @@ public sealed class ImageCacheTests(UiThreadFixture ui)
 
                     posts.Settle();
                     _ = Assert.Single(scene.Draw());
-                    Assert.Equal((0, 0, 1), (scene.Cache.Count, scene.Cache.CountedCount, scene.Tree.Images.Count));
+                    Assert.Equal((0, 0, 1), (scene.Cache.Count, scene.Cache.CountedCount, scene.Tree.MainWindow.Images.Count));
 
                     _ = scene.Show(source);
                     Assert.Equal(2, scene.Cache.Decodes);
                     posts.Settle();
-                    Assert.Equal((2, 2, 1), (Decodes, scene.Tree.Images.Count, scene.Cache.Count));
+                    Assert.Equal((2, 2, 1), (Decodes, scene.Tree.MainWindow.Images.Count, scene.Cache.Count));
 
                     Scope.Dispose(shown.Scope);
-                    Assert.Equal((1, 1), (scene.Tree.Images.Count, scene.Cache.Count));
+                    Assert.Equal((1, 1), (scene.Tree.MainWindow.Images.Count, scene.Cache.Count));
                 },
                 posts
             );
@@ -272,7 +278,10 @@ public sealed class ImageCacheTests(UiThreadFixture ui)
 
                     decode.Open();
                     posts.Settle();
-                    Assert.Equal((0, 0, 0), (scene.Cache.Count, scene.Tree.Images.Count, scene.Tree.Images.PendingUploads.Length));
+                    Assert.Equal(
+                        (0, 0, 0),
+                        (scene.Cache.Count, scene.Tree.MainWindow.Images.Count, scene.Tree.MainWindow.Images.PendingUploads.Length)
+                    );
                 },
                 posts,
                 decode.Decode
@@ -315,11 +324,14 @@ public sealed class ImageCacheTests(UiThreadFixture ui)
 
                     decode.Open();
                     posts.Settle();
-                    Assert.Equal((0, 0, 0), (scene.Cache.Count, scene.Tree.Images.Count, scene.Tree.Images.PendingUploads.Length));
+                    Assert.Equal(
+                        (0, 0, 0),
+                        (scene.Cache.Count, scene.Tree.MainWindow.Images.Count, scene.Tree.MainWindow.Images.PendingUploads.Length)
+                    );
 
                     _ = scene.Show(source);
                     posts.Settle();
-                    Assert.Equal((2, 1, 1), (scene.Cache.Decodes, scene.Tree.Images.Count, scene.Cache.Count));
+                    Assert.Equal((2, 1, 1), (scene.Cache.Decodes, scene.Tree.MainWindow.Images.Count, scene.Cache.Count));
                 },
                 posts,
                 decode.Decode
@@ -370,11 +382,14 @@ public sealed class ImageCacheTests(UiThreadFixture ui)
                 ShowAndLeave(first, Sized(10, 10));
                 ShowAndLeave(second, Sized(10, 10));
                 _ = second.Show(kept);
-                Assert.Equal((2, 2, 4), (first.Tree.Images.Count, second.Tree.Images.Count, Decodes));
+                Assert.Equal((2, 2, 4), (first.Tree.MainWindow.Images.Count, second.Tree.MainWindow.Images.Count, Decodes));
 
                 ImageCache.Clear();
 
-                Assert.Equal((0, 0, 0, 1), (first.Cache.Count, first.Tree.Images.Count, second.Cache.Count, second.Tree.Images.Count));
+                Assert.Equal(
+                    (0, 0, 0, 1),
+                    (first.Cache.Count, first.Tree.MainWindow.Images.Count, second.Cache.Count, second.Tree.MainWindow.Images.Count)
+                );
                 _ = Assert.Single(second.Draw());
 
                 _ = second.Show(kept);

@@ -325,7 +325,7 @@ internal static class PropertyGridCost
         {
             get
             {
-                NodeHandle focused = _tree.Focus.Focused;
+                NodeHandle focused = _tree.MainWindow.Focus.Focused;
                 for (int i = 0; i < Items; i++)
                 {
                     if (!_editors[i].IsNone && _editors[i].Node == focused)
@@ -398,7 +398,7 @@ internal static class PropertyGridCost
 
         public void Focus(NodeHandle node)
         {
-            if (!_tree.Focus.Focus(node))
+            if (!_tree.MainWindow.Focus.Focus(node))
             {
                 throw new InvalidOperationException("The node takes no focus.");
             }
@@ -497,7 +497,7 @@ internal static class PropertyGridCost
     {
         public void Draw(ReadOnlySpan<DisplayList> lists, Color clearColor, GlyphAtlas atlas, TextureCache images) { }
 
-        public void Present() { }
+        public PresentResult Present() => PresentResult.Shown;
     }
 
     private sealed class NoPlatform : IPointerPlatform

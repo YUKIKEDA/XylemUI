@@ -163,7 +163,7 @@ internal static class FluentInputsCost
         {
             NodeHandle field = _texts[_next];
             _next = (_next + 1) % _texts.Count;
-            if (!_tree.Focus.Focus(field) || _tree.Focus.Focused != field)
+            if (!_tree.MainWindow.Focus.Focus(field) || _tree.MainWindow.Focus.Focused != field)
             {
                 throw new InvalidOperationException("The text field does not take the focus.");
             }
@@ -172,7 +172,7 @@ internal static class FluentInputsCost
         // The frames of the running animations, unmeasured, until none runs.
         public void RunAnimations()
         {
-            while (_tree.Animations.Count > 0)
+            while (_tree.MainWindow.Animations.Count > 0)
             {
                 _time.Now += Step;
                 _frames.RunFrame();
@@ -248,7 +248,7 @@ internal static class FluentInputsCost
             {
                 FocusNext();
                 _frames.RunFrame();
-                while (_tree.Animations.Count > 0)
+                while (_tree.MainWindow.Animations.Count > 0)
                 {
                     long start = Stopwatch.GetTimestamp();
                     _time.Now += Step;
@@ -282,7 +282,7 @@ internal static class FluentInputsCost
                 FocusNext();
                 _frames.RunFrame();
                 bytes += GC.GetAllocatedBytesForCurrentThread() - before;
-                while (_tree.Animations.Count > 0)
+                while (_tree.MainWindow.Animations.Count > 0)
                 {
                     before = GC.GetAllocatedBytesForCurrentThread();
                     _time.Now += Step;
@@ -355,7 +355,7 @@ internal static class FluentInputsCost
         // The first node under a node, depth first, that takes the focus.
         private NodeHandle FirstFocusable(NodeHandle node)
         {
-            if (_tree.Focus.CanFocus(node))
+            if (_tree.MainWindow.Focus.CanFocus(node))
             {
                 return node;
             }
@@ -386,7 +386,7 @@ internal static class FluentInputsCost
     {
         public void Draw(ReadOnlySpan<DisplayList> lists, Color clearColor, GlyphAtlas atlas, TextureCache images) { }
 
-        public void Present() { }
+        public PresentResult Present() => PresentResult.Shown;
     }
 
     private sealed class NoScheduler : IFrameScheduler

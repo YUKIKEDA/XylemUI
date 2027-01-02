@@ -118,13 +118,13 @@ public sealed class PopupPlacedSideTests(UiThreadFixture ui)
                 scene.Frame(16);
             }
 
-            PopupHandle popup = scene.Tree.Popups.Opened[^1];
+            PopupHandle popup = scene.Tree.MainWindow.Popups.Opened[^1];
             float before = scene.Tree.GetRect(popup.Frame).X;
             (PopupSide, float) first = drawn[^1];
             scene.Tree.SetStyle(spacer.Node, scene.Tree.Nodes.GetRef(spacer.Node).Layout.Style with { Width = Length.Px(170) });
             scene.Frame(16);
 
-            Assert.Equal(inAPopup ? 2 : 1, scene.Tree.Popups.Opened.Count);
+            Assert.Equal(inAPopup ? 2 : 1, scene.Tree.MainWindow.Popups.Opened.Count);
             Assert.Equal((160f, 160f), (before, scene.Tree.GetRect(popup.Frame).X));
             Assert.Equal((PopupSide.Top, 25f), first);
             Assert.Equal((PopupSide.Top, 15f), drawn[^1]);

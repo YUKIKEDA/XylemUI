@@ -583,7 +583,14 @@ public static partial class Primitive
             KeepRequired();
             ChooseStop();
             NotePlaceAgain();
+            TookItems();
         }
+
+        // The list took new items, and its indices are theirs: a data grid moves its current row after a sort (DataGridState).
+        protected virtual void TookItems() { }
+
+        // The next change of the items keeps the list's place (VirtualListState.KeepPlace): a data grid's sort.
+        protected void KeepPlace() => _list.KeepPlace();
 
         // The selection changed: with no row focused yet, Tab stops at the first selected row.
         private void SelectionChanged()
@@ -759,7 +766,7 @@ public static partial class Primitive
         // decision, Issue #1095's comment 7908694696): the place is used only while the focus stays on the item it was reached on.
         private void FocusOut(in FocusEvent e)
         {
-            if (_memory >= 0 && _tree.Focus.Focused is var focused && focused != _box && RowOf(focused) is null)
+            if (_memory >= 0 && _tree.WindowOfPart(_box).Focus.Focused is var focused && focused != _box && RowOf(focused) is null)
             {
                 _memory = -1;
             }
@@ -795,7 +802,7 @@ public static partial class Primitive
                 return false;
             }
 
-            NodeHandle focused = _tree.Focus.Focused;
+            NodeHandle focused = _tree.WindowOfPart(_box).Focus.Focused;
             if (RowsTakeFocus && !focused.IsNone && (focused == _box || RowOf(focused) is not null))
             {
                 _ = _list.FocusIndex(RowIndex(index));
@@ -843,9 +850,9 @@ public static partial class Primitive
 
             // The focus Core did not move, since the row keeps it on a press (MakeRow); a node inside the row that takes the focus
             // took it before the row.
-            if (RowsTakeFocus && RowOf(_tree.Focus.Focused) != row)
+            if (RowsTakeFocus && RowOf(_tree.WindowOfPart(_box).Focus.Focused) != row)
             {
-                _ = _tree.Focus.Focus(row.Node);
+                _ = _tree.WindowOfPart(_box).Focus.Focus(row.Node);
             }
         }
 
@@ -1001,7 +1008,7 @@ public static partial class Primitive
         // The keys (design §13.1, the table of the keys), from the row that has the focus or holds it.
         private void Act(in ActionEvent<ListAction> e)
         {
-            if (!RowsTakeFocus || RowOf(e.TargetNode) is not { } row || !TryIndexOf(row.Key, out int at))
+            if (!RowsTakeFocus || PassesKeys(e.TargetNode) || RowOf(e.TargetNode) is not { } row || !TryIndexOf(row.Key, out int at))
             {
                 e.Propagate();
                 return;
@@ -1309,8 +1316,8 @@ public static partial class Primitive
                 return;
             }
 
-            long now = _tree.Time.GetTimestamp();
-            if (_typedLength > 0 && _tree.Time.GetElapsedTime(_typedAt, now) > TypeAhead)
+            long now = _tree.WindowOfPart(_box).Time.GetTimestamp();
+            if (_typedLength > 0 && _tree.WindowOfPart(_box).Time.GetElapsedTime(_typedAt, now) > TypeAhead)
             {
                 _typedLength = 0;
             }
@@ -1372,6 +1379,9 @@ public static partial class Primitive
         // Whether an action of the list is a tree's, which it took (Space toggles a tree's check).
         protected virtual bool TakeAction(TKey k, ListAction action) => false;
 
+        // Whether the list's keys pass by a node in a row, to the node's own keys and its text input: a data grid's editor.
+        protected virtual bool PassesKeys(NodeHandle target) => false;
+
         // The key and the node of the row a node is in, below the list's box: a part's handler on the whole list finds its row so.
         public bool TryRowAt(NodeHandle node, out TKey k, out NodeHandle rowNode)
         {
@@ -1389,7 +1399,7 @@ public static partial class Primitive
         }
 
         // Whether a key's row has the focus, or holds the node that has it.
-        protected bool TryFocusedKey(out TKey k) => TryRowKey(_tree.Focus.Focused, out k);
+        protected bool TryFocusedKey(out TKey k) => TryRowKey(_tree.WindowOfPart(_box).Focus.Focused, out k);
 
         // The row a node is in: the node itself or its nearest ancestor that is a row, below the list's box.
         private Row? RowOf(NodeHandle node)
@@ -1424,7 +1434,8 @@ public static partial class Primitive
 
         private bool Enabled(int index) => _settings.IsEnabled?.Invoke(_items[index]) ?? true;
 
-        private TKey KeyAt(int index) => key(_items[index]);
+        // The key of the item at an index of the items.
+        protected TKey KeyAt(int index) => key(_items[index]);
 
         // The key of the row at an index and the number of rows, read last, which the table reads to find the row at the box's end
         // (TableGrid.TrackEnd); neither reads a signal.
@@ -1439,6 +1450,9 @@ public static partial class Primitive
 
         // The items the list reads.
         protected IReadOnlySignal<IReadOnlyList<T>> Items => items;
+
+        // The box of the rows, which holds the focus when it holds no row.
+        protected NodeHandle BoxNode => _box;
 
         // Whether the list keeps an index of the items' keys of its own: not when the rows come from a list signal, or from a tree's.
         protected virtual bool KeepsIndex => _spliced is null;

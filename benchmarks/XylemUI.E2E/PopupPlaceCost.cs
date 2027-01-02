@@ -102,16 +102,16 @@ internal static class PopupPlaceCost
                 _frames.RunFrame();
             }
 
-            if (_tree.Popups.Opened.Count != Popups)
+            if (_tree.MainWindow.Popups.Opened.Count != Popups)
             {
-                throw new InvalidOperationException($"{_tree.Popups.Opened.Count} popups are open, not {Popups}.");
+                throw new InvalidOperationException($"{_tree.MainWindow.Popups.Opened.Count} popups are open, not {Popups}.");
             }
         }
 
         // One frame: the spacer's width changed, the layout run, and every popup placed again; checked to move the first popup.
         public void Step()
         {
-            PopupHandle first = _tree.Popups.Opened[0];
+            PopupHandle first = _tree.MainWindow.Popups.Opened[0];
             float before = _tree.GetRect(first.Frame).X;
             _wide = !_wide;
             _tree.SetStyle(_spacer.Node, _tree.Nodes.GetRef(_spacer.Node).Layout.Style with { Width = Length.Px(_wide ? 20 : 10) });
@@ -133,7 +133,7 @@ internal static class PopupPlaceCost
     {
         public void Draw(ReadOnlySpan<DisplayList> lists, Color clearColor, GlyphAtlas atlas, TextureCache images) { }
 
-        public void Present() { }
+        public PresentResult Present() => PresentResult.Shown;
     }
 
     private sealed class NoScheduler : IFrameScheduler

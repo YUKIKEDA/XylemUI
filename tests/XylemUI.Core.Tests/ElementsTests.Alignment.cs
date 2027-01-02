@@ -65,7 +65,7 @@ public sealed partial class ElementsTests
 
     /// <summary>
     /// The container methods throw where the container lacks the field (a virtualized list, a viewbox, a table's row of cells, a
-    /// row's or a column's <c>JustifyItems</c>) and leave the node as it was, as on a text leaf
+    /// strip of spans, a row's or a column's <c>JustifyItems</c>) and leave the node as it was, as on a text leaf
     /// (<c>HeadlessAlignmentTests</c>, which has text); a block leaf with no children takes
     /// <c>AlignContent</c> and <c>JustifyItems</c> and lays out as before; the child methods are taken by every one of them
     /// (design §2.13, "効かない所に書いた時").
@@ -73,7 +73,7 @@ public sealed partial class ElementsTests
     /// <remarks>
     /// Preconditions:
     /// - A column of a box of 40 x 30, a viewbox, a row, and a box that scrolls and holds a virtualized list of three items; a
-    ///   box whose layout is a table's row of cells, made apart. The first frame laid out.
+    ///   box whose layout is a table's row of cells and one whose layout is a strip of spans, made apart. The first frame laid out.
     ///
     /// Steps:
     /// - Call <c>AlignContent(Center)</c> and <c>JustifyItems(Center)</c> on each, and <c>JustifyItems(Center)</c> on the row; read
@@ -81,7 +81,7 @@ public sealed partial class ElementsTests
     ///   on each, and read the fields.
     ///
     /// Expected:
-    /// - The list, the viewbox, and the cells throw <see cref="InvalidOperationException"/> for both and keep their
+    /// - The list, the viewbox, the cells, and the strip throw <see cref="InvalidOperationException"/> for both and keep their
     ///   algorithm; the row throws for <c>JustifyItems</c>; the box takes both, its block's fields are center, and its rectangle is
     ///   the one before. Every node's own alignments are end after the child methods.
     /// </remarks>
@@ -95,11 +95,13 @@ public sealed partial class ElementsTests
             Element row = default;
             Element list = default;
             Element cells = default;
+            Element spans = default;
             IReadOnlySignal<IReadOnlyList<int>> items = Signal.Create<IReadOnlyList<int>>([1, 2, 3]);
             scene.Mount(() =>
             {
                 // The cells are made in the scope and left out of the tree, which does not lay them out.
                 cells = Box();
+                spans = Box();
                 return Column(
                     leaf = Box().Width(40).Height(30),
                     viewbox = Viewbox(Box().Width(10).Height(10)).Width(20).Height(20),
@@ -108,10 +110,14 @@ public sealed partial class ElementsTests
                 );
             });
             scene.Tree.SetStyle(cells.Node, new LayoutStyle { Algorithm = new LayoutAlgorithm.Cells(null!) });
+            scene.Tree.SetStyle(spans.Node, new LayoutStyle { Algorithm = new LayoutAlgorithm.Spans(null!) });
             Rect before = scene.Tree.Nodes.GetRef(leaf.Node).Layout.Rect;
-            LayoutAlgorithm[] algorithms = [.. new[] { viewbox, list, cells }.Select(e => scene.Tree.Nodes.GetRef(e.Node).Layout.Style.Algorithm)];
+            LayoutAlgorithm[] algorithms =
+            [
+                .. new[] { viewbox, list, cells, spans }.Select(e => scene.Tree.Nodes.GetRef(e.Node).Layout.Style.Algorithm),
+            ];
 
-            foreach (Element refusing in new[] { viewbox, list, cells })
+            foreach (Element refusing in new[] { viewbox, list, cells, spans })
             {
                 Assert.Throws<InvalidOperationException>(() => refusing.AlignContent(JustifyContent.Center));
                 Assert.Throws<InvalidOperationException>(() => refusing.JustifyItems(AlignItems.Center));
@@ -121,14 +127,14 @@ public sealed partial class ElementsTests
             _ = leaf.AlignContent(JustifyContent.Center).JustifyItems(AlignItems.Center);
             scene.Scheduler.Run();
             BlockProps block = ((LayoutAlgorithm.Block)scene.Tree.Nodes.GetRef(leaf.Node).Layout.Style.Algorithm).Props;
-            Element[] all = [leaf, viewbox, row, list, cells];
+            Element[] all = [leaf, viewbox, row, list, cells, spans];
             foreach (Element any in all)
             {
                 _ = any.AlignSelf(AlignItems.End).JustifySelf(AlignItems.End);
             }
 
             var end = new ItemAlignment(AlignItemsKeyword.End);
-            Assert.Equal(algorithms, new[] { viewbox, list, cells }.Select(e => scene.Tree.Nodes.GetRef(e.Node).Layout.Style.Algorithm));
+            Assert.Equal(algorithms, new[] { viewbox, list, cells, spans }.Select(e => scene.Tree.Nodes.GetRef(e.Node).Layout.Style.Algorithm));
             Assert.Equal(
                 (new ContentAlignment(AlignContentKeyword.Center), new ItemAlignment(AlignItemsKeyword.Center), before),
                 (block.AlignContent, block.JustifyItems, scene.Tree.Nodes.GetRef(leaf.Node).Layout.Rect)
@@ -698,7 +704,7 @@ public sealed partial class ElementsTests
                     scene.Tree.Nodes.GetRef(box.Node).Versions.LayoutStyle,
                     scene.Tree.Nodes.GetRef(grid.Node).Dirty.SelfDirty,
                     scene.Tree.Nodes.GetRef(box.Node).Dirty.SelfDirty,
-                    scene.Tree.LayoutRoots.Count,
+                    scene.Tree.MainWindow.LayoutRoots.Count,
                     scene.Scheduler.Pending
                 )
             );

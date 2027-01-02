@@ -7,7 +7,7 @@ namespace XylemUI;
 /// Delivers the input of one window to the handlers of its tree (design §7, "Pointer input", "Touch and pen", and "Keys and the
 /// focus"): tests the hit regions of the display list the window's frames built last, routes each event in the capture and the
 /// bubble phase, captures each pointer while it presses, makes clicks, keeps the hovered and pressed nodes of each pointer, chooses
-/// the cursor, routes the keys from the focused node, and hands the focus its changes (<see cref="UiTree.Focus"/>).
+/// the cursor, routes the keys from the focused node, and hands the focus its changes (<see cref="UiWindow.Focus"/>).
 /// </summary>
 /// <remarks>
 /// It belongs to the UI thread, as the tree does. The platform calls <c>Handle</c> and <see cref="SetActive"/> from its window
@@ -24,6 +24,7 @@ internal sealed partial class WindowInput
     // The most coalesced points a message's history gives (Avalonia's MaxPointerHistorySize, WindowImpl.cs line 113).
     private const int MaxHistory = 512;
 
+    private readonly UiWindow _window;
     private readonly UiTree _tree;
     private readonly WindowFrames _frames;
     private readonly IPointerPlatform _platform;
@@ -68,25 +69,43 @@ internal sealed partial class WindowInput
     /// Initializes a new instance of the <see cref="WindowInput"/> class, and has <paramref name="frames"/> call
     /// <see cref="Rehit"/> after each frame that builds the display list.
     /// </summary>
+    /// <param name="window">The window.</param>
+    /// <param name="frames">The window's frames, whose last display list the hit tests read.</param>
+    /// <param name="platform">The window, which captures the pointer and shows the cursor.</param>
+    public WindowInput(UiWindow window, WindowFrames frames, IPointerPlatform platform)
+    {
+        ArgumentNullException.ThrowIfNull(window);
+        ArgumentNullException.ThrowIfNull(frames);
+        ArgumentNullException.ThrowIfNull(platform);
+        _window = window;
+        _tree = window.Tree;
+        _frames = frames;
+        _platform = platform;
+        _appDrag = AppCore.Current?.Drag ?? new AppDrag(null);
+        frames.Input = this;
+        _window.Popups.ModalOpened = ReleaseCapturesBehind;
+        _window.HoldsPointer = HoldsPointerIn;
+        _window.ForgetPress = ForgetPressIn;
+        _window.LosePointer = LoseCapturesIn;
+        _window.Actions.Fallback = RunCoreAction;
+        _window.Focus.KeyCaptureChanged = ForgetKeys;
+        _window.Actions.FallbackCan = CanRunCoreAction;
+    }
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="WindowInput"/> class for the only window of a tree: the tests and the benchmarks
+    /// make a tree and not a window.
+    /// </summary>
     /// <param name="tree">The window's tree.</param>
     /// <param name="frames">The window's frames, whose last display list the hit tests read.</param>
     /// <param name="platform">The window, which captures the pointer and shows the cursor.</param>
     public WindowInput(UiTree tree, WindowFrames frames, IPointerPlatform platform)
-    {
-        ArgumentNullException.ThrowIfNull(tree);
-        ArgumentNullException.ThrowIfNull(frames);
-        ArgumentNullException.ThrowIfNull(platform);
-        _tree = tree;
-        _frames = frames;
-        _platform = platform;
-        frames.Input = this;
-        tree.Popups.ModalOpened = ReleaseCapturesBehind;
-        tree.HoldsPointer = HoldsPointerIn;
-        tree.ForgetPress = ForgetPressIn;
-        tree.Actions.Fallback = RunCoreAction;
-        tree.Focus.KeyCaptureChanged = ForgetKeys;
-        tree.Actions.FallbackCan = CanRunCoreAction;
-    }
+        : this(tree?.MainWindow!, frames, platform) { }
+
+    /// <summary>
+    /// Gets the window.
+    /// </summary>
+    internal UiWindow Window => _window;
 
     /// <summary>
     /// Gets the window's tree.
@@ -109,11 +128,64 @@ internal sealed partial class WindowInput
     internal CursorKind Cursor => _cursor;
 
     /// <summary>
+    /// Gets what takes the pointers in the place of the app; <see langword="null"/> but while the developer tools pick a part.
+    /// </summary>
+    internal IPointerTaker? Taker { get; private set; }
+
+    // Whether the developer tools pick a part of the window (design §12.6, "画面で選ぶ").
+    private bool IsPicking => DevToolsSupport.IsSupported && Taker is { IsPicking: true };
+
+    /// <summary>
+    /// Sets what takes the pointers in the place of the app.
+    /// </summary>
+    /// <param name="taker">What takes them; <see langword="null"/> for the app itself.</param>
+    internal void SetTaker(IPointerTaker? taker)
+    {
+        Taker = taker;
+        UpdateCursor();
+
+        // The app gets the pointers back where they are now: its hover stood still while they were taken.
+        Rehit();
+    }
+
+    // Where a pointer that is taken goes, for the app's hover after it.
+    private void NoteTaken(in PointerInput input)
+    {
+        if (input.PointerId >= _pointers.Length || !_pointers[input.PointerId].Live)
+        {
+            return;
+        }
+
+        PointerState pointer = _pointers[input.PointerId];
+        if (input.Kind is PointerInputKind.Move or PointerInputKind.Down)
+        {
+            pointer.Inside = true;
+            pointer.Last = input;
+        }
+        else if (input.Kind == PointerInputKind.Leave)
+        {
+            pointer.Inside = false;
+            pointer.Hit = default;
+        }
+    }
+
+    /// <summary>
     /// Delivers one input of a pointer.
     /// </summary>
     /// <param name="input">The input, in the window's physical pixels.</param>
     public void Handle(in PointerInput input)
     {
+        if (IsPicking && DevToolsSupport.IsSupported)
+        {
+            NoteTaken(input);
+        }
+
+        if (Taker is not null && DevToolsSupport.IsSupported && Taker.Takes(input))
+        {
+            _altAlone &= input.Kind != PointerInputKind.Down;
+            return;
+        }
+
         ReactiveRuntime.EnterBatch();
         _dispatch = ++_nextDispatch;
         try
@@ -140,9 +212,14 @@ internal sealed partial class WindowInput
     /// moves the focus on Tab (no modifier) and Shift+Tab.
     /// </summary>
     /// <param name="input">The input.</param>
-    /// <returns>Whether the key was handled: a handler stopped it, or Tab moved the focus. The platform passes the others to the OS.</returns>
+    /// <returns>Whether the key was handled: a handler stopped it, Tab moved the focus, or the developer tools took it. The platform passes the others to the OS.</returns>
     public bool Handle(in KeyInput input)
     {
+        if (DevToolsSupport.IsSupported && DevToolsSupport.Host is { } tools && tools.TakesKey(_tree, input))
+        {
+            return true;
+        }
+
         ReactiveRuntime.EnterBatch();
         try
         {
@@ -166,7 +243,7 @@ internal sealed partial class WindowInput
         try
         {
             // Text that no key made (SendInput's) is dropped while a node captures the keys (design §7).
-            return _tree.Focus.KeyCapture is { Active: true } || RouteText(_tree.Focus.KeyTarget, input);
+            return _window.Focus.KeyCapture is { Active: true } || RouteText(_window.Focus.KeyTarget, input);
         }
         finally
         {
@@ -180,19 +257,19 @@ internal sealed partial class WindowInput
     /// <param name="active">Whether the window is active.</param>
     public void SetActive(bool active)
     {
-        // A drag ends with the window's activation (design §7, "Drag and drop").
+        // A drag ends with the app's activation (design §7, "Drag and drop").
         if (!active)
         {
-            CancelDrag(pointerId: -1);
+            DragWindowDeactivated();
         }
 
         // A popup that is not modal closes when the window stops being active (design §7.3, "Closing").
-        if (!active && _tree.Popups.Count > 0)
+        if (!active && _window.Popups.Count > 0)
         {
             ReactiveRuntime.EnterBatch();
             try
             {
-                _tree.Popups.CloseNonModal();
+                _window.Popups.CloseNonModal();
             }
             finally
             {
@@ -200,7 +277,7 @@ internal sealed partial class WindowInput
             }
         }
 
-        _tree.Focus.SetActive(active);
+        _window.Focus.SetActive(active);
     }
 
     /// <summary>
@@ -210,6 +287,11 @@ internal sealed partial class WindowInput
     /// </summary>
     internal void Rehit()
     {
+        if (IsPicking && DevToolsSupport.IsSupported)
+        {
+            return;
+        }
+
         ReactiveRuntime.EnterBatch();
         try
         {
@@ -369,10 +451,10 @@ internal sealed partial class WindowInput
 
     private bool HandleKeyInBatch(in KeyInput input)
     {
-        FocusManager focus = _tree.Focus;
+        FocusManager focus = _window.Focus;
 
         // While a drag runs, Esc cancels it and a change of the modifiers chooses its effect again (design §7, "Drag and drop").
-        if (Dragging && DragKey(input))
+        if (DragKey(input))
         {
             return true;
         }
@@ -392,7 +474,7 @@ internal sealed partial class WindowInput
             // Alt shows the access keys (design §13.1, "Access keys"), as Windows' menus do.
             if (input.Key is Key.LeftAlt or Key.RightAlt)
             {
-                _tree.ShowAccessKeyCues();
+                _window.ShowAccessKeyCues();
                 if (!input.IsRepeat)
                 {
                     _altAlone = (input.Modifiers & ~KeyModifiers.Alt) == 0;
@@ -424,14 +506,14 @@ internal sealed partial class WindowInput
     // a node does.
     private bool TakeCaptured(in KeyInput input)
     {
-        if (_tree.Focus.KeyCapture is not { Active: true } capture)
+        if (_window.Focus.KeyCapture is not { Active: true } capture)
         {
             return false;
         }
 
         if (capture.Deliver(this, input))
         {
-            _tree.Focus.EndKeyCapture(KeyCaptureEnd.Escaped);
+            _window.Focus.EndKeyCapture(KeyCaptureEnd.Escaped);
         }
 
         return true;
@@ -449,7 +531,7 @@ internal sealed partial class WindowInput
     // scrolling keys are rows of the keymap (CoreKeyBindings), not defaults here.
     private bool DeliverKey(in KeyInput input, bool altUpAlone)
     {
-        FocusManager focus = _tree.Focus;
+        FocusManager focus = _window.Focus;
         if (RouteKey(focus.KeyTarget, input))
         {
             return true;
@@ -460,7 +542,7 @@ internal sealed partial class WindowInput
         if (
             input.Kind == KeyEventKind.Down
             && (input.Modifiers & (KeyModifiers.Alt | KeyModifiers.Control)) == KeyModifiers.Alt
-            && _tree.AccessKeys is { } accessKeys
+            && _window.AccessKeys is { } accessKeys
             && input.KeyChar.IsBmp
             && System.Text.Rune.IsLetterOrDigit(input.KeyChar)
         )
@@ -470,7 +552,7 @@ internal sealed partial class WindowInput
 
         // Alt alone and F10 select the menu bar or leave it, after no handler stopped them (design §13.1, "The menu bar"). A down of
         // Alt that leaves it does not select it again on its up (Avalonia's AccessKeyHandler.cs lines 203 to 214).
-        if (_tree.MenuBarKeys is { } menuBar)
+        if (_window.MenuBarKeys is { } menuBar)
         {
             if (input.Kind == KeyEventKind.Down && input.Key is Key.LeftAlt or Key.RightAlt)
             {
@@ -499,13 +581,14 @@ internal sealed partial class WindowInput
         switch (input.Kind)
         {
             case PointerInputKind.Move:
-                _tree.Focus.SetLastInputWasKeyboard(false);
-                Move(pointer, input);
+                _window.Focus.SetLastInputWasKeyboard(false);
+                Move(pointer, input, released: false);
                 break;
             case PointerInputKind.Down:
                 Down(pointer, input);
                 break;
             case PointerInputKind.Up:
+                MoveToRelease(pointer, input);
                 Up(pointer, input);
                 break;
             case PointerInputKind.Leave:
@@ -527,6 +610,15 @@ internal sealed partial class WindowInput
                 break;
             case PointerInputKind.PanEnd:
                 PanEnd(pointer, input);
+                break;
+            case PointerInputKind.PinchStart:
+                TouchpadPinchStart(pointer, input);
+                break;
+            case PointerInputKind.PinchUpdate:
+                TouchpadPinchUpdate(pointer, input);
+                break;
+            case PointerInputKind.PinchEnd:
+                TouchpadPinchEnd(pointer, input);
                 break;
             default:
                 break;
@@ -564,7 +656,9 @@ internal sealed partial class WindowInput
             pointer.PressedCount = 0;
             pointer.Pressing = false;
             pointer.PastSlop = false;
+            pointer.Canceled = false;
             pointer.Drag = null;
+            pointer.InPinch = false;
             pointer.LinkLeaf = default;
             pointer.Link = -1;
             pointer.LinkLeave = null;
@@ -595,13 +689,14 @@ internal sealed partial class WindowInput
             Disarm();
         }
 
-        _tree.Focus.SetLastPress(input.PointerType);
-        _tree.HideAccessKeyCues();
+        _window.Focus.SetLastPress(input.PointerType);
+        _window.HideAccessKeyCues();
         _altAlone = false;
+        pointer.Canceled = false;
         Point(pointer, input);
 
         // A press outside a popup closes it, and goes on to the node under it unless the popup consumes it (design §7.3, "Closing").
-        if (_tree.Popups.Count > 0 && PressOutsidePopups(pointer, input))
+        if (_window.Popups.Count > 0 && PressOutsidePopups(pointer, input))
         {
             return;
         }
@@ -632,11 +727,11 @@ internal sealed partial class WindowInput
 
             // Before the route, from the node the press starts at (design §7, "Focus on a press", Avalonia's FocusManager). A tree
             // with a node that takes the focus while disabled starts from the node hit, which may be disabled (design §13.1).
-            _tree.Focus.FocusFromPress(_tree.FocusableWhenDisabledNodes > 0 && !captured ? PressStart(input, target) : target);
+            _window.Focus.FocusFromPress(_tree.FocusableWhenDisabledNodes > 0 && !captured ? PressStart(input, target) : target);
 
             // A part that a key holds pressed, and kept the focus: the first press alone counts, so this one makes no click (design
             // §7, "The button's keys", Issue #1707).
-            if (!_tree.PressedByKey.IsNone && IsSelfOrDescendant(target, _tree.PressedByKey))
+            if (!_window.PressedByKey.IsNone && IsSelfOrDescendant(target, _window.PressedByKey))
             {
                 pointer.ClickOrigin = default;
             }
@@ -644,6 +739,32 @@ internal sealed partial class WindowInput
 
         Route(PointerEventKind.Down, target, input, bubbleOnly: false);
         ArmLongPress(pointer, input, target);
+        PinchDown(pointer, input);
+    }
+
+    // A release away from the pointer's last place moves it there first, with the button still held, as when the OS had sent the move
+    // (Flutter's pointer_data_packet_converter.cc makes the same move, lines 253 to 262): what follows a drag reads the moves alone,
+    // and would end short of the release (Issue #2279). A press whose capture was lost has ended: its release moves nothing. A move has
+    // no click count, and has the pressure of the contact, which the release no longer has.
+    private void MoveToRelease(PointerState pointer, in PointerInput input)
+    {
+        PointerButtons held = pointer.Last.Buttons;
+        if (pointer.Canceled || held == PointerButtons.None || (pointer.Last.X == input.X && pointer.Last.Y == input.Y))
+        {
+            return;
+        }
+
+        _window.Focus.SetLastInputWasKeyboard(false);
+        PointerInput move = input with
+        {
+            Kind = PointerInputKind.Move,
+            Button = PointerButton.None,
+            Buttons = held,
+            ClickCount = 0,
+            Pressure = pointer.Last.Pressure,
+            HistoryCount = 1,
+        };
+        Move(pointer, move, released: true);
     }
 
     private void Up(PointerState pointer, in PointerInput input)
@@ -654,6 +775,7 @@ internal sealed partial class WindowInput
         DragUp(input);
         Route(PointerEventKind.Up, Target(pointer), input, bubbleOnly: false);
         LongPressUp(pointer, input);
+        PinchLift(pointer, input);
         if (input.Button == PointerButton.Left)
         {
             ClearPressed(pointer);
@@ -686,6 +808,7 @@ internal sealed partial class WindowInput
             if (!pointer.Capture.IsNone)
             {
                 pointer.Capture = default;
+                UiTree.NotePointerLetGo(_window);
 
                 // The hover followed the capture until now.
                 UpdateHover(pointer, input);
@@ -738,13 +861,17 @@ internal sealed partial class WindowInput
             EndDrag(pointer, input, fling: false);
         }
 
+        PinchLift(pointer, input);
+
         NodeHandle captured = CapturedNode(pointer);
         pointer.Capture = default;
+        UiTree.NotePointerLetGo(_window);
 
         // The window no longer holds the capture: the OS took it, or the caller released it before.
         pointer.OsCaptured = false;
         pointer.ClickOrigin = default;
         pointer.Pressing = false;
+        pointer.Canceled = true;
         pointer.PressedLink = -1;
         ClearPressed(pointer);
         if (!captured.IsNone)
@@ -770,7 +897,7 @@ internal sealed partial class WindowInput
             }
         }
 
-        return _dragSession is { } drag && _tree.Nodes.IsAlive(drag.Source) && _tree.IsInSubtree(drag.Source, node);
+        return SourceDrag is { } drag && _tree.Nodes.IsAlive(drag.Source) && _tree.IsInSubtree(drag.Source, node);
     }
 
     // A press on the node or in its subtree shows no more and makes no click at its release; the pointer keeps its capture.
@@ -1049,7 +1176,7 @@ internal sealed partial class WindowInput
         for (int i = 0; i < count; i++)
         {
             NodeHandle node = pointer.Pressed[i];
-            if (_tree.Nodes.IsAlive(node) && node != _tree.PressedByKey && !HeldByAnother(pointer, node, pressed: true))
+            if (_tree.Nodes.IsAlive(node) && node != _window.PressedByKey && !HeldByAnother(pointer, node, pressed: true))
             {
                 _tree.SetPseudoState(node, PseudoState.Pressed, on: false);
             }
@@ -1057,14 +1184,20 @@ internal sealed partial class WindowInput
     }
 
     // The cursor of the first node from the capture's node, or the node hit, of the pointer that chooses it (the mouse, or the pen
-    // that moved last) up to the root that sets one; the arrow when none does.
+    // that moved last) up to the root that sets one; the arrow when none does. While that pointer drags a value that nothing takes where it
+    // is, in whichever window of the app, the "not allowed" one (design §7, "Drag and drop").
     private void UpdateCursor()
     {
         PointerState pointer = _pointers[_cursorPointer < _pointers.Length && _pointers[_cursorPointer].Live ? _cursorPointer : 0];
 
+        bool refused = SourceDrag is { TargetEntry: null } drag && _pointers[drag.PointerId] == pointer;
+
         // Over a link, the hand, before the cursors of its leaf and the leaf's ancestors (design §4.8, as Flutter's TextSpan).
-        CursorKind cursor = pointer.Link >= 0 ? CursorKind.Hand : CursorKind.Arrow;
-        for (NodeHandle node = pointer.Link >= 0 ? default : Target(pointer); !node.IsNone; node = _tree.Nodes.GetRef(node).Parent)
+        CursorKind cursor =
+            refused ? CursorKind.NotAllowed
+            : pointer.Link >= 0 ? CursorKind.Hand
+            : CursorKind.Arrow;
+        for (NodeHandle node = refused || pointer.Link >= 0 ? default : Target(pointer); !node.IsNone; node = _tree.Nodes.GetRef(node).Parent)
         {
             if (_tree.Nodes.GetRef(node).Input?.Cursor is { } set)
             {
@@ -1078,6 +1211,11 @@ internal sealed partial class WindowInput
                 cursor = CursorKind.IBeam;
                 break;
             }
+        }
+
+        if (IsPicking && DevToolsSupport.IsSupported)
+        {
+            cursor = CursorKind.Arrow;
         }
 
         if (cursor != _cursor)
@@ -1094,20 +1232,45 @@ internal sealed partial class WindowInput
     private bool PressOutsidePopups(PointerState pointer, in PointerInput input)
     {
         NodeHandle hit = LiveHit(pointer);
-        PopupHandle? pressed = hit.IsNone ? null : _tree.Popups.PopupContaining(hit);
+        PopupHandle? pressed = hit.IsNone ? null : _window.Popups.PopupContaining(hit);
         bool onBackdrop = pressed is not null && hit == pressed.Root;
-        int open = _tree.Popups.Count;
-        if (_tree.Popups.PressOutside(pressed, hit, onBackdrop))
+        int open = _window.Popups.Count;
+        if (_window.Popups.PressOutside(pressed, hit, onBackdrop))
         {
             return true;
         }
 
-        if (_tree.Popups.Count != open)
+        if (_window.Popups.Count != open)
         {
             UpdateHover(pointer, input);
         }
 
         return false;
+    }
+
+    /// <summary>
+    /// Cancels every press that goes on, as a capture the OS took does: a hot reload's rebuild makes the pressed nodes again, and the
+    /// press cannot go on with them (design §2.13, "フォーカス、キャレット、スクロール").
+    /// </summary>
+    internal void CancelPresses()
+    {
+        ReactiveRuntime.EnterBatch();
+        try
+        {
+            for (int i = 0; i < _pointers.Length; i++)
+            {
+                PointerState pointer = _pointers[i];
+                if (pointer.Live && (pointer.Pressing || !CapturedNode(pointer).IsNone))
+                {
+                    ReleaseOsCapture(pointer);
+                    CaptureLost(pointer, pointer.Last);
+                }
+            }
+        }
+        finally
+        {
+            ReactiveRuntime.ExitBatch();
+        }
     }
 
     // A modal popup opened: a pointer captured by a node behind it loses the capture (design §7.3, "Closing"). A signal's effect opens
@@ -1121,7 +1284,30 @@ internal sealed partial class WindowInput
             {
                 PointerState pointer = _pointers[i];
                 NodeHandle captured = pointer.Live ? CapturedNode(pointer) : default;
-                if (!captured.IsNone && _tree.Popups.PopupContaining(captured)?.Root != modalRoot)
+                if (!captured.IsNone && _window.Popups.PopupContaining(captured)?.Root != modalRoot)
+                {
+                    ReleaseOsCapture(pointer);
+                    CaptureLost(pointer, pointer.Last);
+                }
+            }
+        }
+        finally
+        {
+            ReactiveRuntime.ExitBatch();
+        }
+    }
+
+    // A movable content is shown nowhere at the end of a frame (design §2.7, "移せる中身"): a pointer captured in it loses the capture.
+    private void LoseCapturesIn(NodeHandle root)
+    {
+        ReactiveRuntime.EnterBatch();
+        try
+        {
+            for (int i = 0; i < _pointers.Length; i++)
+            {
+                PointerState pointer = _pointers[i];
+                NodeHandle captured = pointer.Live ? CapturedNode(pointer) : default;
+                if (!captured.IsNone && _tree.IsInSubtree(captured, root))
                 {
                     ReleaseOsCapture(pointer);
                     CaptureLost(pointer, pointer.Last);
@@ -1212,6 +1398,13 @@ internal sealed partial class WindowInput
             Invoke(PointerEventKind.Wheel, EventPhase.Bubble, target, _route[i], input);
             if (_stopped)
             {
+                return;
+            }
+
+            // The wheel with Ctrl zooms a box that zooms, and goes no further (decision 6).
+            if (WheelZoom(_route[i], input))
+            {
+                _stopped = true;
                 return;
             }
 
@@ -1507,9 +1700,7 @@ internal sealed partial class WindowInput
             return delta;
         }
 
-        ref readonly LayoutStyle style = ref _tree.Nodes.GetRef(node).Layout.Style;
-        bool horizontal = style.OverflowX == Overflow.Scroll;
-        bool vertical = style.OverflowY == Overflow.Scroll;
+        (bool horizontal, bool vertical) = _tree.ScrollAxesOf(node);
         if (!horizontal && !vertical)
         {
             return delta;
@@ -1673,9 +1864,7 @@ internal sealed partial class WindowInput
             return false;
         }
 
-        ref readonly LayoutStyle style = ref n.Layout.Style;
-        bool horizontal = style.OverflowX == Overflow.Scroll;
-        bool vertical = style.OverflowY == Overflow.Scroll;
+        (bool horizontal, bool vertical) = _tree.ScrollAxesOf(node);
         if (!horizontal && !vertical)
         {
             return false;
@@ -1714,12 +1903,9 @@ internal sealed partial class WindowInput
             return false;
         }
 
-        ref readonly LayoutStyle style = ref _tree.Nodes.GetRef(node).Layout.Style;
+        (bool horizontal, bool vertical) = _tree.ScrollAxesOf(node);
         Vector2 current = _tree.ScrollOffsetOf(node);
-        Vector2 delta = new(
-            style.OverflowX == Overflow.Scroll ? offset.X - current.X : 0,
-            style.OverflowY == Overflow.Scroll ? offset.Y - current.Y : 0
-        );
+        Vector2 delta = new(horizontal ? offset.X - current.X : 0, vertical ? offset.Y - current.Y : 0);
         StopFling(node);
         return delta != default && ScrollBy(node, delta, ScrollSource.App);
     }
@@ -1748,7 +1934,7 @@ internal sealed partial class WindowInput
         }
 
         // A pending reveal inside the container yields to the scroll that moves it (design §7, "Bring into view").
-        _tree.Focus.YieldReveal(node);
+        _window.Focus.YieldReveal(node);
         return (state ?? _tree.ScrollStateFor(node)).SetOffset(next, source) ? next - current : Vector2.Zero;
     }
 
@@ -1757,7 +1943,7 @@ internal sealed partial class WindowInput
     // "Disabled", as Avalonia's hit test skips disabled elements). None when that node was removed since.
     private NodeHandle HitAt(in PointerInput input)
     {
-        NodeHandle hit = _tree.Popups.Count > 0 ? HitPopups(input) : default;
+        NodeHandle hit = _window.Popups.Count > 0 ? HitPopups(input) : default;
         if (hit.IsNone)
         {
             hit = _frames.List.HitTest(input.X, input.Y);
@@ -1776,7 +1962,7 @@ internal sealed partial class WindowInput
     [MethodImpl(MethodImplOptions.NoInlining)]
     private NodeHandle PressStart(in PointerInput input, NodeHandle target)
     {
-        NodeHandle hit = _tree.Popups.Count > 0 ? HitPopups(input) : default;
+        NodeHandle hit = _window.Popups.Count > 0 ? HitPopups(input) : default;
         if (hit.IsNone)
         {
             hit = _frames.List.HitTest(input.X, input.Y);
@@ -1795,7 +1981,7 @@ internal sealed partial class WindowInput
     internal NodeHandle FrontNodeAt(int x, int y)
     {
         NodeHandle hit = default;
-        if (_tree.Popups.Count > 0)
+        if (_window.Popups.Count > 0)
         {
             _ = FrontPopupAt(x, y, out hit);
         }
@@ -1825,7 +2011,7 @@ internal sealed partial class WindowInput
     // the OS's (HitTestWindowControl) share it, so that both find the same popup.
     private PopupHandle? FrontPopupAt(int x, int y, out NodeHandle hit)
     {
-        IReadOnlyList<PopupHandle> open = _tree.Popups.Opened;
+        IReadOnlyList<PopupHandle> open = _window.Popups.Opened;
         for (int i = open.Count - 1; i >= 0; i--)
         {
             PopupHandle popup = open[i];
@@ -1920,6 +2106,9 @@ internal sealed partial class WindowInput
         public bool HoverPending;
         public bool Pressing;
         public bool PastSlop;
+
+        // Whether the press lost its capture, until the next one: its release makes no move (Issue #2279).
+        public bool Canceled;
         public Vector2 DownAt;
 
         // A touch's or a pen's positions since its press, for the velocity of a drag; made at its first press (row I1b).
@@ -1930,6 +2119,14 @@ internal sealed partial class WindowInput
 
         // A touchpad's pan since its start, in logical pixels (row I1c).
         public Vector2 PanTotal;
+
+        // Whether the touch is one of those a pinch is counted from (row I2).
+        public bool InPinch;
+
+        // Whether a touchpad's pinch was left to the pan a scroll container took first, and where its last update was, in physical
+        // pixels (row I2).
+        public bool PinchScrolls;
+        public Vector2 PinchAt;
 
         // The link the pointer is over (its leaf, and its index in the leaf's ranges or -1) and that link's leave; and the link the
         // left button was pressed over (row T12).

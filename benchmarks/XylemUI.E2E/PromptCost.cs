@@ -262,7 +262,10 @@ internal static class PromptCost
         {
             Press(Key.Escape, PhysicalKey.Escape);
             _frames.RunFrame();
-            if (_prompt is not { IsCompletedSuccessfully: true, Result: null } || _tree.Popups.PopupContaining(_tree.Focus.Focused) is not null)
+            if (
+                _prompt is not { IsCompletedSuccessfully: true, Result: null }
+                || _tree.MainWindow.Popups.PopupContaining(_tree.MainWindow.Focus.Focused) is not null
+            )
             {
                 throw new InvalidOperationException("Esc did not end the prompt with null.");
             }
@@ -298,9 +301,12 @@ internal static class PromptCost
             }
 
             // An input that moves the focus moves it inside the prompt; one that did not would time nothing.
-            NodeHandle focused = _tree.Focus.Focused;
+            NodeHandle focused = _tree.MainWindow.Focus.Focused;
             Frame(input);
-            if (_tree.Popups.PopupContaining(_tree.Focus.Focused) is null || (moves && _tree.Focus.Focused == focused))
+            if (
+                _tree.MainWindow.Popups.PopupContaining(_tree.MainWindow.Focus.Focused) is null
+                || (moves && _tree.MainWindow.Focus.Focused == focused)
+            )
             {
                 throw new InvalidOperationException("The focus is not inside the prompt.");
             }
@@ -337,7 +343,7 @@ internal static class PromptCost
             var draw = new double[Samples];
             for (int i = 0; i < Samples; i++)
             {
-                NodeHandle from = _tree.Focus.Focused;
+                NodeHandle from = _tree.MainWindow.Focus.Focused;
                 long start = Stopwatch.GetTimestamp();
                 Tab();
                 long delivered = Stopwatch.GetTimestamp();
@@ -345,7 +351,7 @@ internal static class PromptCost
                 long laidOut = Stopwatch.GetTimestamp();
                 _frames.RunFrame();
                 long end = Stopwatch.GetTimestamp();
-                if (_tree.Focus.Focused == from || _tree.Popups.PopupContaining(_tree.Focus.Focused) is null)
+                if (_tree.MainWindow.Focus.Focused == from || _tree.MainWindow.Popups.PopupContaining(_tree.MainWindow.Focus.Focused) is null)
                 {
                     throw new InvalidOperationException("Tab did not move the focus inside the dialog.");
                 }
@@ -371,7 +377,7 @@ internal static class PromptCost
             var betweenButtons = new TabGroup(Samples);
             while (throughField.Count < Samples * 2 || betweenButtons.Count < Samples)
             {
-                NodeHandle from = _tree.Focus.Focused;
+                NodeHandle from = _tree.MainWindow.Focus.Focused;
                 int builds = _frames.Builds;
                 long start = Stopwatch.GetTimestamp();
                 Tab();
@@ -380,8 +386,8 @@ internal static class PromptCost
                 long laidOut = Stopwatch.GetTimestamp();
                 _frames.RunFrame();
                 long end = Stopwatch.GetTimestamp();
-                NodeHandle to = _tree.Focus.Focused;
-                if (to == from || _tree.Popups.PopupContaining(to) is null)
+                NodeHandle to = _tree.MainWindow.Focus.Focused;
+                if (to == from || _tree.MainWindow.Popups.PopupContaining(to) is null)
                 {
                     throw new InvalidOperationException("Tab did not move the focus inside the prompt.");
                 }
@@ -513,7 +519,7 @@ internal static class PromptCost
             long laidOut = Stopwatch.GetTimestamp();
             _frames.RunFrame();
             long drawn = Stopwatch.GetTimestamp();
-            if (_tree.Popups.PopupContaining(_tree.Focus.Focused) is null)
+            if (_tree.MainWindow.Popups.PopupContaining(_tree.MainWindow.Focus.Focused) is null)
             {
                 throw new InvalidOperationException("The about dialog did not take the focus.");
             }
@@ -526,7 +532,7 @@ internal static class PromptCost
         {
             Press(Key.Escape, PhysicalKey.Escape);
             _frames.RunFrame();
-            if (_about.Peek() || _tree.Popups.PopupContaining(_tree.Focus.Focused) is not null)
+            if (_about.Peek() || _tree.MainWindow.Popups.PopupContaining(_tree.MainWindow.Focus.Focused) is not null)
             {
                 throw new InvalidOperationException("Esc did not close the about dialog.");
             }
@@ -550,8 +556,8 @@ internal static class PromptCost
 
         private void CheckFocusInField()
         {
-            NodeHandle focused = _tree.Focus.Focused;
-            if (_tree.Popups.PopupContaining(focused) is null || _tree.AccessibilityInfoOf(focused)?.Role != SemanticsRole.Edit)
+            NodeHandle focused = _tree.MainWindow.Focus.Focused;
+            if (_tree.MainWindow.Popups.PopupContaining(focused) is null || _tree.AccessibilityInfoOf(focused)?.Role != SemanticsRole.Edit)
             {
                 throw new InvalidOperationException("The focus is not on the prompt's field.");
             }
@@ -618,7 +624,7 @@ internal static class PromptCost
     {
         public void Draw(ReadOnlySpan<DisplayList> lists, Color clearColor, GlyphAtlas atlas, TextureCache images) { }
 
-        public void Present() { }
+        public PresentResult Present() => PresentResult.Shown;
     }
 
     private sealed class NoScheduler : IFrameScheduler

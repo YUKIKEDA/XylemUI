@@ -433,7 +433,7 @@ public sealed partial class AccessibilityTests
         app.Tree.SetStyle(row6, app.Tree.Nodes.GetRef(row6).Layout.Style with { Height = Length.Px(30) });
         _ = app.PumpAndSettle();
         int whole = tree.LastMadeWhole;
-        var made = new AccessibilityTree(app.Tree);
+        var made = new AccessibilityTree(app.Tree.MainWindow);
         made.Start();
 
         Assert.Equal(5, whole);
@@ -806,7 +806,7 @@ public sealed partial class AccessibilityTests
         void Step(int i)
         {
             app.Tree.SetAccessibility(invalid.Node, info);
-            app.Tree.UpdateAccessibility();
+            app.Tree.MainWindow.UpdateAccessibility();
         }
 
         int Run()

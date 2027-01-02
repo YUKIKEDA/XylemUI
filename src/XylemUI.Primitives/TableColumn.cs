@@ -5,7 +5,8 @@ namespace XylemUI.Primitives;
 /// <summary>
 /// A column of a table (design §13.1, "Table"; round 3's questions 7 to 9): its stable key, which tells its cells apart in each row
 /// with the row's key, what makes its header and its cells, and its width, which the app keeps outside the rows and the table writes
-/// when the user drags the header's edge or changes the width from the keyboard.
+/// when the user drags the header's edge or changes the width from the keyboard. In a data grid, such a column only shows its cells
+/// (design §13.1, "編集できる表", "編集の公開の形").
 /// </summary>
 /// <typeparam name="T">The type of a row's item.</typeparam>
 /// <typeparam name="TColumnKey">The type of a column's key.</typeparam>
@@ -18,9 +19,33 @@ public sealed record TableColumn<T, TColumnKey>(
     Func<Element> Header,
     Func<IReadOnlySignal<T>, Element> Cell,
     Signal<ColumnWidth> Width
-)
+) : IDataGridColumn<T, TColumnKey>
     where TColumnKey : notnull
 {
+    TableColumn<T, TColumnKey> IDataGridColumn<T, TColumnKey>.Table => this;
+
+    bool IDataGridColumn<T, TColumnKey>.IsEditable => false;
+
+    bool IDataGridColumn<T, TColumnKey>.CanSort => false;
+
+    // A table's column in a data grid moves as any other (design §13.1, "列の順"; the owner's answer on Issue #1822's comment
+    // 8116220848): a table, which only reads, moves no column, so the column has no CanMove of its own.
+    bool IDataGridColumn<T, TColumnKey>.CanMove => true;
+
+    DataGridSortKeys IDataGridColumn<T, TColumnKey>.SortKeys(IReadOnlyList<T> items) =>
+        throw new InvalidOperationException("A table's column only shows its cells; it does not sort.");
+
+    bool IDataGridColumn<T, TColumnKey>.Edits(T item) => false;
+
+    bool IDataGridColumn<T, TColumnKey>.Turns => false;
+
+    void IDataGridColumn<T, TColumnKey>.Turn(T item) => throw new InvalidOperationException("A table's column only shows its cells.");
+
+    DataGridEdit IDataGridColumn<T, TColumnKey>.Edit(T item, bool atEnd, Action commit, Action cancel, DataGridEditors editors) =>
+        throw new InvalidOperationException("A table's column only shows its cells; a data grid edits a DataGridColumn's.");
+
+    void IDataGridColumn<T, TColumnKey>.WriteCopy(T item, ref CopyWriter text) => text.Write(CopyText?.Invoke(item));
+
     /// <inheritdoc/>
     public override string ToString()
     {
@@ -67,6 +92,13 @@ public sealed record TableColumn<T, TColumnKey>(
     /// <see langword="true"/> by default.
     /// </summary>
     public bool IsResizable { get; init; } = true;
+
+    /// <summary>
+    /// Gets the text a copy of a data grid's rows gives the column's cell of a row's item (design §13.1, "表のコピー"; the owner's
+    /// decision on Issue #2331's comment 8285285821); <see langword="null"/>, the default, for an empty cell, since the column holds
+    /// no value. A table that is not a data grid does not read it.
+    /// </summary>
+    public Func<T, string?>? CopyText { get; init; }
 
     /// <summary>
     /// Returns a width kept within the column's bounds: the minimum wins over a maximum below it.

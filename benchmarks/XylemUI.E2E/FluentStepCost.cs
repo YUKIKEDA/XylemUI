@@ -64,6 +64,7 @@ internal static class FluentStepCost
         private readonly ThemeFollowCost.FlagScheduler _scheduler = new();
         private readonly ThemeFollowCost.NoWindow _window;
         private readonly WindowCore _core;
+        private readonly GlyphAtlas _atlas;
         private readonly UiTree _tree;
         private readonly Signal<string> _selected = Signal.Create("b");
         private readonly Paint _clear;
@@ -84,7 +85,8 @@ internal static class FluentStepCost
             _window = new ThemeFollowCost.NoWindow(_scheduler);
             _core = new WindowCore(_text, new ThemeFollowCost.SceneSettings(Os), null, null, null, null);
             _tree = _core.Tree;
-            _core.Connect(_window, new GlyphAtlas(static () => new DirectWriteGlyphRasterizer()), Color.FromRgb(0xFFFFFF));
+            _atlas = new GlyphAtlas(static () => new DirectWriteGlyphRasterizer());
+            _core.Connect(_window, _atlas, Color.FromRgb(0xFFFFFF));
             _window.Attach();
             _core.Mount(Root, FluentRoot.Wrap, Os, "fluent-step", new Size(Width, Height), 1);
             _window.RootMounted();
@@ -138,7 +140,7 @@ internal static class FluentStepCost
                     Pointer(PointerInputKind.Up, _line.X, _line.Y, PointerButtons.None);
                     break;
                 default:
-                    if (!_tree.Focus.Focus(_firstStep))
+                    if (!_tree.MainWindow.Focus.Focus(_firstStep))
                     {
                         throw new InvalidOperationException("The step does not take the focus.");
                     }
@@ -153,7 +155,7 @@ internal static class FluentStepCost
         {
             // The first step selected and focused: four Rights go to the last step and four Lefts back.
             _selected.Set("a");
-            if (!_tree.Focus.Focus(_firstStep))
+            if (!_tree.MainWindow.Focus.Focus(_firstStep))
             {
                 throw new InvalidOperationException("No step takes the focus.");
             }
@@ -225,6 +227,7 @@ internal static class FluentStepCost
         public void Dispose()
         {
             _core.Dispose();
+            _atlas.Dispose();
             _text.Dispose();
             _fonts.Dispose();
         }
@@ -310,7 +313,7 @@ internal static class FluentStepCost
         // The first node under a node, depth first, that takes the focus.
         private NodeHandle FirstFocusable(NodeHandle node)
         {
-            if (_tree.Focus.CanFocus(node))
+            if (_tree.MainWindow.Focus.CanFocus(node))
             {
                 return node;
             }

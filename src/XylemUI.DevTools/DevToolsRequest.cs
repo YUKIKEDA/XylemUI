@@ -70,6 +70,41 @@ internal sealed class DevToolsRequest
     public string? Text { get; private set; }
 
     /// <summary>
+    /// Gets how many of the last frames to list; <see langword="null"/> for the slowest.
+    /// </summary>
+    public int? Last { get; private set; }
+
+    /// <summary>
+    /// Gets a value indicating whether the time of each node is asked for.
+    /// </summary>
+    public bool Details { get; private set; }
+
+    /// <summary>
+    /// Gets how many seconds the nodes are measured.
+    /// </summary>
+    public int? Seconds { get; private set; }
+
+    /// <summary>
+    /// Gets how many nodes to list.
+    /// </summary>
+    public int? Top { get; private set; }
+
+    /// <summary>
+    /// Gets the state whose look a value is tried in: <c>state</c>.
+    /// </summary>
+    public string? State { get; private set; }
+
+    /// <summary>
+    /// Gets the value to try, written as the arguments of the chain's method: <c>value</c>.
+    /// </summary>
+    public string? Value { get; private set; }
+
+    /// <summary>
+    /// Gets a value indicating whether a value is tried on all the parts that the node's line makes: <c>all</c>.
+    /// </summary>
+    public bool All { get; private set; }
+
+    /// <summary>
     /// Gets the names of the fields that were read, other than the number and the command. One that the command does not have is no
     /// error of the line: the request may be for a command of a later version, whose reply says that the app does not have it.
     /// </summary>
@@ -126,6 +161,11 @@ internal sealed class DevToolsRequest
             ? value
             : throw WrongType(field, "a number");
 
+    private static bool ReadFlag(ref Utf8JsonReader reader, string field) =>
+        reader.TokenType is JsonTokenType.True or JsonTokenType.False
+            ? reader.TokenType == JsonTokenType.True
+            : throw WrongType(field, "true or false");
+
     private static DevToolsException WrongType(string field, string wanted) =>
         new(DevToolsError.BadRequest, "The field \"" + field + "\" is " + wanted + ".");
 
@@ -173,6 +213,27 @@ internal sealed class DevToolsRequest
                 break;
             case "text":
                 Text = ReadText(ref reader, field);
+                break;
+            case "last":
+                Last = ReadCount(ref reader, field);
+                break;
+            case "details":
+                Details = ReadFlag(ref reader, field);
+                break;
+            case "seconds":
+                Seconds = ReadCount(ref reader, field);
+                break;
+            case "top":
+                Top = ReadCount(ref reader, field);
+                break;
+            case "state":
+                State = ReadText(ref reader, field);
+                break;
+            case "all":
+                All = ReadFlag(ref reader, field);
+                break;
+            case "value":
+                Value = ReadText(ref reader, field);
                 break;
             default:
                 reader.Skip();

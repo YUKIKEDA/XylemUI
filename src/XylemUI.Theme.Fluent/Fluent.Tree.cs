@@ -102,7 +102,7 @@ public static partial class Fluent
                 .TreeDisclosure();
             _ = disclosure.AlignSelf(AlignItems.Stretch);
             Element body = Elements.Row(content).AlignItems(AlignItems.Center).MinHeight(20);
-            _ = ThemeLayout.Grow(body);
+            _ = body.FlexGrow(1).MinWidth(0);
             if (check is { } c)
             {
                 if (_checks)
@@ -115,8 +115,8 @@ public static partial class Fluent
 
             Element lineUp = check is { } box ? Elements.Row(box.Box, disclosure, body) : Elements.Row(disclosure, body);
             _ = lineUp.AlignItems(AlignItems.Center).Padding((look.Level - 1) * 16, 0, 0, 0);
-            _ = ThemeLayout.Grow(lineUp);
-            Element bar = Elements.Box().Width(3).Height(16).CornerRadius(2).Opacity(0);
+            _ = lineUp.FlexGrow(1).MinWidth(0);
+            Element bar = Elements.Box().Width(3).PixelThickness(LineAxis.Width).Height(16).CornerRadius(2).Opacity(0);
             Element place = Elements.Column(bar).Absolute(0, 0, null, 0).JustifyContent(JustifyContent.Center).HitTestVisible(false);
 
             // With a check box the ground has no padding, and the box's height of 28 sets the row's (TX lines 107 and 116, TR line 42).
@@ -127,8 +127,12 @@ public static partial class Fluent
                 _ = lineUp.MinHeight(28);
             }
 
-            _ = ThemeLayout.Grow(ground);
-            Element root = Elements.Row(ground).MinHeight(28).Padding(4, 2, 4, 2).StateGroup(RowGroup);
+            _ = ground.FlexGrow(1).MinWidth(0);
+
+            // The focus ring lies 1 in from the row's edges, outside the ground, as the list's row (Issue #1800), so that it leaves the
+            // bar seen; WinUI's TreeViewItem draws it on the row's edges and 1 beyond them above and below (TX line 11), which the
+            // list's clip would cut on its first and last rows. The row draws it itself, as the list's row does.
+            Element root = Elements.Row(ground).CornerRadius(4).MinHeight(28).Padding(4, 2, 4, 2).StateGroup(RowGroup);
             Computed<bool>? disabled = _isEnabled is { } isEnabled ? Computed.Create(() => !isEnabled(look.Item.Get())) : null;
             bool hasBar = !SelectionBox;
             _ = Effect.Create(() =>
@@ -166,8 +170,8 @@ public static partial class Fluent
                     .Foreground(colors.Text)
                     .Border(looks.Line, colors.Line)
                     .GroupHovered(RowGroup, hovered)
-                    .GroupPressed(RowGroup, pressed)
-                    .GroupFocusVisible(RowGroup, looks.Focus);
+                    .GroupPressed(RowGroup, pressed);
+                _ = root.FocusVisible(looks.RowFocus);
 
                 // The bar shows on a selected row at once and does not shrink when pressed (the owner's decision in comment
                 // 7973535635; TX lines 19 to 94 set it with no animation).

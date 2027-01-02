@@ -90,6 +90,7 @@ internal static class SelectionCost
         private readonly ThemeFollowCost.FlagScheduler _scheduler = new();
         private readonly ThemeFollowCost.NoWindow _window;
         private readonly WindowCore _core;
+        private readonly GlyphAtlas _atlas;
         private readonly UiTree _tree;
         private readonly Signal<double> _value = Signal.Create(0.0);
         private readonly Signal<SliderRange> _range = Signal.Create(new SliderRange(20, 80));
@@ -117,7 +118,8 @@ internal static class SelectionCost
             _window = new ThemeFollowCost.NoWindow(_scheduler);
             _core = new WindowCore(_text, new ThemeFollowCost.SceneSettings(Os), null, null, null, null);
             _tree = _core.Tree;
-            _core.Connect(_window, new GlyphAtlas(static () => new DirectWriteGlyphRasterizer()), Color.FromRgb(0xFFFFFF));
+            _atlas = new GlyphAtlas(static () => new DirectWriteGlyphRasterizer());
+            _core.Connect(_window, _atlas, Color.FromRgb(0xFFFFFF));
             _window.Attach();
             _core.Mount(Root, FluentRoot.Wrap, Os, "selection", new Size(Width, Height), 1);
             _window.RootMounted();
@@ -147,7 +149,7 @@ internal static class SelectionCost
 
         public void FocusOn(NodeHandle node)
         {
-            if (!_tree.Focus.Focus(node))
+            if (!_tree.MainWindow.Focus.Focus(node))
             {
                 throw new InvalidOperationException("The part does not take the focus.");
             }
@@ -236,7 +238,7 @@ internal static class SelectionCost
             report.Number(prefix + "layouts", _layouts - layouts);
             report.Number(prefix + "value_changes", _changes - changes);
             report.Number(prefix + "window_builds", _core.Frames.MainBuilds - builds);
-            report.Number(prefix + "popups", _tree.Popups.Opened.Count);
+            report.Number(prefix + "popups", _tree.MainWindow.Popups.Opened.Count);
             Release();
             _core.Frames.RunFrame();
         }
@@ -244,6 +246,7 @@ internal static class SelectionCost
         public void Dispose()
         {
             _core.Dispose();
+            _atlas.Dispose();
             _text.Dispose();
             _fonts.Dispose();
         }
@@ -343,7 +346,7 @@ internal static class SelectionCost
         // The first node under a node, depth first, that takes the focus.
         private NodeHandle FirstFocusable(NodeHandle node)
         {
-            if (_tree.Focus.CanFocus(node))
+            if (_tree.MainWindow.Focus.CanFocus(node))
             {
                 return node;
             }

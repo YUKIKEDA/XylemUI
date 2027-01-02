@@ -113,6 +113,7 @@ internal static class CommandBarFlyoutCost
         private readonly ThemeFollowCost.FlagScheduler _scheduler = new();
         private readonly ThemeFollowCost.NoWindow _window;
         private readonly WindowCore _core;
+        private readonly GlyphAtlas _atlas;
         private readonly UiTree _tree;
         private readonly StepClock _time = new();
         private readonly Signal<bool> _open = Signal.Create(false);
@@ -126,13 +127,14 @@ internal static class CommandBarFlyoutCost
             _window = new ThemeFollowCost.NoWindow(_scheduler);
             _core = new WindowCore(_text, new ThemeFollowCost.SceneSettings(Os), null, null, null, null);
             _tree = _core.Tree;
-            _core.Connect(_window, new GlyphAtlas(static () => new DirectWriteGlyphRasterizer()), Color.FromRgb(0xFFFFFF), _time);
+            _atlas = new GlyphAtlas(static () => new DirectWriteGlyphRasterizer());
+            _core.Connect(_window, _atlas, Color.FromRgb(0xFFFFFF), _time);
             _window.Attach();
             _core.Mount(Root, FluentRoot.Wrap, Os, "commandbar-flyout", new Size(800, 600), 1);
             _window.RootMounted();
             _core.Input.SetActive(true);
             _core.Frames.RunFrame();
-            if (!_tree.Focus.Focus(_anchor.Node))
+            if (!_tree.MainWindow.Focus.Focus(_anchor.Node))
             {
                 throw new InvalidOperationException("The anchor takes no focus.");
             }
@@ -145,7 +147,7 @@ internal static class CommandBarFlyoutCost
             Step();
             _open.Set(false);
             _core.Frames.RunFrame();
-            if (_tree.Popups.Count != 0)
+            if (_tree.MainWindow.Popups.Count != 0)
             {
                 throw new InvalidOperationException("The flyout did not close.");
             }
@@ -172,8 +174,8 @@ internal static class CommandBarFlyoutCost
                 throw new InvalidOperationException("The frame that opened the flyout built the window's list.");
             }
 
-            bool inside = _tree.Popups.PopupContaining(_tree.Focus.Focused) is not null;
-            if (_tree.Popups.Count != 1 || inside != (_mode == FlyoutShowMode.Standard))
+            bool inside = _tree.MainWindow.Popups.PopupContaining(_tree.MainWindow.Focus.Focused) is not null;
+            if (_tree.MainWindow.Popups.Count != 1 || inside != (_mode == FlyoutShowMode.Standard))
             {
                 throw new InvalidOperationException("The flyout did not open as its mode does.");
             }
@@ -192,7 +194,7 @@ internal static class CommandBarFlyoutCost
             Step();
             _ = _core.Input.Handle(new KeyInput(KeyEventKind.Down, Key.Tab, PhysicalKey.None, default, KeyModifiers.None, false, TimeSpan.Zero));
             _core.Frames.RunFrame();
-            if (_tree.Popups.PopupContaining(_tree.Focus.Focused) is null)
+            if (_tree.MainWindow.Popups.PopupContaining(_tree.MainWindow.Focus.Focused) is null)
             {
                 throw new InvalidOperationException("Tab did not reach the flyout's bar.");
             }
@@ -205,7 +207,7 @@ internal static class CommandBarFlyoutCost
             _core.Frames.RunFrame();
             double micros = Stopwatch.GetElapsedTime(start).TotalMicroseconds;
             long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
-            if (_tree.Popups.TransientCount != 0 || _tree.Popups.Count != 1)
+            if (_tree.MainWindow.Popups.TransientCount != 0 || _tree.MainWindow.Popups.Count != 1)
             {
                 throw new InvalidOperationException("Tab did not turn the flyout standard.");
             }
@@ -223,7 +225,7 @@ internal static class CommandBarFlyoutCost
         {
             int frames = 0;
             long before = GC.GetAllocatedBytesForCurrentThread();
-            while (_tree.Animations.Count > 0)
+            while (_tree.MainWindow.Animations.Count > 0)
             {
                 Step();
                 _core.Frames.RunFrame();
@@ -240,19 +242,19 @@ internal static class CommandBarFlyoutCost
             _open.Set(true);
             _core.Frames.RunFrame();
             _ = Settle();
-            NodeHandle first = _tree.Focus.Focused;
+            NodeHandle first = _tree.MainWindow.Focus.Focused;
             NodeHandle bar = _tree.Nodes.GetRef(first).Parent;
             NodeHandle list = _tree.Nodes.GetRef(bar).NextSibling;
             NodeHandle more = _tree.Nodes.GetRef(bar).LastChild;
             WriteKey(report, "down_", static _ => Key.Down, () => true);
-            if (!_tree.Focus.Focus(first))
+            if (!_tree.MainWindow.Focus.Focus(first))
             {
                 throw new InvalidOperationException("The bar's first item takes no focus.");
             }
 
             _core.Frames.RunFrame();
             WriteKey(report, "right_left_", static i => i % 2 == 0 ? Key.Right : Key.Left, () => true, "right", "left");
-            if (!_tree.Focus.Focus(more))
+            if (!_tree.MainWindow.Focus.Focus(more))
             {
                 throw new InvalidOperationException("The \"More\" button takes no focus.");
             }
@@ -278,6 +280,7 @@ internal static class CommandBarFlyoutCost
         public void Dispose()
         {
             _core.Dispose();
+            _atlas.Dispose();
             _text.Dispose();
             _fonts.Dispose();
         }
@@ -326,11 +329,11 @@ internal static class CommandBarFlyoutCost
 
         private void Press(Key key, Func<bool> changed)
         {
-            NodeHandle before = _tree.Focus.Focused;
+            NodeHandle before = _tree.MainWindow.Focus.Focused;
             Step();
             _ = _core.Input.Handle(new KeyInput(KeyEventKind.Down, key, PhysicalKey.None, default, KeyModifiers.None, false, TimeSpan.Zero));
             _core.Frames.RunFrame();
-            if (key == Key.Enter ? !changed() : _tree.Focus.Focused == before)
+            if (key == Key.Enter ? !changed() : _tree.MainWindow.Focus.Focused == before)
             {
                 throw new InvalidOperationException($"{key} did nothing.");
             }

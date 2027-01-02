@@ -209,8 +209,8 @@ internal static class DatePickerCost
             _input.SetActive(true);
             _frames.Resize(new Size(800, 600), 1);
             _frames.RunFrame();
-            _ = _tree.Focus.MoveInTabOrder(backward: false);
-            _field = _tree.Focus.Focused;
+            _ = _tree.MainWindow.Focus.MoveInTabOrder(backward: false);
+            _field = _tree.MainWindow.Focus.Focused;
             _frames.RunFrame();
         }
 
@@ -221,15 +221,15 @@ internal static class DatePickerCost
         public (long Away, long Back) FocusAwayAndBack()
         {
             long start = GC.GetAllocatedBytesForCurrentThread();
-            _ = _tree.Focus.MoveInTabOrder(backward: false);
+            _ = _tree.MainWindow.Focus.MoveInTabOrder(backward: false);
             _frames.RunFrame();
             long moved = GC.GetAllocatedBytesForCurrentThread();
-            if (_tree.Focus.Focused == _field)
+            if (_tree.MainWindow.Focus.Focused == _field)
             {
                 throw new InvalidOperationException("Tab did not leave the field.");
             }
 
-            _ = _tree.Focus.Focus(_field);
+            _ = _tree.MainWindow.Focus.Focus(_field);
             _frames.RunFrame();
             return (moved - start, GC.GetAllocatedBytesForCurrentThread() - moved);
         }
@@ -241,7 +241,7 @@ internal static class DatePickerCost
             _tree.LayoutRunHook = node => runs[node] = runs.GetValueOrDefault(node) + 1;
             _ = Time(XylemUI.Key.F4, opens: true);
             _tree.LayoutRunHook = null;
-            NodeHandle top = _tree.Focus.Focused;
+            NodeHandle top = _tree.MainWindow.Focus.Focused;
             while (!_tree.Nodes.GetRef(top).Parent.IsNone)
             {
                 top = _tree.Nodes.GetRef(top).Parent;
@@ -290,13 +290,13 @@ internal static class DatePickerCost
             long bytes3 = GC.GetAllocatedBytesForCurrentThread();
 
             // A key that did not open or close the popup, or an opening that left the focus outside its grid, would time nothing.
-            NodeHandle focused = _tree.Focus.Focused;
-            if (opens && (_tree.Popups.Count != 1 || _tree.Popups.PopupContaining(focused) is null))
+            NodeHandle focused = _tree.MainWindow.Focus.Focused;
+            if (opens && (_tree.MainWindow.Popups.Count != 1 || _tree.MainWindow.Popups.PopupContaining(focused) is null))
             {
                 throw new InvalidOperationException("F4 did not open the calendar with the focus in it.");
             }
 
-            if (!opens && (_tree.Popups.Count != 0 || focused != _field))
+            if (!opens && (_tree.MainWindow.Popups.Count != 0 || focused != _field))
             {
                 throw new InvalidOperationException("Esc did not close the calendar and focus the field.");
             }
@@ -360,7 +360,7 @@ internal static class DatePickerCost
     {
         public void Draw(ReadOnlySpan<DisplayList> lists, Color clearColor, GlyphAtlas atlas, TextureCache images) { }
 
-        public void Present() { }
+        public PresentResult Present() => PresentResult.Shown;
     }
 
     private sealed class NoScheduler : IFrameScheduler

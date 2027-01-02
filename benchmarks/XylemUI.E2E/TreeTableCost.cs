@@ -276,9 +276,9 @@ internal static class TreeTableCost
             }
 
             _tree.TellWatchersAfterLayout();
-            int requests = _tree.LayoutRequestsMade;
+            int requests = _tree.MainWindow.LayoutRequestsMade;
             _tree.PublishLayoutValues();
-            bool again = _tree.LayoutRequestsMade != requests;
+            bool again = _tree.MainWindow.LayoutRequestsMade != requests;
             long t2 = Stopwatch.GetTimestamp();
             long b2 = GC.GetAllocatedBytesForCurrentThread();
             _frames.RunFrame();
@@ -317,7 +317,7 @@ internal static class TreeTableCost
     {
         public void Draw(ReadOnlySpan<DisplayList> lists, Color clearColor, GlyphAtlas atlas, TextureCache images) { }
 
-        public void Present() { }
+        public PresentResult Present() => PresentResult.Shown;
     }
 
     private sealed class NoScheduler : IFrameScheduler

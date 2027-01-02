@@ -20,11 +20,12 @@ public static class StatusApp
     /// its buttons, the info bars and the buttons that open them, the buttons that show toasts at the window's bottom right, the
     /// button that opens the progress dialog, a button that opens and closes its teaching tip, then the row of the ring, the badge, and
     /// the skeleton, in a column; beside it, the empty state "No results" with the action "Clear search" and, below it, the button that
-    /// opens the dialog "Files", whose button shows a toast behind it. The five buttons of the
+    /// opens the dialog "Files", whose button shows a toast behind it, and two buttons whose work only a screen reader tells of. The five buttons of the
     /// progress in one row would be wider than the column.
     /// </summary>
+    /// <param name="holdCopy">Whether the progress dialog's work stays at 10% until it is cancelled, in place of ending by itself.</param>
     /// <returns>The row of the two columns.</returns>
-    public static Element Root()
+    public static Element Root(bool holdCopy)
     {
         var progress = Signal.Create<double?>(0.3);
         var state = Signal.Create(ProgressState.Normal);
@@ -96,7 +97,7 @@ public static class StatusApp
                         )
                     )
                     .Gap(8),
-                Fluent.Button(Text("Progress dialog"), () => _ = CopyAsync(dialogs)),
+                Fluent.Button(Text("Progress dialog"), () => _ = CopyAsync(dialogs, holdCopy)),
                 Fluent.TeachingTip(Fluent.Button(Text("Show tip"), () => tip.Set(!tip.Get())), tip, () =>
                     Column(Primitive.DialogTitle(Text("Try saving")), Text("Your work stays on the disk."))
                 ),
@@ -139,20 +140,44 @@ public static class StatusApp
                 )
                 .Gap(8)
         );
-        Element more = Column(empty, Fluent.Button(Text("Show files"), () => files.Set(true)), behind).AlignItems(AlignItems.FlexStart);
+
+        // Row AX5: messages the screen does not show, after every stop above for the same reason. The announcer is read here, since
+        // the handler that waits has no current scope after its wait.
+        IAnnouncer announcer = Announcer.Current.Use();
+        Element told = Row(
+                Fluent.Button(Text("Copy link"), () => announcer.Announce("Link copied")),
+                Fluent.Button(Text("Save all"), () => _ = SaveAllAsync(announcer))
+            )
+            .Gap(8);
+        Element more = Column(empty, Fluent.Button(Text("Show files"), () => files.Set(true)), behind, told).AlignItems(AlignItems.FlexStart);
         return Row(walked, more).AlignItems(AlignItems.FlexStart);
     }
 
+    // Two messages at once and an important one, after a wait as of a real save.
+    private static async Task SaveAllAsync(IAnnouncer announcer)
+    {
+        await Task.Delay(100);
+        announcer.Announce("Notes saved");
+        announcer.Announce("Pictures saved");
+        announcer.Announce("The disk is almost full", AnnouncePriority.Important);
+    }
+
     // The progress dialog of row B6's fifth PR: indeterminate for a second, then ten steps of 400 ms; its cancel button stops the
-    // steps, and the dialog closes when they have stopped.
-    private static async Task CopyAsync(DialogHost dialogs)
+    // steps, and the dialog closes when they have stopped. Held, the work reports 10% at once and waits for the cancel button.
+    private static async Task CopyAsync(DialogHost dialogs, bool hold)
     {
         try
         {
             await dialogs.ProgressAsync(
                 "Copying files",
-                static async (progress, token) =>
+                async (progress, token) =>
                 {
+                    if (hold)
+                    {
+                        progress.Report(0.1);
+                        await Task.Delay(Timeout.Infinite, token);
+                    }
+
                     await Task.Delay(1000, token);
                     for (int step = 1; step <= 10; step++)
                     {

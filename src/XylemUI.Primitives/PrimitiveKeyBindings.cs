@@ -192,11 +192,40 @@ public static class PrimitiveKeyBindings
     public const string TableContext = "Table";
 
     /// <summary>
+    /// The context of a code field's box, and the name its text adds to <see cref="TextFieldContext"/> (design §13.1,
+    /// "文書とコードの表示", "キーと動作").
+    /// </summary>
+    public const string CodeFieldContext = "CodeField";
+
+    /// <summary>
+    /// The context of a code field's bar that goes to a line.
+    /// </summary>
+    public const string GoToLineBarContext = "GoToLineBar";
+
+    /// <summary>
     /// The name a data grid's rows add to <see cref="ListBoxContext"/> (design §13.1, "編集できる表", "今のセルのキー"): their rows take
     /// the list's keys, the left and the right arrows, Home, and End move the current cell along its row, and Control with Home and
     /// End move to the first and the last row.
     /// </summary>
     public const string DataGridContext = "datagrid";
+
+    /// <summary>
+    /// The key context of the box that holds a data grid's cell of an editable column, around its editor while it edits.
+    /// </summary>
+    public const string DataGridEditContext = "DataGridEdit";
+
+    /// <summary>
+    /// The context of a schedule (design §13.1, "予定表", "キーと a11y"): the arrows move from its slot or its appointment that has the
+    /// focus, Page Up and Page Down show the days before and after, the arrows with Shift stretch the times from the slot, Enter opens
+    /// an editor, Delete deletes the appointment, and Escape ends a drag or lets go of the times stretched.
+    /// </summary>
+    public const string ScheduleContext = "Schedule";
+
+    /// <summary>
+    /// The context of a dock (design §13.1, "ドッキング"): Control+W closes the selected tab of the group that has the focus, Alt and a
+    /// digit select one of its tabs, F6 and Shift+F6 move the focus among the groups, and Control+Alt and an arrow move the tab.
+    /// </summary>
+    public const string DockContext = "Dock";
 
     /// <summary>
     /// The context of a table's header row, whose cells take the focus: the left and the right arrows, Home, and End move among them,
@@ -562,6 +591,23 @@ public static class PrimitiveKeyBindings
     }
 
     /// <summary>
+    /// A code field (design §13.1, "文書とコードの表示", "キーと動作"): after the text field's rows. Tab and Shift+Tab indent (zed's
+    /// default-windows.json lines 65 and 66), and go on to the window's rows when the field lets the focus move; Control+M, on macOS
+    /// Control+Shift+M, turns the two (VS Code's toggleTabFocusMode.ts lines 23 and 24); Control+G opens the bar that goes to a line (default-windows.json line 630).
+    /// </summary>
+    /// <param name="keymap">The keymap.</param>
+    internal static void AddCodeField(Keymap keymap)
+    {
+        const string Text = TextFieldContext + " && " + CodeFieldContext;
+        _ = keymap.Bind("tab", new CodeFieldActions.Indent(), Text);
+        _ = keymap.Bind("shift-tab", new CodeFieldActions.Outdent(), Text);
+        _ = keymap.Bind(OperatingSystem.IsMacOS() ? "ctrl-shift-m" : "ctrl-m", new CodeFieldActions.ToggleTabMovesFocus(), Text);
+        _ = keymap.Bind("ctrl-g", new CodeFieldActions.GoToLine(), CodeFieldContext);
+        _ = keymap.Bind("enter", new CodeFieldActions.ConfirmLine(), GoToLineBarContext);
+        _ = keymap.Bind("escape", new CodeFieldActions.CloseGoToLine(), GoToLineBarContext);
+    }
+
+    /// <summary>
     /// The pages of a flip view (design §13.1, "FlipView", "キー"): the left and the up arrows and Page Up show the page before, the
     /// right and the down arrows and Page Down the page after, in either orientation, and Home and End the first and the last. The
     /// flip view takes them at the ends too, as WinUI's FlipViewItem does (FlipViewItem_Partial.cpp lines 125 to 236).
@@ -680,7 +726,8 @@ public static class PrimitiveKeyBindings
     /// <summary>
     /// The rows of a segmented date and time field (design §13.1, "区切られた欄", "キーと文字"; Issue #1002, PR 3's question 12): the
     /// actions of a text field and a slider that do the same there. The arrows move between the segments and step one, Backspace and
-    /// Delete empty it, Enter reads the field, and the clipboard's keys paste and copy its text.
+    /// Delete empty it, Enter reads the field, the clipboard's keys paste and copy its text, and Alt+Down, Alt+Up, and F4 open and close
+    /// its calendar (design §13.1, "カレンダーのボタン（行 B12a）"), or a time picker's columns.
     /// </summary>
     /// <param name="keymap">The keymap.</param>
     internal static void AddDateTimeField(Keymap keymap)
@@ -697,6 +744,9 @@ public static class PrimitiveKeyBindings
         _ = keymap.Bind("shift-insert", new TextActions.Paste(), Field);
         _ = keymap.Bind("ctrl-c", new TextActions.Copy(), Field);
         _ = keymap.Bind("ctrl-insert", new TextActions.Copy(), Field);
+        _ = keymap.Bind("alt-up", new SelectActions.Toggle(), Field);
+        _ = keymap.Bind("alt-down", new SelectActions.Toggle(), Field);
+        _ = keymap.Bind("f4", new SelectActions.Toggle(), Field);
     }
 
     /// <summary>
@@ -955,6 +1005,81 @@ public static class PrimitiveKeyBindings
         _ = keymap.Bind("ctrl-end", new ListActions.SelectLast(), Grid);
         _ = keymap.Bind("ctrl-shift-home", new ListActions.SelectFirst { Extend = true }, Grid);
         _ = keymap.Bind("ctrl-shift-end", new ListActions.SelectLast { Extend = true }, Grid);
+        _ = keymap.Bind("f2", new DataGridActions.Edit(), Grid);
+        _ = keymap.Bind("ctrl-c", new TextActions.Copy(), Grid);
+        _ = keymap.Bind("ctrl-insert", new TextActions.Copy(), Grid);
+
+        // On a header (design §13.1, "並べ替えの順"): Enter and Space sort by its column, and with Shift add it.
+        const string Header = TableHeaderContext + " && !resizing && " + DataGridContext;
+        foreach (string key in new[] { "enter", "space" })
+        {
+            _ = keymap.Bind(key, new DataGridActions.SortColumn(), Header);
+            _ = keymap.Bind("shift-" + key, new DataGridActions.SortColumn { Extend = true }, Header);
+        }
+
+        // On a header (design §13.1, "列の順"): Control and Shift with the arrows across move its column; Escape ends a drag of it.
+        _ = keymap.Bind("ctrl-shift-left", new DataGridActions.MoveColumnPrevious(), Header);
+        _ = keymap.Bind("ctrl-shift-right", new DataGridActions.MoveColumnNext(), Header);
+        _ = keymap.Bind("escape", new DataGridActions.CancelColumnMove(), Header);
+
+        // In an editor (design §13.1, "編集の終わり方"): Enter, Tab, and Shift with Tab commit and move; Esc cancels. An editor's own
+        // keys win over these, as a text field's Enter does, which commits through the editor's look.
+        const string Edit = DataGridEditContext;
+        _ = keymap.Bind("enter", new DataGridActions.CommitDown(), Edit);
+        _ = keymap.Bind("tab", new DataGridActions.CommitNext(), Edit);
+        _ = keymap.Bind("shift-tab", new DataGridActions.CommitPrevious(), Edit);
+        _ = keymap.Bind("escape", new DataGridActions.Cancel(), Edit);
+    }
+
+    /// <summary>
+    /// A schedule (design §13.1, "予定表", "キーと a11y").
+    /// </summary>
+    /// <param name="keymap">The keymap.</param>
+    internal static void AddSchedule(Keymap keymap)
+    {
+        const string Schedule = ScheduleContext;
+        _ = keymap.Bind("left", new ScheduleActions.Previous(), Schedule);
+        _ = keymap.Bind("right", new ScheduleActions.Next(), Schedule);
+        _ = keymap.Bind("up", new ScheduleActions.Up(), Schedule);
+        _ = keymap.Bind("down", new ScheduleActions.Down(), Schedule);
+        _ = keymap.Bind("pageup", new ScheduleActions.PageUp(), Schedule);
+        _ = keymap.Bind("pagedown", new ScheduleActions.PageDown(), Schedule);
+        _ = keymap.Bind("escape", new ScheduleActions.CancelDrag(), Schedule);
+        _ = keymap.Bind("enter", new ScheduleActions.Open(), Schedule);
+        _ = keymap.Bind("delete", new ScheduleActions.Delete(), Schedule);
+        _ = keymap.Bind("shift-up", new ScheduleActions.StretchUp(), Schedule);
+        _ = keymap.Bind("shift-down", new ScheduleActions.StretchDown(), Schedule);
+        _ = keymap.Bind("shift-left", new ScheduleActions.StretchPrevious(), Schedule);
+        _ = keymap.Bind("shift-right", new ScheduleActions.StretchNext(), Schedule);
+        _ = keymap.Bind("alt-pageup", new ScheduleActions.PreviousPage(), Schedule);
+        _ = keymap.Bind("alt-pagedown", new ScheduleActions.NextPage(), Schedule);
+    }
+
+    /// <summary>
+    /// A dock (design §13.1, "ドッキング"): VS Code's keys for closing a tab, selecting one by its number, going to the next part, and
+    /// moving a tab to the group beside.
+    /// </summary>
+    /// <param name="keymap">The keymap.</param>
+    internal static void AddDock(Keymap keymap)
+    {
+        const string Dock = DockContext;
+        _ = keymap.Bind("ctrl-w", new DockActions.Close(), Dock);
+        _ = keymap.Bind("alt-1", new DockActions.SelectTab(1), Dock);
+        _ = keymap.Bind("alt-2", new DockActions.SelectTab(2), Dock);
+        _ = keymap.Bind("alt-3", new DockActions.SelectTab(3), Dock);
+        _ = keymap.Bind("alt-4", new DockActions.SelectTab(4), Dock);
+        _ = keymap.Bind("alt-5", new DockActions.SelectTab(5), Dock);
+        _ = keymap.Bind("alt-6", new DockActions.SelectTab(6), Dock);
+        _ = keymap.Bind("alt-7", new DockActions.SelectTab(7), Dock);
+        _ = keymap.Bind("alt-8", new DockActions.SelectTab(8), Dock);
+        _ = keymap.Bind("alt-9", new DockActions.SelectTab(9), Dock);
+        _ = keymap.Bind("alt-0", new DockActions.SelectLastTab(), Dock);
+        _ = keymap.Bind("f6", new DockActions.NextPart(), Dock);
+        _ = keymap.Bind("shift-f6", new DockActions.PreviousPart(), Dock);
+        _ = keymap.Bind("ctrl-alt-left", new DockActions.MoveLeft(), Dock);
+        _ = keymap.Bind("ctrl-alt-right", new DockActions.MoveRight(), Dock);
+        _ = keymap.Bind("ctrl-alt-up", new DockActions.MoveUp(), Dock);
+        _ = keymap.Bind("ctrl-alt-down", new DockActions.MoveDown(), Dock);
     }
 
     /// <summary>

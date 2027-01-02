@@ -72,6 +72,9 @@ public sealed partial class Win32PlatformWindowTests
             using var app = new Win32PlatformApp { UseWarp = true };
             using var first = new AnimatedWindow(app, "first");
             using var second = new AnimatedWindow(app, "second");
+
+            // The loop makes its own scheduler when it is first asked for, which must not happen between the two counts.
+            _ = Win32MessageLoop.FrameScheduler;
             int clocks = Win32MessageLoop.Clocks.Count;
             int presentsAtClose = 0;
             using var watchdog = new LoopWatchdog();
@@ -110,11 +113,14 @@ public sealed partial class Win32PlatformWindowTests
     /// - A Windows host whose windows draw on WARP, with two hidden windows; the first's clock is an event that is never signaled.
     ///
     /// Steps:
-    /// - Run the loop with the second window animating and one frame asked for of the first, until that frame ran.
+    /// - Run the loop with the second window animating and a frame asked for of the first, which tells that it presented. When that
+    ///   frame ran and the second presented nothing since it was asked for, ask for another: on a slow PC the second's own object may
+    ///   stay unsignaled for 50 ms.
     ///
     /// Expected:
-    /// - The first's frame ran by the watchdog's time, counted as a timeout, 50 ms or more after it was asked for and less than
-    ///   500 ms, and the second presented meanwhile. The time is of the loop's wait, not of the display, so the bound is wide.
+    /// - By the watchdog's time, a frame of the first ran whose wait had a present of the second in it. Every frame of the first counts
+    ///   as a timeout and ran 50 ms or more after it was asked for and less than 500 ms. The time is of the loop's wait, not of the
+    ///   display, so the bound is wide.
     /// </remarks>
     [Fact]
     [Trait("Category", "OsTiming")]
@@ -129,30 +135,41 @@ public sealed partial class Win32PlatformWindowTests
             try
             {
                 still.Window.Frames.SetFrameClock(never);
-                long asked = 0;
-                TimeSpan after = default;
-                int animatedPresents = 0;
+                var waits = new List<TimeSpan>();
+                bool presentedMeanwhile = false;
                 using var watchdog = new LoopWatchdog();
+
+                void Ask()
+                {
+                    int presents = animated.Presents;
+                    long asked = Stopwatch.GetTimestamp();
+                    still.Window.Frames.RequestFrame(() =>
+                    {
+                        waits.Add(Stopwatch.GetElapsedTime(asked));
+                        presentedMeanwhile = animated.Presents > presents;
+
+                        // A frame that presents nothing puts the next one on the timer, which has no deadline and counts no timeout.
+                        still.Window.Frames.FramePresented();
+                        if (!presentedMeanwhile)
+                        {
+                            Ask();
+                        }
+                    });
+                }
 
                 LoopTestHelpers.RunLoop(
                     watchdog,
-                    () => after != default,
+                    () => presentedMeanwhile,
                     () =>
                     {
                         animated.Start(1000);
-                        asked = Stopwatch.GetTimestamp();
-                        still.Window.Frames.RequestFrame(() =>
-                        {
-                            after = Stopwatch.GetElapsedTime(asked);
-                            animatedPresents = animated.Presents;
-                        });
+                        Ask();
                     }
                 );
 
                 Assert.False(watchdog.Expired);
-                Assert.Equal(1L, still.Window.Frames.ClockTimeouts);
-                Assert.InRange(after.TotalMilliseconds, Win32FrameScheduler.SwapChainWaitTimeoutMilliseconds, 500);
-                Assert.True(animatedPresents > 0);
+                Assert.Equal(waits.Count, still.Window.Frames.ClockTimeouts);
+                Assert.All(waits, static wait => Assert.InRange(wait.TotalMilliseconds, Win32FrameScheduler.SwapChainWaitTimeoutMilliseconds, 500));
             }
             finally
             {
@@ -255,10 +272,12 @@ public sealed partial class Win32PlatformWindowTests
         private readonly NodeHandle _box;
         private readonly int _first;
         private readonly Action _frame;
+        private readonly GlyphAtlas _atlas;
         private int _last;
 
         public AnimatedWindow(Win32PlatformApp app, string title)
         {
+            _atlas = new GlyphAtlas(app.CreateRasterizer, threads: 1);
             Core = new WindowCore(null, app.Settings, app.Clipboard, null, null, null);
             try
             {
@@ -269,7 +288,7 @@ public sealed partial class Win32PlatformWindowTests
                     Height = 100,
                 };
                 Window = (Win32PlatformWindow)app.OpenWindow(Core, spec);
-                Core.Connect(Window, new GlyphAtlas(app.CreateRasterizer, threads: 1), Color.FromRgb(0xFFFFFF));
+                Core.Connect(Window, _atlas, Color.FromRgb(0xFFFFFF));
                 Window.Attach();
                 (int width, int height) = Window.ClientSize;
                 float scale = Window.ScaleFactor;
@@ -277,7 +296,7 @@ public sealed partial class Win32PlatformWindowTests
             }
             catch
             {
-                Core.Dispose();
+                Dispose();
                 throw;
             }
 
@@ -298,7 +317,11 @@ public sealed partial class Win32PlatformWindowTests
             Window.Frames.RequestFrame(_frame);
         }
 
-        public void Dispose() => Core.Dispose();
+        public void Dispose()
+        {
+            Core.Dispose();
+            _atlas.Dispose();
+        }
 
         private void Frame()
         {

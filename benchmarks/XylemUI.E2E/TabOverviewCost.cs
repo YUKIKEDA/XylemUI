@@ -338,11 +338,11 @@ internal static class TabOverviewCost
         // The focus goes from the first card to the second and back.
         public void MoveFocus()
         {
-            NodeHandle before = _tree.Focus.Focused;
+            NodeHandle before = _tree.MainWindow.Focus.Focused;
             Key key = _steps++ % 2 == 0 ? Key.Right : Key.Left;
             _ = _input.Handle(new KeyInput(KeyEventKind.Down, key, PhysicalKey.None, default, KeyModifiers.None, false, TimeSpan.Zero));
             _ = _input.Handle(new KeyInput(KeyEventKind.Up, key, PhysicalKey.None, default, KeyModifiers.None, false, TimeSpan.Zero));
-            if (_tree.Focus.Focused == before)
+            if (_tree.MainWindow.Focus.Focused == before)
             {
                 throw new InvalidOperationException("The focus did not move.");
             }
@@ -446,12 +446,12 @@ internal static class TabOverviewCost
 
         public void Arrange()
         {
-            _ = _tree.Pictures.Remove(_first);
-            _ = _tree.Pictures.Remove(_last);
-            if (_tree.Pictures.Count > 0)
+            _ = _tree.MainWindow.Pictures.Remove(_first);
+            _ = _tree.MainWindow.Pictures.Remove(_last);
+            if (_tree.MainWindow.Pictures.Count > 0)
             {
-                _tree.Pictures.Insert(0, _first);
-                _tree.Pictures.Add(_last);
+                _tree.MainWindow.Pictures.Insert(0, _first);
+                _tree.MainWindow.Pictures.Add(_last);
             }
         }
 
@@ -521,7 +521,7 @@ internal static class TabOverviewCost
             _ = Images.Add(image);
         }
 
-        void IRenderTarget.Present() => _inner.Present();
+        PresentResult IRenderTarget.Present() => _inner.Present();
     }
 
     private sealed class HeldFrames : IFrameScheduler

@@ -1,3 +1,4 @@
+using System.Numerics;
 using XylemUI.Text;
 
 namespace XylemUI;
@@ -42,10 +43,10 @@ internal interface IPlatformApp : IDisposable
     IPlatformSettings Settings { get; }
 
     /// <summary>
-    /// Gets the OS's clipboard as plain text (design §4.9, "The clipboard"). The OS has one, so the app tier has it, and a window that
+    /// Gets the OS's clipboard, which every window provides under <see cref="XylemUI.Clipboard.Current"/> (design §4.9, "The clipboard"). The OS has one, so the app tier has it, and a window that
     /// closes does not take it away: on Windows its owner is a message-only window of the host (design §6.0).
     /// </summary>
-    IClipboardBackend Clipboard { get; }
+    IClipboard Clipboard { get; }
 
     /// <summary>
     /// Returns the character a key types in the keyboard layout now, without Shift (design §7, "名前の無いキー"): what the menus show
@@ -104,6 +105,8 @@ internal interface IPlatformApp : IDisposable
     /// </summary>
     /// <param name="core">The window core the window serves.</param>
     /// <param name="spec">The window's title, its size, its title bar, and its backdrop.</param>
+    /// <param name="owner">The window that owns the window: it stays above its owner, hides when the owner is minimized, and with no
+    /// position it opens centered on the owner; <see langword="null"/> for a top-level window.</param>
     /// <returns>The window; the core disposes it.</returns>
     /// <remarks>
     /// Several windows may be open at once, each with a frame clock of its own (design §6.0.1, "フレームの段"). A window that cannot
@@ -114,15 +117,47 @@ internal interface IPlatformApp : IDisposable
     /// <exception cref="ArgumentOutOfRangeException">The title bar or the backdrop of <paramref name="spec"/> is not one of the
     /// values of its type.</exception>
     [UiThreadOnly]
-    IPlatformWindow OpenWindow(WindowCore core, WindowSpec spec);
+    IPlatformWindow OpenWindow(WindowCore core, WindowSpec spec, IPlatformWindow? owner = null);
+
+    /// <summary>
+    /// Returns the app's window in front at a point of the screen, for a drag that goes over it (design §6.0.1, "窓をまたぐドラッグ").
+    /// </summary>
+    /// <param name="screenPoint">The point, in physical pixels of the screen.</param>
+    /// <returns>The window's core, of a disabled window too; <see langword="null"/> when another app's window is in front there, or
+    /// none.</returns>
+    [UiThreadOnly]
+    WindowCore? WindowAt(Vector2 screenPoint);
 
     /// <summary>
     /// Handles the OS's messages, drains <see cref="Dispatcher"/>, and runs the frames, until <see cref="Quit"/> is called.
     /// </summary>
     /// <returns>The exit code passed to <see cref="Quit"/>.</returns>
-    /// <exception cref="InvalidOperationException">The calling thread is not the UI thread.</exception>
+    /// <exception cref="InvalidOperationException">The calling thread is not the UI thread, or the window that receives the
+    /// session's end could not be made.</exception>
     [UiThreadOnly]
     int Run();
+
+    /// <summary>
+    /// Gets or sets what the host asks when the user's session ends (design §6.0.3, "OS の終了"); with none, the host lets the
+    /// session end and closes nothing. The app sets it while it runs.
+    /// </summary>
+    ISessionEnd? SessionEnd { get; set; }
+
+    /// <summary>
+    /// Shows a tray icon in the OS's notification area (design §6.0.3, "トレイ"), with what <paramref name="icon"/> holds: its
+    /// picture at the size of a small icon, its tooltip, its menu, and what choosing it does.
+    /// </summary>
+    /// <param name="icon">The icon.</param>
+    /// <returns>The host's icon.</returns>
+    /// <exception cref="InvalidOperationException">The calling thread is not the UI thread, or the window that receives the icon's
+    /// messages could not be made.</exception>
+    [UiThreadOnly]
+    IPlatformTrayIcon AddTrayIcon(TrayIcon icon);
+
+    /// <summary>
+    /// Gets the OS's notifications (design §6.0.3, "通知").
+    /// </summary>
+    IPlatformNotifications Notifications { get; }
 
     /// <summary>
     /// Makes <see cref="Run"/> return once the messages already queued are handled.

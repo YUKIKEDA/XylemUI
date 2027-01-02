@@ -52,6 +52,7 @@ public static partial class Primitive
         private readonly List<NodeHandle> _leaves = [];
         private readonly StringBuilder _copy = new();
         private UiTree _tree = null!;
+        private IClipboard? _clipboard;
         private NodeHandle _area;
         private WindowInput? _input;
         private AutoScroll? _scroller;
@@ -82,6 +83,7 @@ public static partial class Primitive
         {
             Element area = Box(child);
             _tree = area.Tree!;
+            _ = Clipboard.Current.TryUseInside(out _clipboard);
             _area = area.Node;
             _tree.SetSelectsText(_area);
             _ = area.Focusable()
@@ -109,9 +111,9 @@ public static partial class Primitive
             // (design §4.10).
             if (e.Button == PointerButton.Right && _menu is not null)
             {
-                if (_tree.Focus.Focused != _area && !KeepsFocus(e.TargetNode))
+                if (_tree.WindowOfPart(_area).Focus.Focused != _area && !KeepsFocus(e.TargetNode))
                 {
-                    _ = _tree.Focus.Focus(_area);
+                    _ = _tree.WindowOfPart(_area).Focus.Focus(_area);
                 }
 
                 return;
@@ -120,7 +122,7 @@ public static partial class Primitive
             // A press that a focusable descendant took the focus for (a button, a text field), or that kept it elsewhere
             // (.KeepsFocusOnPress()), starts no selection (design §4.10, "Pressable parts"); a part that keeps the focus does not
             // move it from the area either, so the press is looked up from its node to the area (PR #503's review).
-            if (e.Button != PointerButton.Left || _tree.Focus.Focused != _area || KeepsFocus(e.TargetNode))
+            if (e.Button != PointerButton.Left || _tree.WindowOfPart(_area).Focus.Focused != _area || KeepsFocus(e.TargetNode))
             {
                 return;
             }
@@ -294,14 +296,15 @@ public static partial class Primitive
         {
             NodeHandle node = _leaves[_focus.Leaf];
             TextLeaf leaf = _tree.Nodes.GetRef(node).Text!;
-            Vector2 origin = WindowOrigin(_tree, node) + new Vector2(leaf.PaddingBorder.Left, leaf.PaddingBorder.Top);
+            float scale = WindowScale(_tree, node);
+            Vector2 origin = WindowOrigin(_tree, node) + (new Vector2(leaf.PaddingBorder.Left, leaf.PaddingBorder.Top) * scale);
             if (leaf.LineBreaks is not { Committed: >= 0 })
             {
                 return origin;
             }
 
             Rect caret = TextCaret.CaretGeometry(leaf, _focus.Offset, Affinity.Downstream).Rect;
-            return origin + new Vector2(caret.X, caret.Y + caret.Height);
+            return origin + (new Vector2(caret.X, caret.Y + caret.Height) * scale);
         }
 
         // Inside the window, the area that loses the focus loses its selection, but to its own context menu, whose keys go on to the
@@ -309,7 +312,7 @@ public static partial class Primitive
         // 526 to 542).
         private void FocusOut(in FocusEvent e)
         {
-            if (e.TargetNode != _area || !_tree.Focus.IsWindowActive || InOwnPopup(_tree.Focus.Focused))
+            if (e.TargetNode != _area || !_tree.WindowOfPart(_area).Focus.IsWindowActive || InOwnPopup(_tree.WindowOfPart(_area).Focus.Focused))
             {
                 return;
             }
@@ -324,7 +327,7 @@ public static partial class Primitive
         // Whether a node is in a popup opened from the area: its context menu, whose keys go on to the area.
         private bool InOwnPopup(NodeHandle node)
         {
-            if (!_tree.Nodes.IsAlive(node) || _tree.Popups.PopupContaining(node) is null)
+            if (!_tree.Nodes.IsAlive(node) || _tree.WindowOfPart(_area).Popups.PopupContaining(node) is null)
             {
                 return false;
             }
@@ -540,7 +543,7 @@ public static partial class Primitive
         // out (design §4.10, "Copy").
         private void Copy()
         {
-            if (_anchor == _focus || _tree.Clipboard is not { } clipboard)
+            if (_anchor == _focus || _clipboard is not { } clipboard)
             {
                 return;
             }
@@ -601,7 +604,7 @@ public static partial class Primitive
             _scroller.Container = container;
             if (Past(container) != Vector2.Zero)
             {
-                _tree.Animations.Add(_scroller);
+                _tree.WindowOfPart(_area).Animations.Add(_scroller);
             }
             else
             {
@@ -614,7 +617,7 @@ public static partial class Primitive
             if (_scroller is not null)
             {
                 _scroller.Since = null;
-                _tree.Animations.Remove(_scroller);
+                _scroller.LeaveClock();
             }
         }
 

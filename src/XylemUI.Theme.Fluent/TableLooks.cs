@@ -32,6 +32,22 @@ internal sealed class TableLooks
                     ? new InnerRing(c.ColorNeutralForeground1, thick, c.ColorNeutralBackground1, thin)
                     : new InnerRing(c.ColorStrokeFocus2, thick, c.ColorStrokeFocus1, thin),
         };
+
+        // The border of a data grid's cell whose value was refused (the owner's decision, Issue #1822's comment 8082076484): WCT's
+        // InvalidBrush, #C50500 in the light dictionary and #FFFF00 in the default (dark) one (DataGrid.xaml lines 20 and 54); in high
+        // contrast WindowText, the owner's decision on PR #1937's comment 8087841034 (WCT's high-contrast dictionary has #FFFF00, line
+        // 37).
+        Invalid = theme.Variant switch
+        {
+            ThemeVariant.HighContrast => c.ColorNeutralForeground1,
+            ThemeVariant.Dark => Color.FromRgb(0xFFFF00),
+            _ => Color.FromRgb(0xC50500),
+        };
+
+        // The surface of a data grid's row's details (design §13.1, "行の詳細"; the owner's answer on Issue #1822's comment
+        // 8116220848): a step darker than the window's ground, as WCT's ChromeMediumLow (DataGrid.xaml lines 94, 666 and 667); the
+        // OS's Window in high contrast, which the token holds.
+        Details = c.ColorNeutralBackground2;
         if (theme.Variant == ThemeVariant.HighContrast)
         {
             Color highlight = c.ColorBrandBackgroundHover;
@@ -98,6 +114,16 @@ internal sealed class TableLooks
     /// Gets the focus ring of a data grid's current cell.
     /// </summary>
     public PaintStyle CellFocus { get; }
+
+    /// <summary>
+    /// Gets the border of a data grid's cell whose value was refused.
+    /// </summary>
+    public Color Invalid { get; }
+
+    /// <summary>
+    /// Gets the surface of a data grid's row's details.
+    /// </summary>
+    public Color Details { get; }
 
     /// <summary>
     /// Gets the ground of the table, its header, and a row that is not selected.

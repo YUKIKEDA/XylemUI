@@ -25,6 +25,10 @@ public static class Scope
 
     // The effects held under each paused scope, in the order they were queued (Pause, Resume).
     private static readonly Dictionary<ScopeRef, List<Effect>> Held = [];
+
+    // The scope each placed MovableContent's scope is shown in (SetPlace), and the ones whose effects a pause above their place holds.
+    private static readonly Dictionary<ScopeRef, ScopeRef> Places = [];
+    private static readonly List<ScopeRef> HeldByPlace = [];
     private static readonly Arena<CleanupEntry> Cleanups = new();
 
     // The provided values of every scope, linked by index; slot 0 is never used, so that 0 is "none". An index needs no
@@ -42,6 +46,12 @@ public static class Scope
     /// Gets the number of live scopes, effects' scopes included.
     /// </summary>
     internal static int LiveCount => Scopes.Count;
+
+    /// <summary>
+    /// Gets how many times each of the process's two arenas of scopes has grown (they never shrink), for a measurement that tells
+    /// their growth apart from what a window keeps (<c>docs/benchmarks/locale-wrap.md</c>).
+    /// </summary>
+    internal static (int Scopes, int Cleanups) ArenaGrowths => (Scopes.GrowthCount, Cleanups.GrowthCount);
 
     /// <summary>
     /// Gets the scope that owns what is made now: the scope whose <see cref="Create"/> body runs, or the running effect's;
@@ -233,7 +243,8 @@ public static class Scope
 
     /// <summary>
     /// Disposes a scope: its children in LIFO order (each with what it owns), then its cleanups in LIFO order. A scope that
-    /// was already disposed is left alone.
+    /// was already disposed is left alone. The disposal is one batch (<see cref="ReactiveRuntime.Batch(Action)"/>): the effects of a
+    /// signal that a cleanup sets run after it, and those of the scope never.
     /// </summary>
     /// <param name="scope">The scope, from <see cref="Create"/>.</param>
     /// <exception cref="InvalidOperationException">
@@ -353,6 +364,120 @@ public static class Scope
                 ReactiveRuntime.ExitBatch();
             }
         }
+
+        ReleaseHeldByPlace();
+    }
+
+    /// <summary>
+    /// Takes a scope out of its parent's children, for a <see cref="MovableContent"/> (design §2.7, "移せる中身"): no other scope's
+    /// disposal disposes it. It keeps copies of the values it saw provided, and a pause reaches it from its place alone.
+    /// </summary>
+    /// <param name="scope">A live scope made under the one that made the content, with nothing provided on it.</param>
+    internal static void MakeMovable(ScopeHandle scope)
+    {
+        UiThread.VerifyAccess();
+        ScopeRef moved = scope.Value;
+        ScopeData data = Scopes.GetRef(moved);
+        Unlink(moved, data);
+        ref ScopeData made = ref Scopes.GetRef(moved);
+        made.Parent = default;
+        made.OlderSibling = default;
+        made.NewerSibling = default;
+        made.Moves = true;
+        made.Contexts = 0;
+
+        // The nearest value of each context, the nearest first as in the list: a farther one of the same context is never read.
+        var seen = new List<(IContextStore Key, int Slot)>();
+        for (int index = data.Contexts; index != 0; index = _contexts[index].Older)
+        {
+            IContextStore key = _contexts[index].Key;
+            if (!seen.Exists(entry => ReferenceEquals(entry.Key, key)))
+            {
+                seen.Add((key, _contexts[index].Slot));
+            }
+        }
+
+        for (int i = seen.Count - 1; i >= 0; i--)
+        {
+            PutContext(moved, seen[i].Key, seen[i].Key.Copy(seen[i].Slot));
+        }
+    }
+
+    /// <summary>
+    /// Says in which scope a movable content's scope is shown now: a pause of that one or of one above it holds the content's effects.
+    /// The effects its last place held run, unless the new one holds them too.
+    /// </summary>
+    /// <param name="scope">The content's scope (<see cref="MakeMovable"/>).</param>
+    /// <param name="place">The scope that placed it, or none while it is placed nowhere.</param>
+    internal static void SetPlace(ScopeHandle scope, ScopeRef place)
+    {
+        UiThread.VerifyAccess();
+        if (place.IsNone)
+        {
+            _ = Places.Remove(scope.Value);
+        }
+        else
+        {
+            Places[scope.Value] = place;
+        }
+
+        ReleaseHeldByPlace();
+    }
+
+    /// <summary>
+    /// Returns whether a scope is another or under it, through the places of the movable contents on the way.
+    /// </summary>
+    /// <param name="scope">The scope, or none.</param>
+    /// <param name="above">The other.</param>
+    /// <returns>Whether it is.</returns>
+    internal static bool IsWithin(ScopeRef scope, ScopeRef above)
+    {
+        for (ScopeRef at = scope; !at.IsNone && Scopes.IsAlive(at); at = Above(at))
+        {
+            if (at == above)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    // The scope a pause comes from: the parent, or for a movable content the scope that shows it.
+    private static ScopeRef Above(ScopeRef scope)
+    {
+        ref readonly ScopeData data = ref Scopes.GetRef(scope);
+        return data.Moves ? Places.GetValueOrDefault(scope) : data.Parent;
+    }
+
+    // Queues again what was held under the movable contents for a pause above their places: one that still pauses holds it once more.
+    private static void ReleaseHeldByPlace()
+    {
+        if (HeldByPlace.Count == 0)
+        {
+            return;
+        }
+
+        ScopeRef[] contents = [.. HeldByPlace];
+        HeldByPlace.Clear();
+        ReactiveRuntime.EnterBatch();
+        try
+        {
+            foreach (ScopeRef content in contents)
+            {
+                if (Held.Remove(content, out List<Effect>? held))
+                {
+                    foreach (Effect effect in held)
+                    {
+                        effect.Release();
+                    }
+                }
+            }
+        }
+        finally
+        {
+            ReactiveRuntime.ExitBatch();
+        }
     }
 
     /// <summary>
@@ -363,18 +488,32 @@ public static class Scope
     /// <returns><see langword="true"/> when it is held, and is not to run now.</returns>
     internal static bool TryHold(ScopeRef scope, Effect effect)
     {
-        for (ScopeRef at = scope; !at.IsNone && Scopes.IsAlive(at); at = Scopes.GetRef(at).Parent)
+        // Under a movable content, the content keeps the effect and not the scope that pauses: the content may be placed elsewhere, or
+        // that scope disposed, before it resumes (design §2.7, "移せる中身").
+        ScopeRef content = default;
+        for (ScopeRef at = scope; !at.IsNone && Scopes.IsAlive(at); at = Above(at))
         {
             if (Scopes.GetRef(at).Paused)
             {
-                if (!Held.TryGetValue(at, out List<Effect>? held))
+                ScopeRef keeper = content.IsNone ? at : content;
+                if (!Held.TryGetValue(keeper, out List<Effect>? held))
                 {
                     held = [];
-                    Held[at] = held;
+                    Held[keeper] = held;
+                }
+
+                if (!content.IsNone && !HeldByPlace.Contains(content))
+                {
+                    HeldByPlace.Add(content);
                 }
 
                 held.Add(effect);
                 return true;
+            }
+
+            if (content.IsNone && Scopes.GetRef(at).Moves)
+            {
+                content = at;
             }
         }
 
@@ -519,7 +658,7 @@ public static class Scope
     internal static void DisposeAfterBodyThrew(ScopeRef scope, Exception bodyError)
     {
         List<Exception>? errors = null;
-        DisposeScope(scope, ref errors);
+        DisposeInBatch(scope, ref errors);
         if (errors is not null)
         {
             errors.Insert(0, bodyError);
@@ -603,10 +742,25 @@ public static class Scope
     private static void DisposeAndThrow(ScopeRef scope)
     {
         List<Exception>? errors = null;
-        DisposeScope(scope, ref errors);
+        DisposeInBatch(scope, ref errors);
         if (errors is not null)
         {
             throw new AggregateException(errors);
+        }
+    }
+
+    // As one batch (Issue #2116): a signal that a cleanup sets would otherwise run, at once, an effect of the scope that is not
+    // disposed yet, over nodes that are gone.
+    private static void DisposeInBatch(ScopeRef scope, ref List<Exception>? errors)
+    {
+        ReactiveRuntime.EnterBatch();
+        try
+        {
+            DisposeScope(scope, ref errors);
+        }
+        finally
+        {
+            ReactiveRuntime.ExitBatch();
         }
     }
 
@@ -630,6 +784,13 @@ public static class Scope
         {
             PausedCount--;
             _ = Held.Remove(scope);
+        }
+
+        if (final.Moves)
+        {
+            _ = Places.Remove(scope);
+            _ = Held.Remove(scope);
+            _ = HeldByPlace.Remove(scope);
         }
 
         if (final.TrackerId != 0)

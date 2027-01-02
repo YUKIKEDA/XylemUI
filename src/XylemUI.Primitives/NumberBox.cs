@@ -1,3 +1,4 @@
+using System.Numerics;
 using static XylemUI.Elements;
 using NodeHandle = XylemUI.Handle<XylemUI.UiNode>;
 
@@ -29,6 +30,41 @@ public static partial class Primitive
     public static Element NumberBox(Signal<double?> value, NumberBoxOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(value);
+        options = CheckNumberBox(options);
+        return new NumberBoxState<double, DoubleNumber>(value, options).Build();
+    }
+
+    /// <summary>
+    /// Makes a number box of a <see cref="decimal"/> value (design §13.1, "文字の入力の組", "NumberBox", "decimal の値"): the number
+    /// box of <see cref="NumberBox(Signal{double?}, NumberBoxOptions?)"/>, which reads, writes, rounds, and moves the value as a
+    /// decimal, so that no digit a decimal holds is lost. The options' range and steps are doubles, which the box takes as decimals
+    /// (a value beyond a decimal's range is taken as its end); an expression (<see cref="NumberBoxOptions.AcceptsExpression"/>) is
+    /// computed as a double.
+    /// </summary>
+    /// <param name="value">The value, <see langword="null"/> for none, written both ways.</param>
+    /// <param name="options">The range, the steps, the format, and the looks; the defaults when <see langword="null"/>.</param>
+    /// <returns>The number box.</returns>
+    /// <exception cref="InvalidOperationException">No window's root function is running, or there is no current scope.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The options' <see cref="NumberBoxOptions.Min"/> is above their
+    /// <see cref="NumberBoxOptions.Max"/>.</exception>
+    /// <exception cref="ArgumentException">The options give <see cref="NumberBoxOptions.Range"/> with
+    /// <see cref="NumberBoxOptions.Min"/> or <see cref="NumberBoxOptions.Max"/>, or give <see cref="NumberBoxOptions.Parse"/> or
+    /// <see cref="NumberBoxOptions.Format"/>, which read and write doubles: a decimal box reads and writes with its
+    /// <see cref="NumberBoxOptions.Formatter"/>.</exception>
+    public static Element NumberBox(Signal<decimal?> value, NumberBoxOptions? options = null)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+        options = CheckNumberBox(options);
+        if (options.Parse is not null || options.Format is not null)
+        {
+            throw new ArgumentException("A number box of a decimal reads and writes with its Formatter, not with Parse and Format.", nameof(options));
+        }
+
+        return new NumberBoxState<decimal, DecimalNumber>(value, options).Build();
+    }
+
+    private static NumberBoxOptions CheckNumberBox(NumberBoxOptions? options)
+    {
         options ??= new NumberBoxOptions();
         if (options is { Min: { } min, Max: { } max } && min > max)
         {
@@ -41,18 +77,25 @@ public static partial class Primitive
         }
 
         RequireScope(nameof(NumberBox));
-        return new NumberBoxState(value, options).Build();
+        return options;
     }
 
-    // One number box: its text field, its buttons, and what it read last.
-    private sealed class NumberBoxState(Signal<double?> value, NumberBoxOptions options) : IAccessibilityRange
+    // One number box: its text field, its buttons, and what it read last. The number type and its arithmetic are type arguments, so
+    // that a double box and a decimal box share the code and each runs its own instantiation, with no call through an interface.
+    private sealed class NumberBoxState<TNumber, TMath>(Signal<TNumber?> value, NumberBoxOptions options) : IAccessibilityRange
+        where TNumber : struct, INumber<TNumber>
+        where TMath : struct, INumberBoxNumber<TNumber>
     {
         private readonly Signal<string> _text = Signal.Create(string.Empty);
-        private readonly Signal<NumberProblem?> _problem = Signal.Create<NumberProblem?>(null);
+        private readonly Signal<NumberProblem<TNumber>?> _problem = Signal.Create<NumberProblem<TNumber>?>(null);
 
         // The fraction digits of the step, or of the large step when it has more, which the default format shows and a move rounds
-        // to (design §13.1, "解析と書式"; Fluent v9's precision from step, useSpinButton.tsx lines 83 to 85).
-        private readonly int _digits = Math.Max(DigitsOf(options.Step), options.LargeStep is { } large ? DigitsOf(large) : 0);
+        // to (design §13.1, "解析と書式"; Fluent v9's precision from step, useSpinButton.tsx lines 83 to 85). A data grid's editor
+        // shows and reads every digit (design §13.1, "列の型ごとの既定の編集の部品").
+        private readonly int _digits = options.AllDigits
+            ? TMath.AllDigits
+            : Math.Max(DigitsOf(options.Step), options.LargeStep is { } large ? DigitsOf(large) : 0);
+
         private UiTree _tree = null!;
         private IReadOnlySignal<LocaleData> _locale = null!;
         private IReadOnlySignal<PrimitiveStrings> _strings = null!;
@@ -75,7 +118,9 @@ public static partial class Primitive
         // The wheel's delta that adds up to a notch.
         private float _wheel;
 
-        private double LargeStep => options.LargeStep ?? RangeMath.TenOf(options.Step);
+        private TNumber Step => TMath.FromDouble(options.Step);
+
+        private TNumber LargeStep => TMath.FromDouble(options.LargeStep ?? RangeMath.TenOf(options.Step));
 
         // Whether an empty value is a problem: the box's option or the form field's (design §13.1, "必須").
         private bool Required => options.Required || _field?.Required == true;
@@ -86,9 +131,9 @@ public static partial class Primitive
         // The ends of the range now: the signal's when the options give one. They are read without following the signal, so that
         // the accessibility tree reading the range in a computation makes no dependency; the buttons and the problem's text follow
         // it through TrackedRange.
-        private double? Min => options.Range is { } range ? Untracked(range).Min : options.Min;
+        private TNumber? Min => ToNumber(options.Range is { } range ? Untracked(range).Min : options.Min);
 
-        private double? Max => options.Range is { } range ? Untracked(range).Max : options.Max;
+        private TNumber? Max => ToNumber(options.Range is { } range ? Untracked(range).Max : options.Max);
 
         private NumberBoxRange TrackedRange() => options.Range is { } range ? range.Get() : new NumberBoxRange(options.Min, options.Max);
 
@@ -96,10 +141,10 @@ public static partial class Primitive
         {
             get
             {
-                double min = Min ?? double.MinValue;
-                double max = Max ?? double.MaxValue;
-                double now = value.Peek() ?? Min ?? 0;
-                return new SemanticsRange(min, max, Math.Clamp(now, min, max), options.Step, LargeStep);
+                double min = Min is { } low ? TMath.ToDouble(low) : double.MinValue;
+                double max = Max is { } high ? TMath.ToDouble(high) : double.MaxValue;
+                double now = value.Peek() is { } number ? TMath.ToDouble(number) : (Min is { } start ? TMath.ToDouble(start) : 0);
+                return new SemanticsRange(min, max, Math.Clamp(now, min, max), options.Step, TMath.ToDouble(LargeStep));
             }
         }
 
@@ -144,7 +189,7 @@ public static partial class Primitive
                     NumberBoxRange now = range.Get();
                     if (
                         value.Peek() is { } number
-                        && Math.Clamp(number, now.Min ?? double.MinValue, now.Max ?? double.MaxValue) is var clamped
+                        && TNumber.Clamp(number, ToNumber(now.Min) ?? TMath.MinValue, ToNumber(now.Max) ?? TMath.MaxValue) is var clamped
                         && clamped != number
                     )
                     {
@@ -178,9 +223,10 @@ public static partial class Primitive
                 .OnActionsOf<SliderAction>(Act)
                 .OnAction<TextActions.Submit>(Submit)
                 .OnAction<NumberBoxActions.Revert>(Revert)
-                .OnSetRangeValue(set => Set(Clamp(set)))
-                .OnIncrement(() => Move(options.Step))
-                .OnDecrement(() => Move(-options.Step));
+                .OnAction<EditorActions.ReadInput>(ReadNow)
+                .OnSetRangeValue(set => Set(Clamp(TMath.FromDouble(set))))
+                .OnIncrement(() => Move(Step))
+                .OnDecrement(() => Move(-Step));
             _tree.SetAccessibilityRange(_node, this);
             _field?.Attach(field);
         }
@@ -190,12 +236,12 @@ public static partial class Primitive
         // useSpinButton.tsx lines 312 to 336).
         private Element Buttons()
         {
-            Element up = Button(NumberBoxButton.Increase, options.Step, () => !Wraps && TrackedRange().Max is { } max && value.Get() >= max);
-            Element down = Button(NumberBoxButton.Decrease, -options.Step, () => !Wraps && TrackedRange().Min is { } min && value.Get() <= min);
+            Element up = Button(NumberBoxButton.Increase, Step, () => !Wraps && ToNumber(TrackedRange().Max) is { } max && value.Get() >= max);
+            Element down = Button(NumberBoxButton.Decrease, -Step, () => !Wraps && ToNumber(TrackedRange().Min) is { } min && value.Get() <= min);
             return Column(up, down);
         }
 
-        private Element Button(NumberBoxButton which, double step, Func<bool> atEnd)
+        private Element Button(NumberBoxButton which, TNumber step, Func<bool> atEnd)
         {
             Element content = options.ButtonContent?.Invoke(which) ?? Elements.Text(which == NumberBoxButton.Increase ? "▴" : "▾");
             Element button = RepeatButton(content, () => Move(step)).Focusable(false).KeepsFocusOnPress().Disabled(Computed.Create(atEnd));
@@ -212,7 +258,7 @@ public static partial class Primitive
 
         private void ShowValue()
         {
-            double? now = value.Get();
+            TNumber? now = value.Get();
             LocaleData locale = _locale.Get();
             Show(now, locale);
             if (_keepReport)
@@ -225,7 +271,7 @@ public static partial class Primitive
         }
 
         // Writes the value's text in the box's format.
-        private void Show(double? now, LocaleData locale)
+        private void Show(TNumber? now, LocaleData locale)
         {
             _written = now is { } number ? FormatOf(number, locale) : string.Empty;
             _text.Set(_written);
@@ -237,12 +283,25 @@ public static partial class Primitive
         {
             Read();
             _field?.Submitted();
+            if (options.Submitted is { } submitted)
+            {
+                submitted();
+                return;
+            }
+
+            e.Propagate();
+        }
+
+        // A data grid reads the text before it commits its editing, as the focus leaving would (design §13.1, "確定の前に読む").
+        private void ReadNow(in ActionEvent<EditorActions.ReadInput> e)
+        {
+            Read();
             e.Propagate();
         }
 
         private void FocusOut(in FocusEvent e)
         {
-            if (e.TargetNode == _node && _tree.Focus.Focused != _node)
+            if (e.TargetNode == _node && _tree.WindowOfPart(_node).Focus.Focused != _node)
             {
                 Read();
             }
@@ -273,7 +332,7 @@ public static partial class Primitive
             string text = _text.Peek();
             if (text == _written)
             {
-                Report(Required && text.Length == 0 ? new NumberProblem(NumberError.Empty, 0) : null);
+                Report(Required && text.Length == 0 ? new NumberProblem<TNumber>(NumberError.Empty, TNumber.Zero) : null);
                 return;
             }
 
@@ -281,22 +340,22 @@ public static partial class Primitive
             {
                 Write(null);
                 Show(null, Untracked(_locale));
-                Report(Required ? new NumberProblem(NumberError.Empty, 0) : null);
+                Report(Required ? new NumberProblem<TNumber>(NumberError.Empty, TNumber.Zero) : null);
                 return;
             }
 
             if (Parse(text) is not { } parsed)
             {
-                Report(new NumberProblem(NumberError.Unreadable, 0));
+                Report(new NumberProblem<TNumber>(NumberError.Unreadable, TNumber.Zero));
                 return;
             }
 
             // The value read is rounded to the step's digits, as Fluent v9 rounds it (useSpinButton.tsx line 249), so that it is what
             // the default format shows.
-            double read = Round(parsed);
-            if (read < (Min ?? double.NegativeInfinity) || read > (Max ?? double.PositiveInfinity))
+            TNumber read = Round(parsed);
+            if ((Min is { } min && read < min) || (Max is { } max && read > max))
             {
-                Report(new NumberProblem(NumberError.OutOfRange, read));
+                Report(new NumberProblem<TNumber>(NumberError.OutOfRange, read));
                 return;
             }
 
@@ -306,7 +365,7 @@ public static partial class Primitive
         }
 
         // Writes a value read from the text, so that showing it keeps what the reading reports.
-        private void Write(double? read)
+        private void Write(TNumber? read)
         {
             if (value.Peek() != read)
             {
@@ -322,10 +381,10 @@ public static partial class Primitive
             switch (e.Action.Step)
             {
                 case SliderStep.Increase:
-                    Move(options.Step);
+                    Move(Step);
                     break;
                 case SliderStep.Decrease:
-                    Move(-options.Step);
+                    Move(-Step);
                     break;
                 case SliderStep.IncreaseLarge:
                     Move(LargeStep);
@@ -350,7 +409,7 @@ public static partial class Primitive
         private void Wheel(in PointerEvent e)
         {
             float delta = e.WheelDelta.Y;
-            if (delta == 0 || _tree.Focus.Focused != _node)
+            if (delta == 0 || _tree.WindowOfPart(_node).Focus.Focused != _node)
             {
                 return;
             }
@@ -359,26 +418,31 @@ public static partial class Primitive
             if (MathF.Abs(delta) >= WheelNotch)
             {
                 _wheel = 0;
-                Move(-Math.Sign(delta) * options.Step);
+                Move(delta > 0 ? -Step : Step);
                 return;
             }
 
             _wheel += delta;
             if (MathF.Abs(_wheel) >= WheelNotch)
             {
-                int sign = Math.Sign(_wheel);
+                bool away = _wheel > 0;
                 _wheel = 0;
-                Move(-sign * options.Step);
+                Move(away ? -Step : Step);
             }
         }
 
         // Moves the value from the text that reads, else from the value, else from Min or 0 (design §13.1, the third PR's question 4; Fluent v9's
         // useSpinButton.tsx lines 126 to 131): rounded to the step's digits, past an end to the other when the box wraps (WinUI's
-        // NumberBox.cpp lines 607 to 622), else stopped at the end.
-        private void Move(double by)
+        // NumberBox.cpp lines 607 to 622), else stopped at the end. A step past the number type's end stops at it, as a decimal's
+        // sum would throw.
+        private void Move(TNumber by)
         {
-            double? from = Parse(_text.Peek()) ?? value.Peek();
-            double moved = Round((from ?? Min ?? 0) + by);
+            TNumber from = Parse(_text.Peek()) ?? value.Peek() ?? Min ?? TNumber.Zero;
+            TNumber sum =
+                by > TNumber.Zero && from > TMath.MaxValue - by ? TMath.MaxValue
+                : by < TNumber.Zero && from < TMath.MinValue - by ? TMath.MinValue
+                : from + by;
+            TNumber moved = Round(sum);
 
             if (Wraps && moved > Max!.Value)
             {
@@ -393,7 +457,7 @@ public static partial class Primitive
         }
 
         // Writes a moved value at once, the text in the box's format, and clears what was found wrong (design §13.1, "値と確定").
-        private void Set(double to)
+        private void Set(TNumber to)
         {
             if (value.Peek() != to)
             {
@@ -405,12 +469,14 @@ public static partial class Primitive
             Report(null);
         }
 
-        private double Clamp(double number) => Math.Clamp(number, Min ?? double.MinValue, Max ?? double.MaxValue);
+        private TNumber Clamp(TNumber number) => TNumber.Clamp(number, Min ?? TMath.MinValue, Max ?? TMath.MaxValue);
 
-        private double Round(double number) => _digits <= 15 ? Math.Round(number, _digits, MidpointRounding.AwayFromZero) : number;
+        private TNumber Round(TNumber number) => TMath.Round(number, _digits);
+
+        private static TNumber? ToNumber(double? number) => number is { } given ? TMath.FromDouble(given) : null;
 
         // Reads a text: the app's function, else the format; with expressions on, an expression of such numbers (design §13.1, "式").
-        private double? Parse(string text)
+        private TNumber? Parse(string text)
         {
             if (string.IsNullOrWhiteSpace(text))
             {
@@ -422,42 +488,48 @@ public static partial class Primitive
                 return number;
             }
 
-            return options.AcceptsExpression ? NumberBoxExpression.Compute(text, ParseNumber) : null;
+            return options.AcceptsExpression && NumberBoxExpression.Compute(text, ParseDouble) is { } computed ? TMath.FromDouble(computed) : null;
         }
 
-        private double? ParseNumber(ReadOnlySpan<char> text)
+        private TNumber? ParseNumber(ReadOnlySpan<char> text)
         {
             if (options.Parse is { } parse)
             {
-                return parse(text);
+                return parse(text) is { } read ? TMath.FromDouble(read) : null;
             }
 
             NumberFormatter format = options.Formatter ?? DefaultFormat(Untracked(_locale));
-            return format.TryParse(text, out double number) && double.IsFinite(number) ? number : null;
+            return TMath.TryParse(format, text, out TNumber number) ? number : null;
         }
 
-        private string FormatOf(double number, LocaleData locale) =>
-            options.Format is { } format ? format(number) : (options.Formatter ?? DefaultFormat(locale)).Format(number);
+        // A number of an expression, which is computed as a double.
+        private double? ParseDouble(ReadOnlySpan<char> text) => ParseNumber(text) is { } number ? TMath.ToDouble(number) : null;
+
+        private string FormatOf(TNumber number, LocaleData locale) =>
+            options.Format is { } format ? format(TMath.ToDouble(number)) : TMath.Format(options.Formatter ?? DefaultFormat(locale), number);
 
         // The window locale's decimal format with the fraction digits of the step (design §13.1, "解析と書式", the third PR's question 3).
         private NumberFormatter DefaultFormat(LocaleData locale)
         {
             if (_format is null || _formatLocale != locale)
             {
-                int digits = Math.Min(_digits, 15);
-                (_format, _formatLocale) = (
-                    NumberFormatter.Decimal(locale, new NumberOptions { MinimumFractionDigits = digits, MaximumFractionDigits = digits }),
-                    locale
-                );
+                NumberOptions digits = options.AllDigits
+                    ? new NumberOptions { MinimumFractionDigits = 0, MaximumFractionDigits = TMath.AllDigits }
+                    : new NumberOptions { MinimumFractionDigits = Math.Min(_digits, 15), MaximumFractionDigits = Math.Min(_digits, 15) };
+                (_format, _formatLocale) = (NumberFormatter.Decimal(locale, digits), locale);
             }
 
             return _format;
         }
 
         // Writes what was found wrong and marks the field invalid to assistive technology.
-        private void Report(NumberProblem? problem)
+        private void Report(NumberProblem<TNumber>? problem)
         {
             _problem.Set(problem);
+
+            // A data grid's editor refuses to commit with the reason, at once, before the grid's commit that follows the read in the
+            // same dispatch (design §13.1, "編集の公開の形").
+            options.InputError?.Set(problem is null ? null : ProblemText());
             if (_invalid == problem is not null)
             {
                 return;
@@ -503,9 +575,13 @@ public static partial class Primitive
                 NumberError.Unreadable => strings.NumberUnreadableError,
                 _ => (range.Min, range.Max) switch
                 {
-                    ({ } min, { } max) => strings.NumberOutOfRangeError(FormatOf(problem.Read, locale), FormatOf(min, locale), FormatOf(max, locale)),
-                    ({ } min, null) => strings.NumberBelowMinError(FormatOf(problem.Read, locale), FormatOf(min, locale)),
-                    (null, { } max) => strings.NumberAboveMaxError(FormatOf(problem.Read, locale), FormatOf(max, locale)),
+                    ({ } min, { } max) => strings.NumberOutOfRangeError(
+                        FormatOf(problem.Read, locale),
+                        FormatOf(TMath.FromDouble(min), locale),
+                        FormatOf(TMath.FromDouble(max), locale)
+                    ),
+                    ({ } min, null) => strings.NumberBelowMinError(FormatOf(problem.Read, locale), FormatOf(TMath.FromDouble(min), locale)),
+                    (null, { } max) => strings.NumberAboveMaxError(FormatOf(problem.Read, locale), FormatOf(TMath.FromDouble(max), locale)),
                     _ => null,
                 },
             };
@@ -547,15 +623,16 @@ public static partial class Primitive
     }
 
     // What a number box found wrong in its text, and the number read when it is outside the range.
-    private readonly struct NumberProblem(NumberError kind, double read) : IEquatable<NumberProblem>
+    private readonly struct NumberProblem<TNumber>(NumberError kind, TNumber read) : IEquatable<NumberProblem<TNumber>>
+        where TNumber : struct, INumber<TNumber>
     {
         public NumberError Kind { get; } = kind;
 
-        public double Read { get; } = read;
+        public TNumber Read { get; } = read;
 
-        public bool Equals(NumberProblem other) => Kind == other.Kind && Read.Equals(other.Read);
+        public bool Equals(NumberProblem<TNumber> other) => Kind == other.Kind && Read.Equals(other.Read);
 
-        public override bool Equals(object? obj) => obj is NumberProblem other && Equals(other);
+        public override bool Equals(object? obj) => obj is NumberProblem<TNumber> other && Equals(other);
 
         public override int GetHashCode() => HashCode.Combine(Kind, Read);
     }

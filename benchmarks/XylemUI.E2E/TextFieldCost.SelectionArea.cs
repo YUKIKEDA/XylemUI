@@ -53,7 +53,7 @@ internal static partial class TextFieldCost
         {
             _atlas = new GlyphAtlas(_rasterizer);
             _context = new TextContext(_fonts);
-            Tree = new UiTree(_context) { Clipboard = _clipboard };
+            Tree = new UiTree(_context);
             NodeHandle root = Tree.CreateNode(new LayoutStyle());
             var frames = new WindowFrames(Tree, root, new NoTarget(), _atlas, Scheduler, Color.FromRgb(0xFFFFFF), time: _clock);
             UiTree.Current = Tree;
@@ -68,7 +68,8 @@ internal static partial class TextFieldCost
                         _leaves[i] = items[i].Node;
                     }
 
-                    Tree.AppendChild(root, Primitive.SelectionArea(Elements.Column(items).Gap(4)).Node);
+                    Element area = Clipboard.Current.Provide(_clipboard, () => Primitive.SelectionArea(Elements.Column(items).Gap(4)));
+                    Tree.AppendChild(root, area.Node);
                 });
             }
             finally
@@ -101,7 +102,7 @@ internal static partial class TextFieldCost
         {
             _input.Handle(Pointer(PointerInputKind.Down, at, PointerButton.Left, PointerButtons.Left));
             Scheduler.Run();
-            if (Tree.Focus.Focused != Tree.Nodes.GetRef(Tree.Nodes.GetRef(_leaves[0]).Parent).Parent)
+            if (Tree.MainWindow.Focus.Focused != Tree.Nodes.GetRef(Tree.Nodes.GetRef(_leaves[0]).Parent).Parent)
             {
                 throw new InvalidOperationException("The press did not give the area the focus.");
             }
@@ -133,7 +134,7 @@ internal static partial class TextFieldCost
         }
 
         // Marks the root to be drawn, as a frame with no change of the selection draws the area.
-        public void Redraw() => Invalidation.Invalidate(Tree, Tree.Root, ChangeKind.Color);
+        public void Redraw() => Invalidation.Invalidate(Tree, Tree.MainWindow.Root, ChangeKind.Color);
 
         public void Copy() => Key(KeyModifiers.Control, global::XylemUI.Key.C);
 
@@ -183,18 +184,35 @@ internal static partial class TextFieldCost
     }
 
     // The clipboard, in memory.
-    private sealed class MemoryClipboard : IClipboardBackend
+    private sealed class MemoryClipboard : IClipboard
     {
         public string? Text { get; set; }
 
         public string? GetText() => Text;
 
+        public string? GetHtml() => null;
+
+        public ClipboardImage? GetImage() => null;
+
+        public bool HasImage() => false;
+
         public bool HasText() => !string.IsNullOrEmpty(Text);
 
-        public bool SetText(string text)
+        public bool ClearAfter(TimeSpan delay) => false;
+
+        public bool SetText(string text) => SetText(text, null);
+
+        public bool SetText(string text, string? html)
         {
             Text = text;
             return true;
         }
+
+        public bool SetText(string text, ClipboardPrivacy privacy) => SetText(text, null);
+
+        public bool SetText(string text, string? html, ClipboardPrivacy privacy) => SetText(text, html);
+
+        public bool SetImage(ClipboardImage image, string? text = null, string? html = null, ClipboardPrivacy privacy = ClipboardPrivacy.Normal) =>
+            false;
     }
 }

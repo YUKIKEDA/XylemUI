@@ -7,6 +7,11 @@ namespace XylemUI;
 /// The ellipses and the spaces the trimmed lines of a tree draw (design §4.13, "Cache and cost"): each shaped once for a font, a
 /// scale, and a style, and kept for the UI thread's text tools. The first of each allocates its entry; the rest allocate nothing.
 /// </summary>
+/// <remarks>
+/// An entry holds the font its glyph is in, which the fallback may have chosen apart from the run's: the table is emptied when the
+/// generation of fonts goes forward (a change of the OS's fonts, or a font registered), so that the glyphs are shaped again in the
+/// fonts there are then and no entry keeps a font the change retired and closed (Issue #2107).
+/// </remarks>
 internal sealed class TrimGlyphCache : TrimGlyphs
 {
     private const string EllipsisText = "\u2026";
@@ -15,6 +20,7 @@ internal sealed class TrimGlyphCache : TrimGlyphs
     private readonly TextContext _context;
     private readonly Dictionary<(Font Font, float Scale, RunStyle Style), TrimGlyph> _ellipses = [];
     private readonly Dictionary<(Font Font, float Scale, RunStyle Style), TrimGlyph> _spaces = [];
+    private int _generation = FontGeneration.Current;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="TrimGlyphCache"/> class.
@@ -31,6 +37,7 @@ internal sealed class TrimGlyphCache : TrimGlyphs
     /// <inheritdoc/>
     public override TrimGlyph Ellipsis(ShapingResult result, int run)
     {
+        Follow();
         FontRun font = result.Runs[run];
         RunStyle style = result.Styles[run];
         if (_ellipses.TryGetValue((font.Font, font.Scale, style), out TrimGlyph glyph))
@@ -57,6 +64,7 @@ internal sealed class TrimGlyphCache : TrimGlyphs
     /// <inheritdoc/>
     public override TrimGlyph Space(ShapingResult result, int run)
     {
+        Follow();
         FontRun font = result.Runs[run];
         RunStyle style = result.Styles[run];
         if (!_spaces.TryGetValue((font.Font, font.Scale, style), out TrimGlyph glyph))
@@ -66,6 +74,18 @@ internal sealed class TrimGlyphCache : TrimGlyphs
         }
 
         return glyph;
+    }
+
+    // The entries of an earlier generation of fonts dropped: one integer compared while the generation stays.
+    private void Follow()
+    {
+        int generation = FontGeneration.Current;
+        if (generation != _generation)
+        {
+            _generation = generation;
+            _ellipses.Clear();
+            _spaces.Clear();
+        }
     }
 
     // One character shaped in a run's font and style, its advance with the style's letter spacing (design §4.8).

@@ -307,7 +307,7 @@ public sealed class DialogHostTests
         _ = app.Keyboard.Press(Key.Escape);
         _ = app.PumpAndSettle();
         (bool SecondEnded, bool FirstEnded, int Popups) middle = (second.IsCompleted && !second.Result, first.IsCompleted, app.Popups.Count);
-        bool focusInFirst = IsInside(app, app.Tree.Focus.Focused, firstDialog.Node);
+        bool focusInFirst = IsInside(app, app.Tree.MainWindow.Focus.Focused, firstDialog.Node);
         _ = app.Keyboard.Press(Key.Escape);
         _ = app.PumpAndSettle();
 
@@ -479,7 +479,7 @@ public sealed class DialogHostTests
         Task<string?> first = host!.PromptAsync("Rename", "New name:", new PromptOptions { InitialText = "old" });
         _ = app.PumpAndSettle();
         AccessibilityNodeInfo dialog = app.AccessibilityOf(Assert.Single(app.FindByRole(SemanticsRole.Dialog)));
-        AccessibilityNodeInfo field = app.AccessibilityOf(new Element(app.Tree, app.Tree.Focus.Focused));
+        AccessibilityNodeInfo field = app.AccessibilityOf(new Element(app.Tree, app.Tree.MainWindow.Focus.Focused));
         string?[] buttons = [.. app.FindByRole(SemanticsRole.Button).Select(b => app.AccessibilityOf(b).Name)];
         _ = app.Keyboard.Type("new");
         _ = app.Keyboard.Press(Key.Enter);
@@ -558,7 +558,7 @@ public sealed class DialogHostTests
         (bool Open, bool Invalid, string? Error) entered = (!prompt.IsCompleted, IsInvalid(app, field), ErrorText(app, field));
         app.Pointer.Click(Assert.Single(app.FindByRole(SemanticsRole.Button, "Save")), PointerButton.Left);
         _ = app.PumpAndSettle();
-        (bool Open, bool Focused) clicked = (!prompt.IsCompleted, app.Tree.Focus.Focused == field.Node);
+        (bool Open, bool Focused) clicked = (!prompt.IsCompleted, app.Tree.MainWindow.Focus.Focused == field.Node);
         _ = app.Keyboard.Type("x");
         _ = app.PumpAndSettle();
         string? shortError = ErrorText(app, field);
@@ -765,7 +765,7 @@ public sealed class DialogHostTests
         string? first = FocusedName(app);
         Rect ok = app.AccessibilityOf(Assert.Single(app.FindByRole(SemanticsRole.Button, "OK"))).Bounds;
         _ = app.Keyboard.Press(Key.Tab);
-        bool boxFocused = app.Tree.Focus.Focused == box.Node;
+        bool boxFocused = app.Tree.MainWindow.Focus.Focused == box.Node;
         _ = app.Keyboard.Press(Key.End);
         _ = app.PumpAndSettle();
         ScrollState state = app.Tree.ScrollStateOf(box.Node)!;
@@ -789,6 +789,109 @@ public sealed class DialogHostTests
         Assert.Equal(0, shortBars);
     }
 
+    /// <summary>
+    /// A part in a dialog's content keeps the focus when the content becomes short enough to need no scrolling (Issue #2271).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A window of 800 × 600 whose root takes a host, and a dialog with a button and a box 2,000 high.
+    ///
+    /// Steps:
+    /// - Focus the button; make the box 20 high; settle. Make it 2,000 high; settle.
+    ///
+    /// Expected:
+    /// - The box that scrolls takes the focus before, not when it is short, and after. The button has the focus each time.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task DefaultPresenter_ContentStopsScrolling_KeepsTheFocusInIt()
+    {
+        DialogHost? host = null;
+        Signal<float> height = Signal.Create(2_000f);
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+        {
+            host = Dialogs.Use();
+            return Box();
+        });
+        Element Content()
+        {
+            Element box = Box().Width(100);
+            _ = Effect.Create(() => box.Height(height.Get()));
+            return Column(Primitive.Button(Elements.Text("More"), static () => { }), box);
+        }
+
+        _ = host!.ShowAsync(new DialogRequest<int>("T", [new("OK", 1)]) { Content = Content });
+        _ = app.PumpAndSettle();
+        _ = Assert.Single(app.FindByRole(SemanticsRole.Button, "More")).Focus();
+        var seen = new List<(bool Scrolls, string? Focused)>();
+        foreach (float next in new[] { 2_000f, 20f, 2_000f })
+        {
+            height.Set(next);
+            _ = app.PumpAndSettle();
+            seen.Add((app.AccessibilityOf(Assert.Single(app.FindByRole(SemanticsRole.ScrollViewer))).IsFocusable, FocusedName(app)));
+        }
+
+        Assert.Equal([(true, "More"), (false, "More"), (true, "More")], seen);
+    }
+
+    /// <summary>
+    /// The box that scrolls keeps the focus it has when it can no longer scroll, and takes none again once the focus left it (Issue
+    /// #2271).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A window of 800 × 600 whose root takes a host, and a dialog with a box 2,000 high and an "OK" button.
+    ///
+    /// Steps:
+    /// - Tab from "OK" to the box that scrolls; make the content 20 high; settle. Make the window not active, and active. Tab twice.
+    ///
+    /// Expected:
+    /// - The box has the focus and takes it, both after the content and after the window's return. After Tab: "OK", and the box takes no
+    ///   focus; after the second: "OK" still, the only stop.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task DefaultPresenter_BoxWithTheFocusStopsScrolling_KeepsItUntilItLeaves()
+    {
+        DialogHost? host = null;
+        Signal<float> height = Signal.Create(2_000f);
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+        {
+            host = Dialogs.Use();
+            return Box();
+        });
+        Element Content()
+        {
+            Element box = Box().Width(100);
+            _ = Effect.Create(() => box.Height(height.Get()));
+            return box;
+        }
+
+        _ = host!.ShowAsync(new DialogRequest<int>("T", [new("OK", 1) { IsDefault = true }]) { Content = Content });
+        _ = app.PumpAndSettle();
+        _ = app.Keyboard.Press(Key.Tab);
+        Element box = Assert.Single(app.FindByRole(SemanticsRole.ScrollViewer));
+        var seen = new List<(bool Has, bool Takes)>();
+        height.Set(20);
+        _ = app.PumpAndSettle();
+        seen.Add(Now());
+        app.SetActive(false);
+        app.SetActive(true);
+        _ = app.PumpAndSettle();
+        seen.Add(Now());
+        _ = app.Keyboard.Press(Key.Tab);
+        _ = app.PumpAndSettle();
+        seen.Add(Now());
+        string? after = FocusedName(app);
+        _ = app.Keyboard.Press(Key.Tab);
+        _ = app.PumpAndSettle();
+
+        Assert.Equal([(true, true), (true, true), (false, false)], seen);
+        Assert.Equal(("OK", "OK"), (after, FocusedName(app)));
+
+        (bool Has, bool Takes) Now() => (app.Tree.MainWindow.Focus.Focused == box.Node, app.AccessibilityOf(box).IsFocusable);
+    }
+
     // A dialog's task ends on the UI thread, which the test holds: waiting for one that did not end would never return, so a test
     // reads only an ended one.
     private static T Ended<T>(Task<T> task)
@@ -806,7 +909,7 @@ public sealed class DialogHostTests
         return info.States.HasFlag(SemanticsStates.Invalid) && !info.ErrorMessage.IsNone ? app.AccessibilityOf(info.ErrorMessage).Name : null;
     }
 
-    private static string? FocusedName(HeadlessApp app) => app.AccessibilityOf(new Element(app.Tree, app.Tree.Focus.Focused)).Name;
+    private static string? FocusedName(HeadlessApp app) => app.AccessibilityOf(new Element(app.Tree, app.Tree.MainWindow.Focus.Focused)).Name;
 
     private static bool IsInside(HeadlessApp app, NodeHandle node, NodeHandle top)
     {

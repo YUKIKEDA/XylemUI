@@ -8,16 +8,23 @@ namespace XylemUI.E2E;
 // each present call to the refresh that showed it (frame statistics); and the interval between frames. A frame whose interval
 // is more than 1.5 times the median missed a refresh. `heavy` loads the GPU with full-window translucent rectangles. The text is
 // ClearType where the window allows it, or grayscale with --gray (roadmap row T2); the report names it and the draws of a frame.
-// --shapes, --curves, and --groups change the scene's rectangles (rows R4a, R4b, and R4c, Scene.Build); --scopes puts them in clips
+// --shapes, --curves, and --groups change the scene's rectangles (rows R4a, R4b, and R4c, Scene.Build), and
+// --cross-fade gives those of --shapes a gradient halfway to one of another kind (row AN2); --scopes puts them in clips
 // and transforms (row R4d), or draws avatars in place of them (row R11, Scene.BuildAvatars); --images draws them as images (row
-// IM1). The plain scene's report adds the last frame's instances, commands, and states, and frame_bytes, the bytes its frames
-// allocate from the build to the present. --tree draws the plain scene from a UI tree with WindowFrames (row V1b, TreeScene): build_ms is then the
+// IM1). --view none, rest, scroll, or turn adds a scrolling area with a native view in it (row NV1, ViewScene). The plain scene's
+// report adds the last frame's instances, commands, and states, and frame_bytes, the bytes its frames allocate from the build to
+// the present. --view adds to it the thread's time on the processor in each frame, which a wait adds nothing to
+// (QueryThreadCycleTime): thread_kcycles from one present's end to the next, present_kcycles in Present alone (the commit of the
+// view's place included), and kcycles_per_ms, the rate to read them as time; and the places in the run of the frames that came late
+// (late_at), that allocated (allocated_at), and that made a layer (layer_at). --tree draws the plain scene from a UI tree with
+// WindowFrames (row V1b, TreeScene): build_ms is then the
 // draw stage (the display list from the tree and its glyphs), layout_ms the layout pass after the boxes moved, and cpu_frame_ms
 // leaves the layout out. --no-text leaves the line of text out of either scene, so that the draw stages compare the boxes alone.
 // --hover (with --tree, row V1c) keeps the boxes still with a hovered background and moves the pointer between two of them each
 // frame: input_ms is the input's delivery of the move, and the frame draws for the change of color alone.
 // --scroll (with --tree, row V2) keeps the boxes still in a scroll container and changes its scroll position each frame: the frame
-// draws them moved with no layout (layout_ms is the pass that finds nothing to do).
+// draws them moved with no layout (layout_ms is the pass that finds nothing to do). --zoom (with --scroll, row I2) lets the container
+// zoom and sets it at 1.5: the frame draws the boxes scaled as well as moved.
 // --list virtual and --list for (with --tree, row P02e) put a box over 10,000 rows 20 high in place of the boxes, made with
 // VirtualFor or with For, and scroll it 7 px each frame: layout_ms is the materialization stage with its layout passes. --list sticky
 // (row B4) is the virtualized list in groups of 100 whose headers stay at the viewport's start. --bars (row B10, design §13.1, "The
@@ -62,6 +69,7 @@ internal static class Frames
         bool noText = false,
         bool hover = false,
         bool scroll = false,
+        bool zoom = false,
         bool bars = false,
         int avatars = 0,
         string list = "",
@@ -69,13 +77,25 @@ internal static class Frames
         int resizesLate = 0,
         bool images = false,
         bool wmSize = false,
-        bool mica = false
+        bool mica = false,
+        bool crossFade = false,
+        string view = ""
     )
     {
+        if (view.Length > 0 && (tree || scopes.Length > 0))
+        {
+            throw new ArgumentException("--view draws over the plain scene: not with --tree or --scopes.");
+        }
+
         UiThread.Initialize();
 
         // With `mica` (and the tree), the host's window shows Mica behind a composition swap chain (design §6.0.2, "測ること" 2).
         using var scene = new Scene("XylemUI E2E frames", warp, gray, hosted: tree, backdrop: mica ? WindowBackdrop.Mica : WindowBackdrop.Solid);
+
+        if (view.Length > 0)
+        {
+            scene.StartView(view);
+        }
 
         // The clock is set before the tree scene, whose WindowFrames presents its first frame on the synchronous resize path and
         // tells the window's scheduler, so that the scheduler counts the present that did not wait (design §2.11, "Presents that did
@@ -85,7 +105,7 @@ internal static class Frames
             scene.StartFrameClock();
         }
 
-        using TreeScene? treeScene = tree ? new TreeScene(scene, noText, hover, scroll, list, bars, avatars) : null;
+        using TreeScene? treeScene = tree ? new TreeScene(scene, noText, hover, scroll, list, bars, avatars, zoom) : null;
         HostResize? hostResize = wmSize && treeScene is not null ? new HostResize(scene, treeScene.Target, resizes + resizesLate) : null;
         var layout = new List<double>(frames);
         var barsPhase = new List<int>(frames);
@@ -131,6 +151,13 @@ internal static class Frames
         // The bytes the plain scene's frames allocate, from the build to the present, the warm frames left out.
         const int Warm = 10;
         long frameBytes = 0;
+        bool timesThread = view.Length > 0;
+        var threadCycles = new List<double>(frames);
+        var presentCycles = new List<double>(frames);
+        List<double> allocatedAt = [];
+        List<double> layerAt = [];
+        ulong lastCycles = 0;
+        int lastLayers = 0;
         int frame = 0;
         int notPresented = 0;
         long last = 0;
@@ -149,7 +176,78 @@ internal static class Frames
                 Win32MessageLoop.Quit(1);
             }
         };
+
+        // The plain scene's frame presents as WindowFrames does (row R2, design §2.11, "待つ順"): at once when the GPU finished the
+        // frame presented before, or through the scheduler's RequestPresent, which handles messages until it has. Each frame posts a
+        // callback after its draw, and message_delay_ms is the time until the loop ran it: the delay of input meanwhile.
+        var messageDelay = new List<double>(frames);
+        long drawnAt = 0;
+        long frameStart = 0;
+        long buildEnd = 0;
+        long bytesBeforePresent = 0;
+        long probeSent = 0;
+        SendOrPostCallback probe = _ => messageDelay.Add(Stopwatch.GetElapsedTime(probeSent).TotalMilliseconds);
         Action? step = null;
+        Action presentPlain = null!;
+        void Finish(long t0, long t1, long t2, long t3)
+        {
+            build.Add(Stopwatch.GetElapsedTime(t0, t1).TotalMilliseconds);
+            draw.Add(Stopwatch.GetElapsedTime(t1, t2).TotalMilliseconds);
+            present.Add(Stopwatch.GetElapsedTime(t2, t3).TotalMilliseconds);
+            cpu.Add(Stopwatch.GetElapsedTime(t0, t3).TotalMilliseconds);
+            while (scene.Renderer.TryReadGpuMilliseconds(out double gpuMs))
+            {
+                gpu.Add(gpuMs);
+            }
+
+            if (scene.Renderer.TryReadPresentLatency(out double latencyMs, out _))
+            {
+                latency.Add(latencyMs);
+            }
+
+            if (++frame < frames)
+            {
+                scene.Frames.RequestFrame(step!);
+            }
+            else
+            {
+                Win32MessageLoop.Quit();
+            }
+        }
+
+        presentPlain = () =>
+        {
+            // A frame that waited for its present counts the wait in present_ms, from its draw's end: cpu_frame_ms is the frame's
+            // time on the thread and in the loop's wait, as Present held it on main.
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            ulong beforePresent = timesThread ? MessagesCost.ThreadCycles() : 0;
+            scene.Renderer.Present();
+            long t3 = Stopwatch.GetTimestamp();
+            long frameAllocated = bytesBeforePresent + GC.GetAllocatedBytesForCurrentThread() - before;
+            frameBytes += frame >= Warm ? frameAllocated : 0;
+            if (timesThread)
+            {
+                ulong cycles = MessagesCost.ThreadCycles();
+                presentCycles.Add((cycles - beforePresent) / 1000.0);
+                threadCycles.Add((cycles - lastCycles) / 1000.0);
+                lastCycles = cycles;
+                if (frameAllocated > 0)
+                {
+                    allocatedAt.Add(frame);
+                }
+
+                if (scene.Renderer.LayerCount != lastLayers)
+                {
+                    lastLayers = scene.Renderer.LayerCount;
+                    layerAt.Add(frame);
+                }
+            }
+
+            // A callback that presents says so, or the next frame waits on the 16 ms timer in place of the swap chain (design
+            // §2.11, I1c).
+            scene.Frames.FramePresented();
+            Finish(frameStart, buildEnd, drawnAt, t3);
+        };
         step = () =>
         {
             long t0 = Stopwatch.GetTimestamp();
@@ -188,7 +286,7 @@ internal static class Frames
             else
             {
                 long bytes = GC.GetAllocatedBytesForCurrentThread();
-                scene.Build(frame, heavy, shapes, curves, groups, layers, scopes, nested, noText, images);
+                scene.Build(frame, heavy, shapes, curves, groups, layers, scopes, nested, noText, images, crossFade);
                 t1 = Stopwatch.GetTimestamp();
                 if (scene.Images is not null)
                 {
@@ -200,37 +298,24 @@ internal static class Frames
                 }
 
                 t2 = Stopwatch.GetTimestamp();
-                scene.Renderer.Present();
-                t3 = Stopwatch.GetTimestamp();
-                frameBytes += frame >= Warm ? GC.GetAllocatedBytesForCurrentThread() - bytes : 0;
+                bytesBeforePresent = GC.GetAllocatedBytesForCurrentThread() - bytes;
+                (frameStart, buildEnd, drawnAt) = (t0, t1, t2);
+                probeSent = t2;
+                Win32MessageLoop.Dispatcher.PostCallback(probe, null, batched: false);
+                nint gpuDone = scene.Renderer.LastFrameDoneEvent;
+                if (gpuDone == 0)
+                {
+                    presentPlain();
+                }
+                else
+                {
+                    scene.Frames.RequestPresent(gpuDone, presentPlain);
+                }
 
-                // A callback that presents says so, or the next frame waits on the 16 ms timer in place of the swap chain (design
-                // §2.11, I1c).
-                scene.Frames.FramePresented();
-            }
-
-            build.Add(Stopwatch.GetElapsedTime(t0, t1).TotalMilliseconds);
-            draw.Add(Stopwatch.GetElapsedTime(t1, t2).TotalMilliseconds);
-            present.Add(Stopwatch.GetElapsedTime(t2, t3).TotalMilliseconds);
-            cpu.Add(Stopwatch.GetElapsedTime(t0, t3).TotalMilliseconds);
-            while (scene.Renderer.TryReadGpuMilliseconds(out double gpuMs))
-            {
-                gpu.Add(gpuMs);
-            }
-
-            if (scene.Renderer.TryReadPresentLatency(out double latencyMs, out _))
-            {
-                latency.Add(latencyMs);
+                return;
             }
 
-            if (++frame < frames)
-            {
-                scene.Frames.RequestFrame(step!);
-            }
-            else
-            {
-                Win32MessageLoop.Quit();
-            }
+            Finish(t0, t1, t2, t3);
         };
 
         // Every frame is the callback's, as on main: a request of the tree between frames (an activation, the OS's pointer) would
@@ -274,6 +359,8 @@ internal static class Frames
             Scene.StopFrameClock();
         }
 
+        scene.View?.Check(frames);
+
         // The first frames warm the atlas and the buffers; they are left out.
         double median = interval.Skip(Warm).Order().ElementAt(interval.Count / 2);
         int missed = interval.Skip(Warm).Count(ms => ms > 1.5 * median);
@@ -283,20 +370,28 @@ internal static class Frames
             : "frames-heavy"
         );
         report.Text("gpu", scene.Renderer.IsWarp ? "warp" : "hardware");
+        report.Number("moved", scene.Renderer.IsMoved ? 1 : 0);
+        report.Number("move_ms", scene.MoveMilliseconds);
         report.Text("swap_chain", scene.Renderer.IsComposed ? "composition" : "hwnd");
         report.Number("heavy", heavy);
         report.Text("coverage", scene.Coverage.ToString());
         report.Text("shapes", shapes ? "yes" : "no");
+        report.Text("cross_fade", crossFade ? "yes" : "no");
         report.Text("curves", curves ? "yes" : "no");
         report.Text("groups", groups ? "yes" : "no");
         report.Text("images", images ? "yes" : "no");
         report.Text("scopes", scopes.Length > 0 ? scopes : "none");
         report.Text("tree", tree ? "yes" : "no");
+        report.Text("view", view.Length > 0 ? view : "none asked");
+        report.Number("view_moves", scene.View?.Moves ?? 0);
+        report.Number("view_attached", scene.View?.Attaches ?? 0);
+        report.Number("view_sized", scene.View?.Sizes ?? 0);
         report.Number("resizes", resizes);
         report.Number("resizes_late", resizesLate - lateResizes);
         report.Text("text", noText ? "no" : "yes");
         report.Text("hover", hover ? "yes" : "no");
         report.Text("scroll", scroll ? "yes" : "no");
+        report.Text("zoom", zoom ? "yes" : "no");
         report.Text("bars", bars ? "yes" : "no");
         report.Text("list", list.Length > 0 ? list : "none");
         report.Number("avatars", avatars);
@@ -311,6 +406,18 @@ internal static class Frames
             report.Number("commands", scene.List.CommandCount);
             report.Number("states", scene.List.StateCount);
             report.Number("frame_bytes", frameBytes);
+            if (timesThread)
+            {
+                report.Series("thread_kcycles", [.. threadCycles.Skip(Warm)]);
+                report.Series("present_kcycles", [.. presentCycles.Skip(Warm)]);
+                report.Number("kcycles_per_ms", MessagesCost.KilocyclesPerMillisecond());
+                report.Values(
+                    "late_at",
+                    [.. Enumerable.Range(1, interval.Count).Where(i => i > Warm && interval[i - 1] > 1.5 * median).Select(i => (double)i)]
+                );
+                report.Values("allocated_at", [.. allocatedAt]);
+                report.Values("layer_at", [.. layerAt]);
+            }
         }
 
         report.Series("build_ms", [.. build.Skip(Warm)]);
@@ -361,6 +468,15 @@ internal static class Frames
         report.Number("late_wakes", lateWakes);
         report.Number("latest_wake_ms", latestWake);
         report.Number("frames_measured", interval.Count - Warm);
+        report.Number("gpu_waits", scene.Frames.GpuWaits);
+        report.Number("gpu_wait_timeouts", scene.Frames.GpuWaitTimeouts);
+        report.Number("gpu_end_checks", scene.Frames.GpuEndChecks);
+        report.Number("gpu_end_watches", scene.Frames.GpuEndWatches);
+        if (!tree)
+        {
+            report.Series("message_delay_ms", [.. messageDelay.Skip(Warm)]);
+        }
+
         report.Number("gpu_frames_skipped", scene.Renderer.GpuFramesSkipped);
 
         // What shows that the tree scene drew through the host, and the host's parts that were made (.cursor/rules/bench.mdc, a
@@ -372,7 +488,7 @@ internal static class Frames
             report.Number("frames_not_presented", notPresented);
             report.Number("main_builds", treeScene.MainBuilds);
             report.Number("text_input", scene.HostWindow!.TextInput is null ? 0 : 1);
-            report.Number("accessibility_tree", scene.Core!.Tree.HasAccessibilityTree ? 1 : 0);
+            report.Number("accessibility_tree", scene.Core!.Tree.MainWindow.HasAccessibilityTree ? 1 : 0);
             report.Series("a11y_ms", [.. accessibility.Skip(Warm)]);
 
             // The two experiments of the measurement (Scene's XYLEMUI_E2E_NO_UIA and XYLEMUI_E2E_NO_OS_POINTER), read back.

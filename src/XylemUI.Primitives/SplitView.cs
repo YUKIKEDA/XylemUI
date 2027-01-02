@@ -348,7 +348,7 @@ public static partial class Primitive
                             {
                                 // Content an outer scope owns leaves the tree alive, so the focus in it leaves before it does; the
                                 // panel's own removal takes the focus only from the nodes still in it.
-                                tree.Focus.Lose(pane.Panel);
+                                tree.WindowOfPart(pane.Panel).Focus.Lose(pane.Panel);
                                 tree.DetachChildren(pane.Panel);
                             }
                         });
@@ -857,7 +857,7 @@ public static partial class Primitive
                     return;
                 }
 
-                LayoutStyle style = tree.Nodes.GetRef(Panel).Layout.Style;
+                LayoutStyle style = tree.WrittenStyleOf(Panel);
                 float value = double.IsFinite(size) && size > 0 ? (float)size : 0;
                 Length min = Length.Px((float)Math.Max(0, described.Minimum));
                 Length max = double.IsPositiveInfinity(described.Maximum) ? Length.Auto : Length.Px((float)Math.Max(0, described.Maximum));
@@ -940,7 +940,7 @@ public static partial class Primitive
                     .On(FocusEventKind.FocusIn, EventPhase.Bubble, (in FocusEvent e) => Focus(e.TargetNode, true))
                     .On(FocusEventKind.FocusOut, EventPhase.Bubble, (in FocusEvent e) => Focus(e.TargetNode, false));
                 Band = band.Node;
-                LayoutStyle style = tree.Nodes.GetRef(Band).Layout.Style;
+                LayoutStyle style = tree.WrittenStyleOf(Band);
                 tree.SetStyle(
                     Band,
                     style with
@@ -1061,7 +1061,7 @@ public static partial class Primitive
             // The line takes its look's thickness and does not shrink.
             private static void LineStyle(UiTree tree, NodeHandle line)
             {
-                LayoutStyle style = tree.Nodes.GetRef(line).Layout.Style;
+                LayoutStyle style = tree.WrittenStyleOf(line);
                 tree.SetStyle(line, style with { FlexShrink = 0 });
             }
 

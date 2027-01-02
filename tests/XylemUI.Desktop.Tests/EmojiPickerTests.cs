@@ -361,7 +361,7 @@ public sealed class EmojiPickerTests
         Element grid = scene.App.FindByRole(SemanticsRole.List)[0];
         Assert.Equal("Food & Drink", scene.CurrentButton());
         Assert.Equal(scene.App.Tree.ScrollOffsetOf(grid.Node).Y, scene.App.Tree.GetRect(heading.Node).Y);
-        Assert.Equal(scene.App.FindByRole(SemanticsRole.SearchBox)[0].Node, scene.App.Tree.Focus.Focused);
+        Assert.Equal(scene.App.FindByRole(SemanticsRole.SearchBox)[0].Node, scene.App.Tree.MainWindow.Focus.Focused);
 
         scene.App.Pointer.Click(scene.Button("Flags"));
         _ = scene.App.PumpAndSettle();
@@ -371,7 +371,7 @@ public sealed class EmojiPickerTests
         _ = scene.App.PumpAndSettle();
         _ = scene.App.Keyboard.Press(Key.Tab);
         _ = scene.App.PumpAndSettle();
-        Assert.Equal(scene.Cell("grapes").Node, scene.App.Tree.Focus.Focused);
+        Assert.Equal(scene.Cell("grapes").Node, scene.App.Tree.MainWindow.Focus.Focused);
 
         _ = scene.App.Keyboard.Press(Key.Home, KeyModifiers.Control);
         _ = scene.App.PumpAndSettle();
@@ -584,7 +584,7 @@ public sealed class EmojiPickerTests
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - DirectWrite's font provider.
+    /// - DirectWrite's font provider and the text tools over it, on the UI thread they belong to.
     ///
     /// Steps:
     /// - Ask whether the string is drawn.
@@ -594,7 +594,7 @@ public sealed class EmojiPickerTests
     /// </remarks>
     /// <param name="emoji">The string.</param>
     /// <param name="drawn">Whether it is drawn.</param>
-    [Theory]
+    [UiTheory]
     [InlineData(Grinning, true)]
     [InlineData(MediumHand, true)]
     [InlineData("\U0001F469\u200D\U0001F4BB", true)]
@@ -620,7 +620,7 @@ public sealed class EmojiPickerTests
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - DirectWrite's font provider.
+    /// - DirectWrite's font provider and the text tools over it, on the UI thread they belong to.
     ///
     /// Steps:
     /// - Read the list's answers for the grinning face and Japan's flag; read the list again 10 times, in the
@@ -629,7 +629,7 @@ public sealed class EmojiPickerTests
     /// Expected:
     /// - Drawn and not drawn; the later reads allocate nothing.
     /// </remarks>
-    [Fact]
+    [UiFact]
     public void Drawn_LeavesOutCountryFlagsOnWindows()
     {
         using var fonts = new DirectWriteFontProvider();
@@ -717,7 +717,7 @@ public sealed class EmojiPickerTests
         public string? CurrentButton() => Buttons().Select(App.AccessibilityOf).SingleOrDefault(a => a.Current == SemanticsCurrent.True)?.Name;
 
         public string? FocusedButton() =>
-            Buttons().Where(b => b.Node == App.Tree.Focus.Focused).Select(b => App.AccessibilityOf(b).Name).SingleOrDefault();
+            Buttons().Where(b => b.Node == App.Tree.MainWindow.Focus.Focused).Select(b => App.AccessibilityOf(b).Name).SingleOrDefault();
 
         public bool IsDisabled(Element button) => App.AccessibilityOf(button).IsDisabled;
 

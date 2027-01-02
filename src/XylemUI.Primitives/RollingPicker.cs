@@ -45,8 +45,8 @@ public static partial class Primitive
     /// Makes a time picker (design §13.1, "The date and time group", "DatePicker と TimePicker", "TimePicker"): a segmented field of
     /// the time, typed as a <see cref="DateTimeField"/> is, that also opens a popup of rolling columns below it, in the order of the
     /// locale's <c>jm</c> or <c>jms</c>. The hour, the minute, and the second columns loop; the day period column does not. The
-    /// minute column holds the multiples of <see cref="TimePickerOptions.MinuteIncrement"/>. Alt+Down and F4 read the field and
-    /// open the popup with the value's rows (the window clock's time without one) in the middle. The columns' keys, the buttons, and
+    /// minute column holds the multiples of <see cref="TimePickerOptions.MinuteIncrement"/>. Alt+Down, F4, and the button at the
+    /// field's end, which takes no focus, read the field and open the popup with the value's rows (the window clock's time without one) in the middle. The columns' keys, the buttons, and
     /// the closing are a <see cref="DatePicker"/>'s; the confirm button is always enabled. The picker has no look of its own.
     /// </summary>
     /// <param name="value">The time chosen, <see langword="null"/> for none, written both ways.</param>
@@ -80,7 +80,7 @@ public static partial class Primitive
 
         protected IReadOnlySignal<PrimitiveStrings> Strings { get; private set; } = null!;
 
-        protected IReadOnlySignal<bool> IsOpenSignal => _open;
+        protected Signal<bool> IsOpenSignal => _open;
 
         protected bool IsOpen => _block.Popup is { Closing: false };
 
@@ -98,7 +98,8 @@ public static partial class Primitive
         // The columns, in their order, from the value or the window clock's now.
         protected abstract PickerColumn[] MakeColumns(LocaleData locale, PrimitiveStrings strings);
 
-        protected abstract string DialogName(PrimitiveStrings strings);
+        // The popup's name, which assistive technology reads when it opens.
+        protected abstract string OpeningName(PrimitiveStrings strings);
 
         // Whether the columns make a value the picker takes.
         protected abstract bool CanConfirm(PickerColumn[] columns);
@@ -200,8 +201,8 @@ public static partial class Primitive
         // Left and Right: the column before or after, stopping at the ends.
         internal void MoveColumn(PickerColumn from, int step) => FocusColumn(Array.IndexOf(_columns, from) + step);
 
-        // The popup: the columns over the buttons, in the app's panel, a dialog named by the picker. It is not modal, as a calendar
-        // date picker's.
+        // The popup: the columns over the buttons, in the app's panel, a group without a name. Narrator goes on
+        // through a dialog's rows by itself and does not read a group's name, so the popup's name is the first column's (Issue #1934).
         private Element Popup()
         {
             LocaleData locale = Untracked(Locale);
@@ -210,7 +211,7 @@ public static partial class Primitive
             var columns = new Element[_columns.Length];
             for (int i = 0; i < columns.Length; i++)
             {
-                columns[i] = _columns[i].Build(this, i, Look, Item);
+                columns[i] = _columns[i].Build(this, i, Look, Item, i == 0 ? OpeningName(strings) : null);
             }
 
             Element confirm = PopupButton(PickerButton.Confirm, strings.OkButtonLabel, Confirm);
@@ -220,7 +221,7 @@ public static partial class Primitive
             Element content = Column(Row(columns), Row(confirm, cancel));
             Element panel = Box(Panel?.Invoke(content) ?? content);
             _popupRoot = panel.Node;
-            Tree.SetPartAccessibility(_popupRoot, new AccessibilityInfo { Role = SemanticsRole.Dialog, Name = DialogName(strings) });
+            Tree.SetPartAccessibility(_popupRoot, new AccessibilityInfo { Role = SemanticsRole.Group });
 
             // The confirm button follows the columns' values (design §13.1, "使える範囲").
             PickerColumn[] made = _columns;
@@ -255,7 +256,7 @@ public static partial class Primitive
         {
             if (index >= 0 && index < _columns.Length)
             {
-                _ = Tree.Focus.Focus(_columns[index].Node);
+                _ = Tree.WindowOfPart(_field).Focus.Focus(_columns[index].Node);
             }
         }
 
@@ -270,26 +271,26 @@ public static partial class Primitive
                     Close();
                     break;
                 case SelectStep.CloseAndFocusNext:
-                    if (Tree.Focus.Focused == _cancel)
+                    if (Tree.WindowOfPart(_field).Focus.Focused == _cancel)
                     {
                         // The popup gives the focus back to the field, where it was, and Tab goes on from there.
                         Close();
-                        _ = Tree.Actions.Dispatch(Tree.Focus.KeyTarget, new FocusActions.Next());
+                        _ = Tree.WindowOfPart(_field).Actions.Dispatch(Tree.WindowOfPart(_field).Focus.KeyTarget, new FocusActions.Next());
                     }
                     else
                     {
-                        _ = Tree.Focus.MoveInTabOrder(backward: false);
+                        _ = Tree.WindowOfPart(_field).Focus.MoveInTabOrder(backward: false);
                     }
 
                     break;
                 case SelectStep.CloseAndFocusPrevious:
-                    if (_columns.Length > 0 && Tree.Focus.Focused == _columns[0].Node)
+                    if (_columns.Length > 0 && Tree.WindowOfPart(_field).Focus.Focused == _columns[0].Node)
                     {
                         Close();
                     }
                     else
                     {
-                        _ = Tree.Focus.MoveInTabOrder(backward: true);
+                        _ = Tree.WindowOfPart(_field).Focus.MoveInTabOrder(backward: true);
                     }
 
                     break;
@@ -302,7 +303,7 @@ public static partial class Primitive
         // The focus moved out of the popup and the field closes the popup (design §13.1, "開閉").
         private void PopupFocusOut(in FocusEvent e)
         {
-            NodeHandle focused = Tree.Focus.Focused;
+            NodeHandle focused = Tree.WindowOfPart(_field).Focus.Focused;
             if (IsOpen && !focused.IsNone && !Within(focused, _popupRoot) && !InField(focused))
             {
                 Close();
@@ -397,7 +398,7 @@ public static partial class Primitive
 
         public int Value => _selected.Peek();
 
-        public Element Build(RollingPickerState owner, int index, PickerLook? look, Func<Element, bool, Element>? item)
+        public Element Build(RollingPickerState owner, int index, PickerLook? look, Func<Element, bool, Element>? item, string? opening)
         {
             (_owner, _item, _partItem, _index, _wide) = (owner, item, look?.Item, index, look is not null);
             var items = new int[_labels.Length];
@@ -426,15 +427,19 @@ public static partial class Primitive
 
             // The count of one cycle goes on the column, which assistive technology reads as each row's count (design §4.4.1,
             // "数は入れ物に"): with none, the column's node holds the list's count, every position the loop repeats.
-            _tree.SetPartAccessibility(
-                Node,
-                new AccessibilityInfo
-                {
-                    Role = SemanticsRole.ListBox,
-                    Name = _name,
-                    SizeOfSet = _labels.Length,
-                }
-            );
+            var info = new AccessibilityInfo
+            {
+                Role = SemanticsRole.ListBox,
+                Name = _name,
+                SizeOfSet = _labels.Length,
+            };
+            _tree.SetPartAccessibility(Node, opening is null ? info : info with { Name = $"{opening} {_name}" });
+            if (opening is not null)
+            {
+                // The popup's name is read with the focus that opens it, and not again when the focus comes back to the column. An
+                // announcement before the focus was lost when the press also brought the window to the front (Narrator, Issue #1934).
+                _ = box.On(FocusEventKind.FocusOut, EventPhase.Bubble, (in FocusEvent _) => _tree.SetPartAccessibility(Node, info));
+            }
 
             // The row in the middle is the value; the chosen look follows it.
             _ = Effect.Create(() =>
@@ -470,7 +475,7 @@ public static partial class Primitive
             Element chosen = Look(chosenText, true);
             _tree.SetStyle(
                 chosen.Node,
-                _tree.Nodes.GetRef(chosen.Node).Layout.Style with
+                _tree.WrittenStyleOf(chosen.Node) with
                 {
                     Position = Position.Absolute,
                     Inset = new EdgeInsets<LengthPercentageAuto>(
@@ -499,7 +504,9 @@ public static partial class Primitive
             return row;
         }
 
-        // A row takes another item; a press on it was on the item it showed, and makes no click.
+        // A row takes another item; a press on it was on the item it showed, and makes no click. The row gets a new node of the
+        // accessibility tree, as WinUI's peers stand for one item each (LoopingSelectorAutomationPeer_Partial.cpp lines 135 to 180 at
+        // 3f2cbed9): Narrator read a row it knew, whose name had changed, before the chosen one (Issue #1934; design §3.4).
         private void Take(PickerRow row, int item)
         {
             if (item == row.Item || !_tree.Nodes.IsAlive(row.Node))
@@ -510,7 +517,8 @@ public static partial class Primitive
             row.Item = item;
             _tree.SetText(row.PlainText, _labels[item]);
             Mark(row, row == _shown);
-            _tree.ForgetPress?.Invoke(row.Node);
+            _tree.RenewAccessibility(row.Node);
+            _tree.WindowOfPart(Node).ForgetPress?.Invoke(row.Node);
         }
 
         // The list placed its rows: a jump's row in the middle is made only then.
@@ -560,7 +568,7 @@ public static partial class Primitive
             }
 
             _tree.SetText(row.PlainText, _labels[row.Item]);
-            _tree.SetStyle(Node, _tree.Nodes.GetRef(Node).Layout.Style with { Width = Length.Px(width) });
+            _tree.SetStyle(Node, _tree.WrittenStyleOf(Node) with { Width = Length.Px(width) });
         }
 
         // The chosen look moves to the row at the middle position. A position the column jumped to has no row until the list placed

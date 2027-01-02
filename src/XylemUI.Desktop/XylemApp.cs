@@ -1,3 +1,4 @@
+using System.Numerics;
 using System.Runtime.InteropServices;
 using System.Text;
 using XylemUI.Text;
@@ -115,15 +116,34 @@ public static class XylemApp
                 }
 
                 using var text = new TextContext(platform.Fonts);
-                var host = new Host(platform, text);
+                using var host = new Host(platform, text, app);
 
                 // The app's root scope comes before the first window, whose root belongs to it; it goes after the loop, with the
                 // windows still open (design §6.0.1, "Scope の持ち主とアプリの根").
                 using var core = new AppCore("XylemApp.Run", host, mode);
-                core.Start(start);
 
-                // An app that ended in its start function runs no loop.
-                return core.ExitCode ?? host.RunLoop();
+                // The OS asks the windows when the user's session ends, while the loop runs (design §6.0.3, "OS の終了").
+                platform.SessionEnd = new SessionEnd(core);
+                try
+                {
+                    core.Start(start);
+
+                    // An app that ended in its start function runs no loop.
+                    if (core.ExitCode is { } code)
+                    {
+                        return code;
+                    }
+
+                    // The presses of the app's notifications come from here on (design §6.0.3, "押された時"): a process that a
+                    // press started has given COM its class within 60 seconds once the start function has returned.
+                    host.StartNotifications();
+                    return host.RunLoop();
+                }
+                finally
+                {
+                    host.StopNotifications();
+                    platform.SessionEnd = null;
+                }
             }
             finally
             {
@@ -184,6 +204,47 @@ public static class XylemApp
     public static bool Quit(int exitCode = 0) => AppCore.Require(nameof(Quit)).Quit(exitCode);
 
     /// <summary>
+    /// Adds an icon of the app to the OS's notification area (design §6.0.3, "トレイ"). It belongs to the app, not to a window: it
+    /// stays while no window is open, and goes with <see cref="TrayIcon.Remove"/> or when the app ends.
+    /// </summary>
+    /// <param name="options">The icon: its picture, its tooltip, its menu, and what choosing it does.</param>
+    /// <returns>The icon, which changes it and removes it.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="options"/>, its picture, or its tooltip is
+    /// <see langword="null"/>.</exception>
+    /// <exception cref="InvalidOperationException">No app runs, or it has ended; or the calling thread is not the UI
+    /// thread.</exception>
+    [UiThreadOnly]
+    public static TrayIcon AddTrayIcon(TrayIconOptions options) => AppCore.Require(nameof(AddTrayIcon)).AddTrayIcon(options);
+
+    /// <summary>
+    /// Shows a notification of the app (design §6.0.3, "通知"): on Windows, a toast in the corner of the screen that stays in the
+    /// notification center under <see cref="AppOptions.AppDisplayName"/>. A press of it runs
+    /// <see cref="AppOptions.NotificationActivated"/>, and starts the app when it has closed. The first call of a process registers
+    /// the app under the current user (no administrator is needed); <see cref="RemoveNotificationRegistration"/> removes it.
+    /// </summary>
+    /// <param name="notification">The notification.</param>
+    /// <returns><see langword="false"/> when the OS shows nothing: on Windows, when the app runs elevated.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="notification"/>, its title, its body, or its arguments is
+    /// <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException">The title, the body, or the arguments hold a character that XML 1.0 cannot hold: a
+    /// control character other than tab, line feed, and carriage return, or a surrogate without its pair.</exception>
+    /// <exception cref="InvalidOperationException">No app runs, or it has ended; it has no <see cref="AppOptions.AppId"/>; or the
+    /// calling thread is not the UI thread.</exception>
+    [UiThreadOnly]
+    public static bool ShowNotification(AppNotification notification) => AppCore.Require(nameof(ShowNotification)).ShowNotification(notification);
+
+    /// <summary>
+    /// Removes what <see cref="ShowNotification"/> registered, and the app's notifications in the notification center (design §6.0.3,
+    /// "消す口"): in place of an uninstaller, which a single executable does not have, or for a setting that stops the app's
+    /// notifications. Nothing is registered again until the next <see cref="ShowNotification"/>, also across starts; an app that
+    /// stops its notifications keeps them stopped by not calling it.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">No app runs, or it has ended; it has no <see cref="AppOptions.AppId"/>; or the
+    /// calling thread is not the UI thread.</exception>
+    [UiThreadOnly]
+    public static void RemoveNotificationRegistration() => AppCore.Require(nameof(RemoveNotificationRegistration)).RemoveNotificationRegistration();
+
+    /// <summary>
     /// Gives a value to every window of the app: <see cref="Context{T}.Use"/> finds it in each window's tree, behind a value the
     /// window provides itself.
     /// </summary>
@@ -224,23 +285,40 @@ public static class XylemApp
     /// </remarks>
     /// <param name="app">The host that opens the window.</param>
     /// <param name="text">The text tools of the UI thread; the caller disposes them after the core.</param>
+    /// <param name="atlas">The glyph atlas of the UI thread's windows; the caller disposes it after the cores.</param>
     /// <param name="root">The root function.</param>
     /// <param name="options">The window.</param>
     /// <param name="show"><see langword="true"/> to show the window after its first frame; the tests keep it hidden.</param>
+    /// <param name="tool">What a window of the developer tools is made from; <see langword="null"/> for a window of the app.</param>
+    /// <param name="owned">What declared the window, for one that another window owns.</param>
     /// <returns>The window core, which owns the window; the caller disposes it.</returns>
     /// <exception cref="ArgumentException">The options' size is not a positive number, their supported locales hold a
     /// <see langword="null"/>, their title bar is none of the values of <see cref="TitleBarKind"/>, or their backdrop is none of
     /// the values of <see cref="WindowBackdrop"/>.</exception>
     /// <exception cref="InvalidOperationException">The calling thread is not the UI thread, or the window, its renderer, or the root
     /// wrapper failed.</exception>
-    internal static WindowCore OpenWindow(IPlatformApp app, TextContext text, Func<Element> root, WindowOptions options, bool show)
+    internal static WindowCore OpenWindow(
+        IPlatformApp app,
+        TextContext text,
+        GlyphAtlas atlas,
+        Func<Element> root,
+        WindowOptions options,
+        bool show,
+        ToolWindow? tool = null,
+        OwnedWindow? owned = null
+    )
     {
         ArgumentNullException.ThrowIfNull(app);
         ArgumentNullException.ThrowIfNull(root);
         ArgumentNullException.ThrowIfNull(options);
         options.Verify(nameof(options));
         UiThread.VerifyAccess();
-        var core = new WindowCore(text, app.Settings, app.Clipboard, new PlatformLauncher(app), options.SupportedLocales, options.ResolveLocale);
+        var core = new WindowCore(text, app.Settings, app.Clipboard, new PlatformLauncher(app), options.SupportedLocales, options.ResolveLocale)
+        {
+            Tool = tool,
+            Owned = owned,
+        };
+        Size opening = options.SizeLimits.Clamp(new Size(options.Width, options.Height));
         try
         {
             IPlatformWindow window = app.OpenWindow(
@@ -248,26 +326,16 @@ public static class XylemApp
                 new WindowSpec
                 {
                     Title = options.Title,
-                    Width = options.Width,
-                    Height = options.Height,
+                    Width = opening.Width,
+                    Height = opening.Height,
+                    SizeLimits = options.SizeLimits,
                     TitleBar = options.TitleBar,
                     Position = options.Position,
                     State = options.State,
                     Backdrop = options.Backdrop,
-                }
+                },
+                owned?.Owner.Window
             );
-            GlyphAtlas atlas;
-            try
-            {
-                atlas = new GlyphAtlas(app.CreateRasterizer);
-            }
-            catch
-            {
-                // Not yet the core's: it owns the window from Connect on.
-                window.Dispose();
-                throw;
-            }
-
             core.Connect(window, atlas, Background);
             window.Attach();
 
@@ -279,7 +347,8 @@ public static class XylemApp
             (int width, int height) = window.ClientSize;
             float scale = window.ScaleFactor;
             var size = new Size(width / scale, height / scale);
-            core.Mount(root, WindowRoot.ReadWrapper(), app.Settings.Appearance, "XylemApp.Run", size, scale);
+            Func<Func<Element>, Element>? wrapper = tool is null ? WindowRoot.ReadWrapper() : tool.Wrapper;
+            core.Mount(root, wrapper, app.Settings.Appearance, owned is null ? "XylemApp.Run" : "Elements.Window", size, scale);
 
             // The tree has its root now: assistive technology that asked before then gets the tree.
             // The first frame was presented in Mount, with the title bar and the backdrop the wrapper told: the window shows with
@@ -303,14 +372,32 @@ public static class XylemApp
         }
     }
 
-    // The app core's way to the OS: the host, with the UI thread's one set of text tools.
-    private sealed class Host(IPlatformApp platform, TextContext text) : IAppHost
+    // What the host asks the app core when the user's session ends (design §6.0.3, "OS の終了").
+    private sealed class SessionEnd(AppCore core) : ISessionEnd
     {
-        private bool _loopRuns;
-
-        public WindowCore OpenWindow(Func<Element> root, WindowOptions? options)
+        public bool Query(out IPlatformWindow? blocker, out string? reason)
         {
-            WindowCore core = XylemApp.OpenWindow(platform, text, root, options ?? new WindowOptions(), show: true);
+            bool agreed = core.QueryEndSession(out WindowHandle? window, out reason);
+            blocker = window?.Core.Window;
+            return agreed;
+        }
+
+        public void End() => core.EndSession();
+    }
+
+    // The app core's way to the OS: the host, with the UI thread's one set of text tools and one glyph atlas, made with the first window
+    // and disposed after the last (design §6.0.1, "グリフアトラス").
+    private sealed class Host(IPlatformApp platform, TextContext text, AppOptions? app) : IAppHost, IDisposable
+    {
+        private GlyphAtlas? _atlas;
+        private bool _loopRuns;
+        private Action? _stopNotifications;
+
+        private GlyphAtlas Atlas => _atlas ??= new GlyphAtlas(platform.CreateRasterizer);
+
+        public WindowCore OpenWindow(Func<Element> root, WindowOptions? options, OwnedWindow? owned)
+        {
+            WindowCore core = XylemApp.OpenWindow(platform, text, Atlas, root, options ?? new WindowOptions(), show: true, owned: owned);
 
             // The developer tools list every window of the app; they are not told of one that closed while it opened.
             if (DevToolsSupport.IsSupported && !core.IsClosed)
@@ -322,12 +409,44 @@ public static class XylemApp
             return core;
         }
 
+        public WindowCore OpenToolWindow(ToolWindow tool) =>
+            XylemApp.OpenWindow(platform, text, Atlas, tool.Root, tool.Options, show: true, tool: tool);
+
+        public void Dispose() => _atlas?.Dispose();
+
         public void Quit(int exitCode)
         {
             // Before the loop there is nothing to end, and the message would wait for the next run.
             if (_loopRuns)
             {
                 platform.Quit(exitCode);
+            }
+        }
+
+        public WindowCore? WindowAt(Vector2 screenPoint) => platform.WindowAt(screenPoint);
+
+        public IPlatformTrayIcon AddTrayIcon(TrayIcon icon) => platform.AddTrayIcon(icon);
+
+        public bool ShowNotification(AppNotification notification) =>
+            platform.Notifications.Show(AppId(nameof(ShowNotification)), app!.AppDisplayName, notification);
+
+        public void RemoveNotificationRegistration() => platform.Notifications.RemoveRegistration(AppId(nameof(RemoveNotificationRegistration)));
+
+        public void StartNotifications()
+        {
+            if (app?.NotificationStart is { } start)
+            {
+                Action<NotificationActivation>? activated = app.NotificationActivated;
+                _stopNotifications = start(platform.Notifications, app.AppId!, press => activated?.Invoke(press));
+            }
+        }
+
+        public void StopNotifications()
+        {
+            if (_stopNotifications is { } stop)
+            {
+                _stopNotifications = null;
+                stop();
             }
         }
 
@@ -338,5 +457,9 @@ public static class XylemApp
             _loopRuns = true;
             return platform.Run();
         }
+
+        private string AppId(string call) =>
+            app?.AppId
+            ?? throw new InvalidOperationException($"XylemApp.{call} needs AppOptions.AppId: the OS shows an app's notifications under its ID.");
     }
 }

@@ -178,7 +178,7 @@ public static partial class Fluent
         // makes only the rows it shows; without it, the table grows to all its rows' height and the frame only clips them (Issue #1883).
         public Element Frame(Element table)
         {
-            _ = ThemeLayout.ShrinkingColumn(ThemeLayout.Grow(table));
+            _ = ThemeLayout.ShrinkingColumn(table.FlexGrow(1).MinWidth(0));
             Element frame = Elements.Column(table).CornerRadius(4).Overflow(Overflow.Clip, Overflow.Clip);
             _ = Effect.Create(() =>
             {
@@ -204,7 +204,11 @@ public static partial class Fluent
             // WinUI draws the line over the whole row (BX lines 549 to 554) and insets the ground and the frame from the row's edges;
             // here the line is the row's border, inside which the absolute children are placed, so its pixel comes out of the inset.
             bool lines = HorizontalLines;
-            float bottom = lines ? GroundInsetY - 1 : GroundInsetY;
+            Element details = look.Details;
+
+            // A row with details holds the line below them: the ground and the frame of the selection are the cells' (design §13.1,
+            // "行の詳細"), and WCT's selection fills only the cells' band too (DataGrid.xaml line 658).
+            float bottom = lines && details.IsNone ? GroundInsetY - 1 : GroundInsetY;
             Element ground = Elements.Box().Absolute(GroundInsetX, GroundInsetY, GroundInsetX, bottom).CornerRadius(4).HitTestVisible(false);
             Element indicator = Elements
                 .Box()
@@ -213,7 +217,12 @@ public static partial class Fluent
                 .HitTestVisible(false)
                 .Opacity(0)
                 .Transition(NodeProperties.Opacity, IndicatorFade, Curve.Linear);
-            Element root = Elements.Column(ground, look.Cells, indicator).MinHeight(Metrics.Height).StateGroup(RowGroup);
+
+            // The cells' band keeps the height of a row without details, whose line is in it.
+            float least = lines && !details.IsNone ? Metrics.Height - 1 : Metrics.Height;
+            Element cells = Elements.Column(ground, look.Cells, indicator).MinHeight(least);
+            Element surface = details.IsNone ? default : Elements.Column(details);
+            Element root = details.IsNone ? cells.StateGroup(RowGroup) : Elements.Column(cells, surface).StateGroup(RowGroup);
             IReadOnlySignal<int>? index = _style.Banded ? look.RowIndex() : null;
             IReadOnlySignal<bool>? meets = lines && !_style.Borderless ? look.MeetsBottom : null;
             _ = Effect.Create(() =>
@@ -227,6 +236,11 @@ public static partial class Fluent
                     : looks.Ground;
                 Color line = meets is not null && meets.Get() ? default : looks.Line;
                 _ = root.Foreground(looks.Text).Border(new BorderWidths(0, 0, 0, lines ? 1 : 0), line);
+                if (!surface.IsNone)
+                {
+                    _ = surface.Background(looks.Details);
+                }
+
                 _ = ground
                     .Background(rest)
                     .GroupHovered(RowGroup, selected ? looks.SelectedHovered : looks.Hovered)
@@ -253,7 +267,7 @@ public static partial class Fluent
             Element cell = look.Lead is { } lead ? Elements.Row(lead, content).AlignItems(AlignItems.Stretch) : content;
             if (look.Lead is not null)
             {
-                _ = ThemeLayout.Grow(content);
+                _ = content.FlexGrow(1).MinWidth(0);
             }
 
             if (!VerticalLines)
@@ -277,18 +291,33 @@ public static partial class Fluent
         // sides; a line of 1 at its end, but the last column's in a frame while its end meets the frame's end (TableView.cpp lines
         // 1625 to 1642 and 1742 to 1803; the owner's decision in Issue #1095's comment 7994914944); the focus ring with the
         // corners 4; the grip's line of 1 at the end while it is dragged (GX lines 29 to 56, GR line 9). A header that cannot sort does
-        // not change while hovered or pressed (TableViewColumnHeader.cpp lines 301 to 315).
+        // not change while hovered or pressed (TableViewColumnHeader.cpp lines 301 to 315). A sorted column's arrow, Arrow Sort Up
+        // Lines of 16 in the header's text color at the end, 4 after the content, and its mirror, Arrow Sort Down Lines, while the rows fall
+        // (SortIndicator.xaml lines 21 to 60, TableView.xaml lines 244 to 251, TableViewFallbackMetrics.h line 12).
         private Element HeaderCell(TableHeaderLook look)
         {
             // The header row's line below is always drawn, and its pixel comes out of the header's height and padding below.
             float padding = Metrics.Padding;
-            Element content = Elements.Row(look.Content).AlignItems(AlignItems.Center).Padding(12, padding, 12, padding - 1);
-            _ = ThemeLayout.Grow(content);
-            Element separator = Elements.Box().Width(1).Absolute(null, 0, 0, 0).HitTestVisible(false);
+            Element up = Primitive.Icon(FluentIcons.ArrowSortUpLines16Regular, 16).HitTestVisible(false);
+            Element down = Primitive.Icon(FluentIcons.ArrowSortDownLines16Regular, 16).HitTestVisible(false);
+            Element arrow = Elements.Row(up, down).Margin(4, 0, 0, 0);
+            Element content = Elements
+                .Row(look.Content, Elements.Box().FlexGrow(1), arrow)
+                .AlignItems(AlignItems.Center)
+                .Padding(12, padding, 12, padding - 1);
+            _ = content.FlexGrow(1).MinWidth(0);
+            Element separator = Elements.Box().Width(1).PixelThickness(LineAxis.Width).Absolute(null, 0, 0, 0).HitTestVisible(false);
             Element ring = Elements.Box().Absolute(0, 0, 0, 0).CornerRadius(4).HitTestVisible(false);
-            Element line = Elements.Box().Width(1).Absolute(null, 0, 0, 0).HitTestVisible(false);
+            Element line = Elements.Box().Width(1).PixelThickness(LineAxis.Width).Absolute(null, 0, 0, 0).HitTestVisible(false);
             _ = ThemeLayout.Append(look.Grip, line).StateGroup(GripGroup);
             Element root = Elements.Row(content, separator, ring, look.Grip).MinHeight(Metrics.Height - 1).StateGroup(HeaderGroup);
+            IReadOnlySignal<SortDirection?> sort = look.Sort;
+            _ = Effect.Create(() =>
+            {
+                SortDirection? direction = sort.Get();
+                _ = ThemeLayout.Show(up, direction == SortDirection.Ascending);
+                _ = ThemeLayout.Show(down, direction == SortDirection.Descending);
+            });
             IReadOnlySignal<bool> isLast = look.IsLast;
             IReadOnlySignal<bool> meets = look.MeetsEnd;
             bool borderless = _style.Borderless;

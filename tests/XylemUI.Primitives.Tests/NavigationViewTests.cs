@@ -236,6 +236,70 @@ public sealed class NavigationViewTests
     }
 
     /// <summary>
+    /// The pane the user opens or closes is announced, by its button in the left form and in the drawer's, by Esc, and by Enter on its
+    /// splitter; a write of the app's, a change of form, and the choice of an item in the drawer are not (design §4.4.1,
+    /// "命令で読ませる口", the table of the parts' scenes).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The automatic view at 1,100, resizable, its pane open; a second between the steps.
+    ///
+    /// Steps:
+    /// - Press the pane's button twice; press Enter on the splitter; set the open signal to true and to false; set 800; press the
+    ///   button and Esc; press the button and choose the item home; focus the button and press Enter.
+    ///
+    /// Expected:
+    /// - closed, opened; closed; nothing; nothing; opened, closed; opened alone; opened. Each is important.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task ThePaneTheUserOpensOrCloses_IsAnnounced()
+    {
+        var open = Signal.Create(true);
+        await using Scene scene = await Scene.StartAsync(new NavigationViewOptions<string, string> { PaneOpen = open, Resizable = true });
+        var said = new List<string>();
+        int read = 0;
+        void Take()
+        {
+            _ = scene.App.PumpAndSettle();
+            scene.App.Pump(TimeSpan.FromSeconds(1));
+            said.Add(string.Join(" ", scene.App.Announcements.Skip(read).Select(static one => one.Message.Split(' ')[^1]).DefaultIfEmpty("none")));
+            read = scene.App.Announcements.Count;
+        }
+
+        scene.PressToggle();
+        Take();
+        scene.PressToggle();
+        Take();
+        _ = scene.App.Focus(Assert.Single(scene.App.FindByRole(SemanticsRole.Separator)));
+        _ = scene.App.Keyboard.Press(Key.Enter);
+        Take();
+        open.Set(true);
+        Take();
+        open.Set(false);
+        scene.Resize(800);
+        Take();
+        scene.PressToggle();
+        Take();
+        _ = scene.App.Keyboard.Press(Key.Escape);
+        Take();
+        scene.PressToggle();
+        Take();
+        scene.Click("home");
+        Take();
+        bool chosen = !open.Get();
+        Element button = scene.Toggle();
+        _ = scene.App.Focus(button);
+        _ = scene.App.Keyboard.Press(Key.Enter);
+        Take();
+
+        Assert.True(chosen);
+        Assert.Equal(["closed", "opened", "closed", "none", "none", "opened", "closed", "opened", "none", "opened"], said);
+        Assert.Equal(new HeadlessAnnouncement("Navigation pane closed", AnnouncePriority.Important), scene.App.Announcements[0]);
+        Assert.All(scene.App.Announcements, static one => Assert.Equal(AnnouncePriority.Important, one.Priority));
+    }
+
+    /// <summary>
     /// In the drawer an item with children opens and keeps the drawer open, and an item with no children is selected and closes the
     /// drawer; in the minimal form the button over the content opens the drawer.
     /// </summary>
@@ -761,6 +825,48 @@ public sealed class NavigationViewTests
     }
 
     /// <summary>
+    /// A content wider than the view does not press the pane: the open pane of the left form keeps its width, and the compact strip
+    /// its own, after a press of the pane's button and after a change of form, with or without the splitter (Issue #2098).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The view at 1,100, with or without Resizable (its pane length 260), whose contents are 2,000 wide; home is selected.
+    ///
+    /// Steps:
+    /// - Read the pane's width. Press the pane's button and read; press it again and read. Set the view to 800 and read; set it to
+    ///   1,100 and read.
+    ///
+    /// Expected:
+    /// - 260, 48, 260, 48, 260.
+    /// </remarks>
+    /// <param name="resizable">Whether the view has the splitter.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task WideContent_DoesNotPressThePane(bool resizable)
+    {
+        await using Scene scene = await Scene.StartAsync(
+            new NavigationViewOptions<string, string> { Resizable = resizable, PaneLength = resizable ? Signal.Create(260d) : null }
+        );
+        scene.ContentWidth = 2000;
+        scene.Selected.Set("home");
+        _ = scene.App.PumpAndSettle();
+        var seen = new List<int> { scene.PaneWidth() };
+
+        scene.PressToggle();
+        seen.Add(scene.PaneWidth());
+        scene.PressToggle();
+        seen.Add(scene.PaneWidth());
+        scene.Resize(800);
+        seen.Add(scene.PaneWidth());
+        scene.Resize(1100);
+        seen.Add(scene.PaneWidth());
+
+        Assert.Equal([260, 48, 260, 48, 260], seen);
+    }
+
+    /// <summary>
     /// The options refuse a form that is not one and a width or threshold that is negative or not finite.
     /// </summary>
     /// <remarks>
@@ -1055,6 +1161,53 @@ public sealed class NavigationViewTests
         }
     }
 
+    /// <summary>
+    /// A page fills the height the view leaves it, so that a list in it scrolls (the owner's decision in Issue #2003).
+    /// </summary>
+    /// <param name="mode">The view's form.</param>
+    /// <param name="expected">The list's height.</param>
+    /// <remarks>
+    /// Preconditions:
+    /// - A view 800 x 300 whose items are 20 high; its page is a list of 100 rows of 20 with no size of its own.
+    ///
+    /// Steps:
+    /// - Read the list's height, and how far it scrolls.
+    ///
+    /// Expected:
+    /// - 300 with the pane at the left; 280 under the band of items on top. It scrolls the rest of its 2,000.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(NavigationViewMode.Left, 300)]
+    [InlineData(NavigationViewMode.LeftCompact, 300)]
+    [InlineData(NavigationViewMode.LeftMinimal, 300)]
+    [InlineData(NavigationViewMode.Top, 280)]
+    public async Task Page_FillsTheHeightLeft(NavigationViewMode mode, float expected)
+    {
+        IReadOnlySignal<IReadOnlyList<string>> none = Signal.Create<IReadOnlyList<string>>([]);
+        IReadOnlySignal<IReadOnlyList<int>> rows = Signal.Create<IReadOnlyList<int>>([.. Enumerable.Range(0, 100)]);
+        Element list = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Box(
+                NavigationView(
+                        Signal.Create<IReadOnlyList<string>>(["home"]),
+                        static s => s,
+                        _ => none,
+                        static _ => false,
+                        Signal.Create<string?>("home"),
+                        static _ => Box().Width(40).Height(20),
+                        _ => list = ListBox(rows, static i => i, new SelectionModel<int>(SelectionMode.Single), static _ => Box().Height(20)),
+                        new NavigationViewOptions<string, string> { Mode = mode }
+                    )
+                    .Width(800)
+                    .Height(300)
+            )
+        );
+        _ = app.PumpAndSettle();
+
+        Assert.Equal((expected, 2_000 - expected), (app.Tree.GetRect(list.Node).Height, app.Tree.ScrollStateOf(list.Node)!.MaxOffset.Get().Y));
+    }
+
     private sealed class Scene : IAsyncDisposable
     {
         private readonly List<(string Key, Element Node, NavigationItemLook<string> Look)> _items = [];
@@ -1076,6 +1229,9 @@ public sealed class NavigationViewTests
         public Signal<IReadOnlySet<string>> Expanded { get; } = Signal.Create<IReadOnlySet<string>>(new HashSet<string>());
 
         public Dictionary<string, int> ContentMade { get; } = [];
+
+        // The width of each content made from now on.
+        public float ContentWidth { get; set; } = 10;
 
         public Element Before { get; private set; }
 
@@ -1232,7 +1388,7 @@ public sealed class NavigationViewTests
             {
                 _ = App.Keyboard.Press(keys[i].Key, keys[i].Modifiers);
                 _ = App.PumpAndSettle();
-                NodeHandle focused = App.Tree.Focus.Focused;
+                NodeHandle focused = App.Tree.MainWindow.Focus.Focused;
                 seen[i] =
                     focused == Before.Node ? "before"
                     : App.FindByRole(SemanticsRole.Button, Menu).Any(b => b.Node == focused) ? "button"
@@ -1269,7 +1425,7 @@ public sealed class NavigationViewTests
         {
             string key = item.Get();
             ContentMade[key] = ContentMade.GetValueOrDefault(key) + 1;
-            Element node = Box().Width(10).Height(10);
+            Element node = Box().Width(ContentWidth).Height(10);
             _contents.Add((key, node));
             return node;
         }

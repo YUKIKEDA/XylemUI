@@ -107,7 +107,7 @@ internal static class ImageCost
 
             string name = images ? "images" : "boxes";
             report.Series($"{name}_frame_ms", times);
-            report.Number($"{name}_textures", tree.Images.Count);
+            report.Number($"{name}_textures", tree.MainWindow.Images.Count);
             report.Number($"{name}_invalidate_bytes", invalidateBytes);
             report.Number($"{name}_frame_bytes", frameBytes);
             atlas.Dispose();
@@ -190,13 +190,13 @@ internal static class ImageCost
             report.Number($"{name}_presents", presents);
             report.Number($"{name}_wheel_bytes", wheelBytes);
             report.Number($"{name}_frame_bytes", frameBytes);
-            report.Number($"{name}_textures", tree.Images.Count);
+            report.Number($"{name}_textures", tree.MainWindow.Images.Count);
 
             // A wheel that moved nothing, or a frame that did not run, measured another scene than the one named.
             asNamed &= scrolled == frames && presents == frames;
             if (images)
             {
-                WindowImageCache cache = tree.CachedImages;
+                WindowImageCache cache = tree.MainWindow.CachedImages;
                 report.Number("decodes", cache.Decodes);
                 report.Number("hits", cache.Hits);
                 report.Number("counted", cache.CountedCount);
@@ -237,7 +237,7 @@ internal static class ImageCost
     {
         public void Draw(ReadOnlySpan<DisplayList> lists, Color clearColor, GlyphAtlas atlas, TextureCache images) { }
 
-        public void Present() { }
+        public PresentResult Present() => PresentResult.Shown;
     }
 
     // Takes the uploads and the releases of each draw as a renderer does, so that the cache drops the pixels of an image drawn.
@@ -251,7 +251,11 @@ internal static class ImageCost
             images.TakeUploads();
         }
 
-        public void Present() => Presents++;
+        public PresentResult Present()
+        {
+            Presents++;
+            return PresentResult.Shown;
+        }
     }
 
     private sealed class NoScheduler : IFrameScheduler

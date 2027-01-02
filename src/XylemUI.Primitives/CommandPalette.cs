@@ -58,9 +58,9 @@ public static partial class Primitive
             _block = OpenDialog(tree, _anchor.Node, isOpen, Content, () => theme?.Invoke(dialog) ?? dialog, ofWindow: false);
 
             // At the window's root, so that the action opens the palette wherever the focus is; the popup's route ends there too.
-            if (!tree.WindowRoot.IsNone)
+            if (!tree.WindowOfPart(_anchor.Node).WindowRoot.IsNone)
             {
-                _ = new Element(tree, tree.WindowRoot).OnAction<CommandPaletteActions.Toggle>(Toggle);
+                _ = new Element(tree, tree.WindowOfPart(_anchor.Node).WindowRoot).OnAction<CommandPaletteActions.Toggle>(Toggle);
             }
 
             return _anchor;
@@ -88,7 +88,7 @@ public static partial class Primitive
         private Element Content()
         {
             UiTree tree = _anchor.Tree!;
-            var from = new Element(tree, tree.Focus.KeyTarget);
+            var from = new Element(tree, tree.WindowOfPart(_anchor.Node).Focus.KeyTarget);
             return new OpenPalette(this, tree, from, options, _strings, _recent, () => _block.Popup is { Closing: false }).Build();
         }
 
@@ -207,7 +207,7 @@ public static partial class Primitive
         // In a low window the list alone gives way: the other nodes of the column keep their height.
         private Element Whole(Element element)
         {
-            tree.SetStyle(element.Node, tree.Nodes.GetRef(element.Node).Layout.Style with { FlexShrink = 0 });
+            tree.SetStyle(element.Node, tree.WrittenStyleOf(element.Node) with { FlexShrink = 0 });
             return element;
         }
 

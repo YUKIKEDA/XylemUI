@@ -102,6 +102,50 @@ public sealed class InfoBarTests
     }
 
     /// <summary>
+    /// A bar that closes is announced, once each time, by the priority of its severity; one that opens, or that is made closed, is not
+    /// (design §4.4.1, "命令で読ませる口", the table of the parts' scenes).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A closed info bar "Offline" of the case's severity.
+    ///
+    /// Steps:
+    /// - Settle; open the bar and settle; close it and settle, twice.
+    ///
+    /// Expected:
+    /// - No announcement before the first close; then "InfoBar dismissed" once after each close, important for a warning and an error
+    ///   and normal for the others.
+    /// </remarks>
+    /// <param name="severity">The severity.</param>
+    /// <param name="priority">The priority of its announcement.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(InfoSeverity.Informational, AnnouncePriority.Normal)]
+    [InlineData(InfoSeverity.Success, AnnouncePriority.Normal)]
+    [InlineData(InfoSeverity.Warning, AnnouncePriority.Important)]
+    [InlineData(InfoSeverity.Error, AnnouncePriority.Important)]
+    public async Task Closing_IsAnnounced_ByItsSeverity(InfoSeverity severity, AnnouncePriority priority)
+    {
+        Signal<bool> isOpen = Signal.Create(false);
+        await using Scene scene = await Scene.StartAsync(isOpen, new InfoBarContent("Offline") { Severity = severity });
+        isOpen.Set(true);
+        _ = scene.App.PumpAndSettle();
+        int before = scene.App.Announcements.Count;
+
+        isOpen.Set(false);
+        _ = scene.App.PumpAndSettle();
+        int first = scene.App.Announcements.Count;
+        isOpen.Set(true);
+        _ = scene.App.PumpAndSettle();
+        isOpen.Set(false);
+        _ = scene.App.PumpAndSettle();
+
+        var closed = new HeadlessAnnouncement("InfoBar dismissed", priority);
+        Assert.Equal((0, 1), (before, first));
+        Assert.Equal([closed, closed], scene.App.Announcements);
+    }
+
+    /// <summary>
     /// The close button, named Close, writes false to the open signal, pressed by the pointer or by Enter while it holds the focus;
     /// the bar then leaves the layout and the focus is empty (design §13.1, "InfoBar"; design §7, "外す・隠す・Disabled にする").
     /// </summary>
@@ -143,7 +187,7 @@ public sealed class InfoBarTests
         Assert.Equal("Close", name);
         Assert.Equal((false, true), clicked);
         Assert.True(focused);
-        Assert.Equal((false, true, false), (isOpen.Peek(), scene.Hidden(), scene.App.Tree.Focus.Focused == close.Node));
+        Assert.Equal((false, true, false), (isOpen.Peek(), scene.Hidden(), scene.App.Tree.MainWindow.Focus.Focused == close.Node));
     }
 
     /// <summary>
@@ -340,7 +384,7 @@ public sealed class InfoBarTests
 
         _ = app.Keyboard.Press(Key.Tab);
         _ = app.PumpAndSettle();
-        bool openStop = app.Tree.Focus.Focused == undo.Node;
+        bool openStop = app.Tree.MainWindow.Focus.Focused == undo.Node;
 
         isOpen.Set(false);
         _ = app.PumpAndSettle();
@@ -350,7 +394,7 @@ public sealed class InfoBarTests
 
         Assert.True(openStop);
         Assert.Equal(0, buttons);
-        Assert.Equal(next.Node, app.Tree.Focus.Focused);
+        Assert.Equal(next.Node, app.Tree.MainWindow.Focus.Focused);
     }
 
     /// <summary>

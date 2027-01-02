@@ -1,3 +1,4 @@
+using System.Numerics;
 using System.Runtime.InteropServices;
 using TerraFX.Interop.Windows;
 using static TerraFX.Interop.Windows.Windows;
@@ -29,6 +30,20 @@ public sealed unsafe partial class Win32Window
     /// </summary>
     internal IExternalDropTarget? ExternalDrops { get; set; }
 
+    // The clipboard format that marks a drag of this app in its data object (design §6.0.1, "窓をまたぐドラッグ"): the process and the
+    // number of the drag, so that a window of the app that the OS's drag comes over knows it as the app's own. Registered once.
+    private static readonly ushort OwnDragFormat = RegisterOwnDragFormat();
+
+    // The number of the drags handed to the OS, and of the one it runs now; 0 while it runs none. The UI thread's.
+    private static long _ownDrags;
+    private static long _ownDragRunning;
+
+    /// <summary>
+    /// Gets or sets what runs a drag that the OS has and waits for its end: <c>DoDragDrop</c>, or a test's stand-in, as a real drag
+    /// needs a pressed mouse button.
+    /// </summary>
+    internal static delegate* managed<IDataObject*, IDropSource*, uint, uint*, int> DragRunner { get; set; } = &RunDrag;
+
     /// <summary>
     /// Hands a drag that left the window to the OS (design §7, "Drag and drop", "Out to the OS"): a data object of the shell
     /// (<c>SHCreateDataObject</c>, which takes any format by <c>SetData</c>) holding the files as <c>CF_HDROP</c> and the text as
@@ -51,14 +66,21 @@ public sealed unsafe partial class Win32Window
         OleDropSource* source = null;
         try
         {
+            // An object that does not take the mark comes back as a drop from the OS.
+            _ownDragRunning = ++_ownDrags;
+            ReadOnlySpan<long> mark = [Environment.ProcessId, _ownDragRunning];
+            _ = SetGlobal(dataObject, OwnDragFormat, MemoryMarshal.AsBytes(mark));
             source = OleDropSource.Create();
             _ = SetTimer(_hwnd, DragFrameTimer, DragFrameMilliseconds, null);
             uint effect = 0;
-            int result = DoDragDrop(dataObject, (IDropSource*)source, (uint)allowed, &effect);
+            WorkKind waiting = UiWork.Pause();
+            int result = DragRunner(dataObject, (IDropSource*)source, (uint)allowed, &effect);
+            UiWork.Resume(waiting);
             return result == Ole.DragDropDrop ? (DragEffects)(effect & (uint)allowed) : DragEffects.None;
         }
         finally
         {
+            _ownDragRunning = 0;
             _ = KillTimer(_hwnd, DragFrameTimer);
             if (source is not null)
             {
@@ -68,6 +90,8 @@ public sealed unsafe partial class Win32Window
             Com.Release(ref dataObject);
         }
     }
+
+    private static int RunDrag(IDataObject* data, IDropSource* source, uint allowed, uint* effect) => DoDragDrop(data, source, allowed, effect);
 
     /// <summary>
     /// Makes a data object of the shell (<c>SHCreateDataObject</c>) holding the files as <c>CF_HDROP</c> and the text as
@@ -101,6 +125,62 @@ public sealed unsafe partial class Win32Window
         }
 
         return dataObject;
+    }
+
+    /// <summary>
+    /// Returns whether a data object is the one of the app's drag that the OS runs now.
+    /// </summary>
+    /// <param name="data">The data object.</param>
+    /// <returns>Whether it is; <see langword="false"/> for a drag of another process, or of an earlier one of this process.</returns>
+    internal static bool IsOwnDrag(IDataObject* data)
+    {
+        if (_ownDragRunning == 0)
+        {
+            return false;
+        }
+
+        var format = new FORMATETC
+        {
+            cfFormat = OwnDragFormat,
+            dwAspect = (uint)DVASPECT.DVASPECT_CONTENT,
+            lindex = -1,
+            tymed = (uint)TYMED.TYMED_HGLOBAL,
+        };
+        STGMEDIUM medium;
+        if (data->GetData(&format, &medium) < 0)
+        {
+            return false;
+        }
+
+        try
+        {
+            if (!HoldsMemory(medium) || GlobalSize(medium.hGlobal) < 2 * sizeof(long))
+            {
+                return false;
+            }
+
+            long* mark = (long*)GlobalLock(medium.hGlobal);
+            if (mark is null)
+            {
+                return false;
+            }
+
+            bool own = mark[0] == Environment.ProcessId && mark[1] == _ownDragRunning;
+            _ = GlobalUnlock(medium.hGlobal);
+            return own;
+        }
+        finally
+        {
+            ReleaseStgMedium(&medium);
+        }
+    }
+
+    private static ushort RegisterOwnDragFormat()
+    {
+        fixed (char* name = "XylemUI.Drag")
+        {
+            return (ushort)RegisterClipboardFormatW(name);
+        }
     }
 
     /// <summary>
@@ -270,8 +350,8 @@ public sealed unsafe partial class Win32Window
     }
 
     /// <summary>
-    /// A drag from the OS came over the window (<c>IDropTarget::DragEnter</c>): its value is read, and the input starts a drag of it;
-    /// the shell's helper draws the drag's image.
+    /// A drag from the OS came over the window (<c>IDropTarget::DragEnter</c>): its value is read, and the input starts a drag of it, or
+    /// goes on with the app's own drag that the OS runs; the shell's helper draws the drag's image.
     /// </summary>
     /// <param name="data">The drag's data object.</param>
     /// <param name="keyState">The key state.</param>
@@ -281,10 +361,16 @@ public sealed unsafe partial class Win32Window
     internal uint DropEnter(IDataObject* data, uint keyState, POINTL point, uint allowed)
     {
         uint effect = 0;
-        if (ReadDropped(data) is { } value && ExternalDrops is { } target)
+        if (ExternalDrops is { } target)
         {
             (int x, int y) = ClientPoint(point);
-            effect = (uint)target.DropEnter(value, x, y, (DragEffects)(allowed & 7), Ole.Modifiers(keyState)) & allowed;
+            KeyModifiers modifiers = Ole.Modifiers(keyState);
+            effect =
+                (uint)(
+                    IsOwnDrag(data) ? target.DropReturn(x, y, modifiers)
+                    : ReadDropped(data) is { } value ? target.DropEnter(value, x, y, (DragEffects)(allowed & 7), modifiers)
+                    : DragEffects.None
+                ) & allowed;
         }
 
         if (_dropHelper is not null)
@@ -369,6 +455,29 @@ public sealed unsafe partial class Win32Window
 
         Win32MessageLoop.RunPendingFrames();
         return true;
+    }
+
+    /// <summary>
+    /// Returns a point of the client area as a point of the screen, in physical pixels (<c>ClientToScreen</c>).
+    /// </summary>
+    /// <param name="point">The point.</param>
+    /// <returns>The point of the screen.</returns>
+    internal Vector2 ToScreen(Vector2 point)
+    {
+        var at = new POINT { x = (int)point.X, y = (int)point.Y };
+        _ = ClientToScreen(_hwnd, &at);
+        return new Vector2(at.x, at.y);
+    }
+
+    /// <summary>
+    /// Returns a point of the screen as a point of the client area, in physical pixels (<c>ScreenToClient</c>).
+    /// </summary>
+    /// <param name="point">The point of the screen.</param>
+    /// <returns>The point.</returns>
+    internal Vector2 ToClient(Vector2 point)
+    {
+        (int x, int y) = ClientPoint(new POINTL { x = (int)point.X, y = (int)point.Y });
+        return new Vector2(x, y);
     }
 
     // A point on the screen, in the window's client area.

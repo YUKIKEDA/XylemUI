@@ -35,7 +35,7 @@ public sealed unsafe partial class UiaTests
         ui.Invoke(() =>
         {
             using var window = new Win32Window("AccessKit selectable", 200, 200);
-            using var provider = new Win32Accessibility(window, new UiTree());
+            using var provider = new Win32Accessibility(window, new UiTree().MainWindow);
             SemanticsRole[] roles = [SemanticsRole.ListItem, SemanticsRole.ListBoxItem, SemanticsRole.TreeItem, SemanticsRole.TabItem];
             AccessibilityStates[] states =
             [

@@ -89,6 +89,9 @@ public static partial class Primitive
         private bool _startInvalid;
         private bool _endInvalid;
 
+        // The first day the length of the range counts from, where the end moves along (CalendarDatePickerOptions.MovesEnd).
+        private DateOnly? _movedFrom;
+
         // Whether the value was written by a reading, whose report the reaction that shows the value then keeps.
         private bool _keepReport;
 
@@ -125,11 +128,13 @@ public static partial class Primitive
             // The read is on the node the form field relates to, added before the form field's own handler of the focus leaving: it
             // reads the text first, so that a validation that runs when the focus leaves runs once, on the value read (design §13.1,
             // "フォーカスが離れた時と Enter の順").
-            _ = fields.On(FocusEventKind.FocusOut, EventPhase.Bubble, FocusOut);
+            _ = fields.On(FocusEventKind.FocusOut, EventPhase.Bubble, FocusOut).OnAction<EditorActions.ReadInput>(ReadNow);
             _ = Effect.Create(() => MarkFields(_strings.Get()));
             if (_field is { } field)
             {
-                field.Attach(fields);
+                // One field relates the form field to its text field, not to the frame a theme puts around it, which has no role
+                // (question 4 of the hookup); two relate it to the row of both.
+                field.Attach(TwoFields ? fields : new Element(_tree, _start));
                 field.ReportProblem(Computed.Create(ProblemText));
             }
 
@@ -141,6 +146,14 @@ public static partial class Primitive
             if (anchor.Node != _start)
             {
                 _tree.SetFocusTarget(anchor.Node, _start);
+            }
+
+            // The information the app gives the anchor of a range goes to the row of the two fields, a group then, as a form field's
+            // label names it, not to the start field (design §4.4.1, "枠に付けた情報"). The anchor may be the row itself.
+            // The owner's decision: https://github.com/YUKIKEDA/XylemUI/pull/2045#issuecomment-8089630269
+            if (TwoFields)
+            {
+                _tree.SetAccessibleTarget(anchor.Node, fields.Node);
             }
 
             _block = PopupBlock.Create(
@@ -228,6 +241,11 @@ public static partial class Primitive
                     Trailing = ThemeButton(),
                 }
             );
+            if (_options.SideDress is { } side)
+            {
+                (start, end) = (side(0, start), side(1, end));
+            }
+
             Element fields = Row(start, end);
             if (_field is not null)
             {
@@ -246,18 +264,26 @@ public static partial class Primitive
         {
             Read();
             _field?.Submitted();
+            _options.Submitted?.Invoke();
         }
 
         // The first and the last day the picker takes: the calendar's, or 100 years around today.
         private (DateOnly Min, DateOnly Max) Range()
         {
-            DateOnly today = DateOnly.FromDateTime(_tree.Time.GetLocalNow().DateTime);
+            DateOnly today = DateOnly.FromDateTime(_tree.WindowOfPart(_start).Time.GetLocalNow().DateTime);
             CalendarOptions? calendar = _options.Calendar;
             return (calendar?.Min ?? YearsAway(today, -100), calendar?.Max ?? YearsAway(today, 100));
         }
 
         // The text of the problem found, which the form field shows: the app's, or the strings of the window's locale with the dates
         // in a year of four digits (design §13.1, "誤り"). It is written when the problem or the locale changes, not in a frame.
+        // A data grid reads the fields before it commits its editing, as the focus leaving would (design §13.1, "確定の前に読む").
+        private void ReadNow(in ActionEvent<EditorActions.ReadInput> e)
+        {
+            Read();
+            e.Propagate();
+        }
+
         private string? ProblemText()
         {
             if (_problem.Get() is not { } problem)
@@ -310,8 +336,9 @@ public static partial class Primitive
             return text.ToString();
         }
 
-        // The popup: the calendar of the picker's mode in the app's panel, a dialog named by the picker (design §13.1, PR #1003's
-        // question 26). It is not modal: the window behind it can still be used.
+        // The popup: the calendar of the picker's mode in the app's panel, a group named by the picker (design §13.1, PR #1003's
+        // question 26). It is not modal: the window behind it can still be used. And it is no dialog: in one,
+        // Narrator goes on from the chosen day and reads the buttons and the other days (Issue #2408).
         private Element Popup()
         {
             (CalendarOptions? options, Action<Element, CalendarPart>? part) = (_options.Calendar, null);
@@ -329,12 +356,12 @@ public static partial class Primitive
             Element calendar = _single is not null ? state.Build(single: _single) : state.Build(range: _range);
             _calendar = state;
 
-            // A box of the picker's own holds the panel, so that the dialog's context and information do not take the calendar's.
+            // A box of the picker's own holds the panel, so that the popup's context and information do not take the calendar's.
             Element panel = Box(_options.Panel?.Invoke(calendar) ?? calendar);
             _popupRoot = panel.Node;
             _tree.SetPartAccessibility(
                 _popupRoot,
-                new AccessibilityInfo { Role = SemanticsRole.Dialog, Name = Untracked(_strings).DatePickerHelpText }
+                new AccessibilityInfo { Role = SemanticsRole.Group, Name = Untracked(_strings).DatePickerHelpText }
             );
             return panel
                 .PartKeyContext(PrimitiveKeyBindings.DatePickerPopupContext)
@@ -356,6 +383,7 @@ public static partial class Primitive
                 DateRange? range = _range!.Get();
                 if (TwoFields)
                 {
+                    _movedFrom = range?.Start;
                     _startText.Set(range is { } r ? format.Of(r.Start).ToString() : string.Empty);
                     bool waiting = _awaitFrom.Get() is { } from && range == new DateRange(from, from);
                     _endText.Set(range is { } e && !waiting ? format.Of(e.End).ToString() : string.Empty);
@@ -431,10 +459,29 @@ public static partial class Primitive
             Report(null, false, false);
         }
 
+        // Moves the end by as many days as the start typed is from the one before, so that the length stays (design §13.1, "予定表",
+        // "入力の画面"). A side that is no date moves nothing.
+        private void MoveEnd()
+        {
+            DateFormatter format = FormatOf(Untracked(_locale));
+            if (!_options.MovesEnd || !TwoFields || !format.TryParse(_startText.Peek(), out DateOnly start))
+            {
+                return;
+            }
+
+            DateOnly? from = _movedFrom;
+            _movedFrom = start;
+            if (from is { } before && start != before && format.TryParse(_endText.Peek(), out DateOnly end))
+            {
+                _endText.Set(format.Of(ScheduleDate(end, start.DayNumber - before.DayNumber)).ToString());
+            }
+        }
+
         // Reads the two fields of a range: an empty side is unreadable, as Flutter's _validateDate takes a null date
         // (date_picker.dart lines 3392 to 3399), unless both are empty, which clears the value.
         private void ReadRange(DateFormatter format, Signal<DateRange?> value)
         {
+            MoveEnd();
             string startText = _startText.Peek();
             string endText = _endText.Peek();
             if (string.IsNullOrWhiteSpace(startText) && string.IsNullOrWhiteSpace(endText))
@@ -521,6 +568,10 @@ public static partial class Primitive
         private void Report(DateInputProblem? problem, bool start, bool end)
         {
             _problem.Set(problem);
+
+            // A data grid's editor refuses to commit with the reason, at once, before the grid's commit that follows the read in the
+            // same dispatch (design §13.1, "編集の公開の形").
+            _options.InputError?.Set(problem is null ? null : ProblemText());
             if (_startInvalid == start && _endInvalid == end)
             {
                 return;
@@ -582,9 +633,9 @@ public static partial class Primitive
                 return;
             }
 
-            if (!InFields(_tree.Focus.Focused) && _tree.Focus.CanFocus(_start))
+            if (!InFields(_tree.WindowOfPart(_start).Focus.Focused) && _tree.WindowOfPart(_start).Focus.CanFocus(_start))
             {
-                _ = _tree.Focus.Focus(_start);
+                _ = _tree.WindowOfPart(_start).Focus.Focus(_start);
             }
 
             if (!ReadStartAlone())
@@ -649,30 +700,30 @@ public static partial class Primitive
                     Close();
                     break;
                 case SelectStep.CloseAndFocusNext:
-                    if (_calendar?.InGrid(_tree.Focus.Focused) == true)
+                    if (_calendar?.InGrid(_tree.WindowOfPart(_start).Focus.Focused) == true)
                     {
                         Close();
-                        if (!_end.IsNone && _tree.Focus.CanFocus(_end))
+                        if (!_end.IsNone && _tree.WindowOfPart(_start).Focus.CanFocus(_end))
                         {
-                            _ = _tree.Focus.Focus(_end);
+                            _ = _tree.WindowOfPart(_start).Focus.Focus(_end);
                         }
 
-                        _ = _tree.Actions.Dispatch(_tree.Focus.KeyTarget, new FocusActions.Next());
+                        _ = _tree.WindowOfPart(_start).Actions.Dispatch(_tree.WindowOfPart(_start).Focus.KeyTarget, new FocusActions.Next());
                     }
                     else
                     {
-                        _ = _tree.Focus.MoveInTabOrder(backward: false);
+                        _ = _tree.WindowOfPart(_start).Focus.MoveInTabOrder(backward: false);
                     }
 
                     break;
                 case SelectStep.CloseAndFocusPrevious:
-                    if (_calendar?.IsFirstStop(_tree.Focus.Focused) == true)
+                    if (_calendar?.IsFirstStop(_tree.WindowOfPart(_start).Focus.Focused) == true)
                     {
                         Close();
                     }
                     else
                     {
-                        _ = _tree.Focus.MoveInTabOrder(backward: true);
+                        _ = _tree.WindowOfPart(_start).Focus.MoveInTabOrder(backward: true);
                     }
 
                     break;
@@ -687,7 +738,12 @@ public static partial class Primitive
         {
             // The focus going into the open popup reads nothing: the fields were read when it opened (Open). This is the author's
             // choice in PR #1359, not the owner's: reading again would mark the empty end field of a start read alone (ReadStartAlone).
-            NodeHandle focused = _tree.Focus.Focused;
+            NodeHandle focused = _tree.WindowOfPart(_start).Focus.Focused;
+            if (e.TargetNode == _start && focused == _end)
+            {
+                MoveEnd();
+            }
+
             if (InFields(e.TargetNode) && !InFields(focused) && !(IsOpen && !focused.IsNone && Within(focused, _popupRoot)))
             {
                 Read();
@@ -697,7 +753,7 @@ public static partial class Primitive
         // The focus moved out of the popup and the fields closes the popup (design §13.1, PR #1003's question 25).
         private void PopupFocusOut(in FocusEvent e)
         {
-            NodeHandle focused = _tree.Focus.Focused;
+            NodeHandle focused = _tree.WindowOfPart(_start).Focus.Focused;
             if (IsOpen && !focused.IsNone && !Within(focused, _popupRoot) && !InFields(focused))
             {
                 _block.Dismiss();

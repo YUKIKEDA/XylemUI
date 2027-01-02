@@ -79,11 +79,11 @@ internal static class DragDropCost
             _frames.Resize(new Size(420, 360), 1);
             _frames.RunFrame();
 
-            // The rows are the drop targets, made in the order of the list.
+            // The rows are the drop targets of an item's number, made in the order of the list; the list and the window take text and files.
             int found = 0;
-            foreach (NodeHandle node in _tree.DropTargets!.Keys)
+            foreach ((NodeHandle node, DropTargetEntry entry) in _tree.DropTargets!)
             {
-                if (found < _rows.Length)
+                if (found < _rows.Length && entry.Takes(-1, default))
                 {
                     _rows[found++] = node;
                 }
@@ -190,7 +190,7 @@ internal static class DragDropCost
     {
         public void Draw(ReadOnlySpan<DisplayList> lists, Color clearColor, GlyphAtlas atlas, TextureCache images) { }
 
-        public void Present() { }
+        public PresentResult Present() => PresentResult.Shown;
     }
 
     private sealed class NoScheduler : IFrameScheduler

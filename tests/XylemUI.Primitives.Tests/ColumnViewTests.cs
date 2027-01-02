@@ -1082,7 +1082,7 @@ public sealed class ColumnViewTests
 
         public string FocusedText()
         {
-            NodeHandle focused = App.Tree.Focus.Focused;
+            NodeHandle focused = App.Tree.MainWindow.Focus.Focused;
             return focused == After.Node ? "after"
                 : focused == Before.Node ? "before"
                 : _names.TryGetValue(focused, out string? name) ? name
@@ -1134,7 +1134,7 @@ public sealed class ColumnViewTests
         // The tree the updates kept is the tree made from scratch: the same nodes under the same parents, with the same values.
         public void AssertSameAsATreeMadeFromScratch()
         {
-            var made = new AccessibilityTree(App.Tree);
+            var made = new AccessibilityTree(App.Tree.MainWindow);
             made.Start();
             Assert.Equal(ShapeOf(made), ShapeOf(App.AccessibilityTree()));
         }

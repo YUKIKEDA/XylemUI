@@ -255,7 +255,7 @@ internal static class ColumnViewCost
                 throw new InvalidOperationException($"No row of {focus} is made.");
             }
 
-            _ = _tree.Focus.Focus(row);
+            _ = _tree.MainWindow.Focus.Focus(row);
             Settle();
         }
 
@@ -388,7 +388,7 @@ internal static class ColumnViewCost
     {
         public void Draw(ReadOnlySpan<DisplayList> lists, Color clearColor, GlyphAtlas atlas, TextureCache images) { }
 
-        public void Present() { }
+        public PresentResult Present() => PresentResult.Shown;
     }
 
     private sealed class NoGlyphs : IGlyphRasterizer

@@ -162,7 +162,7 @@ internal static class ReaderCost
             input.SetActive(true);
             _frames.Resize(new Size(420, 360), 1);
             _frames.RunFrame();
-            if (!field.Focus() || !_tree.Actions.IsAvailable(_tree.Focus.Focused, Actions[0]))
+            if (!field.Focus() || !_tree.MainWindow.Actions.IsAvailable(_tree.MainWindow.Focus.Focused, Actions[0]))
             {
                 throw new InvalidOperationException("The text field did not take the focus.");
             }
@@ -290,7 +290,7 @@ internal static class ReaderCost
     {
         public void Draw(ReadOnlySpan<DisplayList> lists, Color clearColor, GlyphAtlas atlas, TextureCache images) { }
 
-        public void Present() { }
+        public PresentResult Present() => PresentResult.Shown;
     }
 
     private sealed class NoScheduler : IFrameScheduler

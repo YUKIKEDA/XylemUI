@@ -155,7 +155,7 @@ internal static class DateTimeFieldCost
             _input.SetActive(true);
             _frames.Resize(new Size(800, 600), 1);
             _frames.RunFrame();
-            _ = _tree.Focus.MoveInTabOrder(backward: false);
+            _ = _tree.MainWindow.Focus.MoveInTabOrder(backward: false);
             _frames.RunFrame();
             FieldNodes = Count(_field);
         }
@@ -177,7 +177,7 @@ internal static class DateTimeFieldCost
 
         private Stage Time(Func<bool> send)
         {
-            NodeHandle before = _tree.Focus.Focused;
+            NodeHandle before = _tree.MainWindow.Focus.Focused;
             long bytes0 = GC.GetAllocatedBytesForCurrentThread();
             long start = Stopwatch.GetTimestamp();
             _ = send();
@@ -189,7 +189,7 @@ internal static class DateTimeFieldCost
             _frames.RunFrame();
             long drawn = Stopwatch.GetTimestamp();
             long bytes3 = GC.GetAllocatedBytesForCurrentThread();
-            if (before.IsNone || !Within(_tree.Focus.Focused, _field))
+            if (before.IsNone || !Within(_tree.MainWindow.Focus.Focused, _field))
             {
                 throw new InvalidOperationException("The focus is not in the field.");
             }
@@ -233,7 +233,7 @@ internal static class DateTimeFieldCost
     {
         public void Draw(ReadOnlySpan<DisplayList> lists, Color clearColor, GlyphAtlas atlas, TextureCache images) { }
 
-        public void Present() { }
+        public PresentResult Present() => PresentResult.Shown;
     }
 
     private sealed class NoScheduler : IFrameScheduler

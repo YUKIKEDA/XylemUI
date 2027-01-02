@@ -98,8 +98,15 @@ public static partial class Primitive
     /// <param name="content">The drawer's content.</param>
     /// <param name="options">Gives the drawer's options: read when the drawer is made and each time it opens. Its edge is read
     /// when it is made.</param>
+    /// <param name="label">Gives the name assistive technology reads, for a drawer of a part that has no title to show;
+    /// <see langword="null"/> for the primitives' "Dialog".</param>
     /// <returns>A node of no size, out of its parent's flow, which the drawer's popup belongs to.</returns>
-    internal static Element ThemedDrawer(Signal<bool> isOpen, Func<Element> content, Func<DrawerOptions> options)
+    internal static Element ThemedDrawer(
+        Signal<bool> isOpen,
+        Func<Element> content,
+        Func<DrawerOptions> options,
+        Func<PrimitiveStrings, string>? label = null
+    )
     {
         Element anchor = ModalAnchor();
         DrawerSide side = options().Side;
@@ -117,6 +124,7 @@ public static partial class Primitive
                     Backdrop = drawer.Backdrop,
                     Motion = drawer.Motion,
                     BackdropMotion = drawer.BackdropMotion,
+                    Label = label,
                 };
             },
             ofWindow: false,

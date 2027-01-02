@@ -274,7 +274,7 @@ internal static class FlipViewCost
         // Focuses the current page.
         public void FocusCurrent()
         {
-            _ = _tree.Focus.Focus(_pages[_current.Peek()]);
+            _ = _tree.MainWindow.Focus.Focus(_pages[_current.Peek()]);
             Settle();
         }
 
@@ -461,7 +461,7 @@ internal static class FlipViewCost
     {
         public void Draw(ReadOnlySpan<DisplayList> lists, Color clearColor, GlyphAtlas atlas, TextureCache images) { }
 
-        public void Present() { }
+        public PresentResult Present() => PresentResult.Shown;
     }
 
     private sealed class NoGlyphs : IGlyphRasterizer

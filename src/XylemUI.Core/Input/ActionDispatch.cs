@@ -75,6 +75,15 @@ internal sealed class ActionDispatch
     public Func<NodeHandle, IAction, bool>? FallbackCan { get; set; }
 
     /// <summary>
+    /// Gets or sets a value indicating whether the tree is the one of the developer tools' window, whose actions the app does not
+    /// handle (design §12.6, "画面").
+    /// </summary>
+    public bool IsTool { get; set; }
+
+    // The app whose handlers take what no node of the route took.
+    private AppCore? App => DevToolsSupport.IsSupported && IsTool ? null : AppCore.Current;
+
+    /// <summary>
     /// Routes an action from a node.
     /// </summary>
     /// <param name="target">The node the route starts from.</param>
@@ -107,7 +116,7 @@ internal sealed class ActionDispatch
             }
 
             // The app's handlers after the window's root, when no node took the action (design §6.0.1, "アプリの動作").
-            if (!_stopped && AppCore.Current is { } app)
+            if (!_stopped && App is { } app)
             {
                 NodeHandle root = _route[end - 1];
                 foreach (ActionHandlerEntry entry in app.Actions)
@@ -128,6 +137,69 @@ internal sealed class ActionDispatch
             _propagate = propagate;
             ReactiveRuntime.ExitBatch();
         }
+    }
+
+    /// <summary>
+    /// Sends an action to the app's handlers alone (<c>XylemApp.OnAction</c>), in the order they were added, as the end of a route
+    /// does: for a tray icon's menu while no window is open (design §6.0.3, "トレイ", "メニュー"). The tree is one of no node: a
+    /// handler's <see cref="ActionEvent{TAction}.Target"/> and <see cref="ActionEvent{TAction}.CurrentTarget"/> are no element.
+    /// </summary>
+    /// <param name="action">The action.</param>
+    /// <returns>Whether a handler handled the action.</returns>
+    public bool DispatchToApp(IAction action)
+    {
+        if (AppCore.Current is not { } app)
+        {
+            return false;
+        }
+
+        Type type = action.GetType();
+        bool stopped = _stopped;
+        bool propagate = _propagate;
+        _stopped = false;
+        ReactiveRuntime.EnterBatch();
+        try
+        {
+            foreach (ActionHandlerEntry entry in app.Actions)
+            {
+                if (!_stopped && entry.Handles(type, action))
+                {
+                    Invoke(entry, action, default, default);
+                }
+            }
+
+            return _stopped;
+        }
+        finally
+        {
+            _stopped = stopped;
+            _propagate = propagate;
+            ReactiveRuntime.ExitBatch();
+        }
+    }
+
+    /// <summary>
+    /// Returns whether <see cref="DispatchToApp"/> would find a handler that can take the action now.
+    /// </summary>
+    /// <param name="action">The action.</param>
+    /// <returns>Whether an app's handler would take it.</returns>
+    public static bool IsAvailableToApp(IAction action)
+    {
+        if (AppCore.Current is not { } app)
+        {
+            return false;
+        }
+
+        Type type = action.GetType();
+        foreach (ActionHandlerEntry entry in app.Actions)
+        {
+            if (entry.Handles(type, action) && entry.CanHandle(action))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>
@@ -163,7 +235,7 @@ internal sealed class ActionDispatch
             }
         }
 
-        if (AppCore.Current is { } app)
+        if (App is { } app)
         {
             foreach (ActionHandlerEntry entry in app.Actions)
             {
@@ -211,7 +283,7 @@ internal sealed class ActionDispatch
         }
 
         // Asked after the route: a node that takes the action leaves the app's answer unread.
-        if (AppCore.Current is { } app)
+        if (App is { } app)
         {
             foreach (ActionHandlerEntry entry in app.Actions)
             {
@@ -237,7 +309,7 @@ internal sealed class ActionDispatch
     public void TrackAvailability(NodeHandle start, bool atFocus = true)
     {
         _ = (_epoch ??= Signal.Create(0)).Get();
-        AppCore.Current?.TrackActions();
+        App?.TrackActions();
         if (atFocus)
         {
             TrackFocus();

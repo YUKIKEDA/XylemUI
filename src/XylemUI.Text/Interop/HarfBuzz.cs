@@ -16,6 +16,11 @@ internal static unsafe partial class HarfBuzz
     /// <summary><c>HB_DIRECTION_LTR</c>.</summary>
     public const int DirectionLtr = 4;
 
+    /// <summary>
+    /// <c>HB_DIRECTION_RTL</c>: right to left.
+    /// </summary>
+    public const int DirectionRtl = 5;
+
     /// <summary><c>HB_SCRIPT_COMMON</c> (<c>'Zyyy'</c>): the script of a character that many scripts use, such as a digit.</summary>
     public const uint ScriptCommon = 0x5A797979;
 
@@ -46,6 +51,9 @@ internal static unsafe partial class HarfBuzz
     /// <summary><c>HB_OT_METRICS_TAG_X_HEIGHT</c> (<c>'xhgt'</c>, line 89).</summary>
     public const uint MetricsXHeight = 0x78686774;
 
+    /// <summary>The tag of the GPOS table (<c>HB_OT_TAG_GPOS</c>).</summary>
+    public const uint TagGpos = 0x47504F53;
+
     /// <summary>Creates a blob over a block of memory (<c>hb_blob_create</c>).</summary>
     /// <param name="data">The first byte of the memory.</param>
     /// <param name="length">The length of the memory in bytes.</param>
@@ -73,6 +81,11 @@ internal static unsafe partial class HarfBuzz
     /// <returns>The new face, which the caller destroys with <see cref="FaceDestroy"/>.</returns>
     [LibraryImport(Library, EntryPoint = "hb_face_create")]
     public static partial nint FaceCreate(nint blob, uint index);
+
+    /// <summary>Gets HarfBuzz's empty face, which has no glyphs and is never destroyed (<c>hb_face_get_empty</c>).</summary>
+    /// <returns>The empty face.</returns>
+    [LibraryImport(Library, EntryPoint = "hb_face_get_empty")]
+    public static partial nint FaceGetEmpty();
 
     /// <summary>Releases a reference to a face (<c>hb_face_destroy</c>).</summary>
     /// <param name="face">The face.</param>
@@ -128,6 +141,11 @@ internal static unsafe partial class HarfBuzz
     [LibraryImport(Library, EntryPoint = "hb_font_create")]
     public static partial nint FontCreate(nint face);
 
+    /// <summary>Gets HarfBuzz's empty font, which is never destroyed (<c>hb_font_get_empty</c>).</summary>
+    /// <returns>The empty font.</returns>
+    [LibraryImport(Library, EntryPoint = "hb_font_get_empty")]
+    public static partial nint FontGetEmpty();
+
     /// <summary>Finds the glyph a font's character map gives a code point (<c>hb_font_get_nominal_glyph</c>).</summary>
     /// <param name="font">The font.</param>
     /// <param name="codePoint">The code point.</param>
@@ -142,6 +160,25 @@ internal static unsafe partial class HarfBuzz
     /// <returns>The advance.</returns>
     [LibraryImport(Library, EntryPoint = "hb_font_get_glyph_h_advance")]
     public static partial int FontGetGlyphHAdvance(nint font, uint glyph);
+
+    /// <summary>Gets the ink box of a glyph, in the font's scale (<c>hb_font_get_glyph_extents</c>).</summary>
+    /// <param name="font">The font.</param>
+    /// <param name="glyph">The glyph.</param>
+    /// <param name="extents">Receives the box: its left and top from the glyph's origin, y up, and its width and height (the height
+    /// is negative).</param>
+    /// <returns>Nonzero when the font has the glyph's box; zero otherwise.</returns>
+    [LibraryImport(Library, EntryPoint = "hb_font_get_glyph_extents")]
+    public static partial int FontGetGlyphExtents(nint font, uint glyph, GlyphExtents* extents);
+
+    /// <summary>Gets the tags of the features of a face's GSUB or GPOS table (<c>hb_ot_layout_table_get_feature_tags</c>).</summary>
+    /// <param name="face">The face.</param>
+    /// <param name="tableTag">The table: <see cref="TagGpos"/> or GSUB.</param>
+    /// <param name="startOffset">The index of the first tag to get.</param>
+    /// <param name="featureCount">The room of <paramref name="featureTags"/>; receives the number of tags written.</param>
+    /// <param name="featureTags">Receives the tags.</param>
+    /// <returns>The number of features of the table.</returns>
+    [LibraryImport(Library, EntryPoint = "hb_ot_layout_table_get_feature_tags")]
+    public static partial uint OtLayoutTableGetFeatureTags(nint face, uint tableTag, uint startOffset, uint* featureCount, uint* featureTags);
 
     /// <summary>Releases a reference to a font (<c>hb_font_destroy</c>).</summary>
     /// <param name="font">The font.</param>
@@ -267,7 +304,14 @@ internal static unsafe partial class HarfBuzz
     /// <param name="codePoint">The code point.</param>
     /// <returns>The script.</returns>
     [LibraryImport(Library, EntryPoint = "hb_unicode_script")]
+    [SuppressGCTransition] // A look-up in a table: no callback and no lock.
     public static partial uint UnicodeScript(nint functions, uint codePoint);
+
+    /// <summary>Sets the script of a buffer (<c>hb_buffer_set_script</c>).</summary>
+    /// <param name="buffer">The buffer.</param>
+    /// <param name="script">The script, its ISO 15924 tag.</param>
+    [LibraryImport(Library, EntryPoint = "hb_buffer_set_script")]
+    public static partial void BufferSetScript(nint buffer, uint script);
 
     /// <summary>Sets the language of a buffer (<c>hb_buffer_set_language</c>).</summary>
     /// <param name="buffer">The buffer.</param>
@@ -413,6 +457,23 @@ internal static unsafe partial class HarfBuzz
 
         /// <summary>The y coordinate of the pen.</summary>
         public float CurrentY;
+    }
+
+    /// <summary><c>hb_glyph_extents_t</c>: a glyph's ink box, in the font's scale, y up.</summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public struct GlyphExtents
+    {
+        /// <summary>The left of the box from the glyph's origin.</summary>
+        public int XBearing;
+
+        /// <summary>The top of the box from the glyph's origin.</summary>
+        public int YBearing;
+
+        /// <summary>The width of the box.</summary>
+        public int Width;
+
+        /// <summary>The height of the box, negative downward.</summary>
+        public int Height;
     }
 
     /// <summary><c>hb_feature_t</c>: a feature's tag and value over the clusters from <see cref="Start"/> to <see cref="End"/>.</summary>

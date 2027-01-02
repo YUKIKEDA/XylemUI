@@ -96,6 +96,10 @@ public sealed partial class DisplayList
     private bool _transformed;
     private float _textScale = 1;
     private int _state = -1;
+
+    // The node drawn now and the transforms other than a move it pushed, which know a transform in Motion (row R13).
+    private NodeHandle _motionNode;
+    private int _motionOrdinal;
     private Vector4 _clipRect = NoClip;
     private int _textPaintCount;
     private int _brushedRuns;
@@ -142,7 +146,7 @@ public sealed partial class DisplayList
     /// (row R4): shapes, shadows, lines, ellipses, arcs, sectors, glyph runs with a gradient, and images (row IM1). A renderer sizes
     /// its buffers by it.
     /// </summary>
-    public int ShapeCount => _usedShapes + _usedCurves + _brushedRuns + _usedImages;
+    public int ShapeCount => _usedShapes + _usedCurves + _brushedRuns + _usedImages + _usedPaths;
 
     /// <summary>
     /// Gets the number of opacity groups written since the last <see cref="Reset"/> (row R4c); a renderer writes a list without
@@ -160,7 +164,7 @@ public sealed partial class DisplayList
     /// Gets a value indicating whether <see cref="DrawText(ReadOnlySpan{ShapedGlyph}, Font, float, GlyphAtlas, float, float, Color, GlyphCoverage, bool)"/> left room for glyphs that <see cref="ResolveGlyphs"/> has not filled
     /// yet. Such a list cannot be read.
     /// </summary>
-    public bool HasPendingGlyphs => _pendingCount > 0;
+    public bool HasPendingGlyphs => _pendingCount + _pendingShadows > 0;
 
     /// <summary>
     /// Gets the scale of the frame: the window's <c>ScaleFactor</c>, by which the logical pixels the list is given are multiplied
@@ -179,6 +183,19 @@ public sealed partial class DisplayList
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="scale"/> is not a positive number.</exception>
     public void Reset(float scale = 1)
     {
+        ClearCommands(scale);
+        _curves?.BeginFrame();
+        _waves?.BeginFrame();
+    }
+
+    /// <summary>
+    /// Forgets the commands as <see cref="Reset"/> does, but without a new frame for the kept shapes: for a list that is cleared again
+    /// before it is written, whose shapes would otherwise all count as not drawn.
+    /// </summary>
+    /// <param name="scale">The scale, as for <see cref="Reset"/>.</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="scale"/> is not a positive number.</exception>
+    internal void ClearCommands(float scale)
+    {
         if (!(scale > 0) || !float.IsFinite(scale))
         {
             throw new ArgumentOutOfRangeException(nameof(scale), scale, "The scale is not a positive number.");
@@ -191,11 +208,27 @@ public sealed partial class DisplayList
         _usedColors = 0;
         _usedRuns = 0;
         _pendingCount = 0;
+        _stretchedCount = 0;
+        _stretchedRuns = 0;
+        _pendingShadows = 0;
         _usedShapes = 0;
         _brushCount = 0;
         _brushRows = 0;
         _usedCurves = 0;
         _usedImages = 0;
+        if (_usedSurfaces > 0)
+        {
+            Array.Clear(_shapeStreams!.Surfaces, 0, _usedSurfaces);
+            _usedSurfaces = 0;
+        }
+
+        // The records hold the paths themselves: a list drawn without paths afterwards keeps none of them alive.
+        Array.Clear(_paths, 0, _usedPaths);
+        Array.Clear(_hitPaths, 0, _usedHitPaths);
+        _usedPaths = 0;
+        _usedHitPaths = 0;
+        _usedVerbs = 0;
+        _usedPoints = 0;
         _textPaintCount = 0;
         _brushedRuns = 0;
         _groupDepth = 0;
@@ -216,6 +249,10 @@ public sealed partial class DisplayList
         _hitCount = 0;
         _hitsAreNear = true;
         _clipLayer = -1;
+        if (_nativeViewCount > 0)
+        {
+            ResetNativeViews();
+        }
     }
 
     /// <summary>
@@ -355,7 +392,8 @@ public sealed partial class DisplayList
         frame.Recorded = true;
         frame.Command = CommandCount;
         frame.Record = _groupRecords;
-        frame.Hits = _hitCount;
+        frame.Placed = Placed;
+        frame.NativeViews = _nativeViewCount;
         frame.ClipLayer = _clipLayer;
         frame.Left = float.PositiveInfinity;
         frame.Top = float.PositiveInfinity;
@@ -389,10 +427,10 @@ public sealed partial class DisplayList
         _opacityDepth--;
         _clipLayer = frame.ClipLayer;
         UpdateMode();
-        if (CommandCount - 1 == frame.Command && _hitCount == frame.Hits)
+        if (CommandCount - 1 == frame.Command && Placed == frame.Placed)
         {
-            // Nothing was drawn in the group and no hit region was written: it leaves the list, as Avalonia rewinds an empty scope. A
-            // region's group and state stay (row R4e), and the renderer skips a layer with no bounds.
+            // Nothing was drawn in the group, and no hit region or native view was written: it leaves the list, as Avalonia rewinds an
+            // empty scope. The group and the state of a region or a view stay (row R4e), and the renderer skips a layer with no bounds.
             CommandCount--;
             _usedColors--;
             _groupRecords--;
@@ -405,6 +443,11 @@ public sealed partial class DisplayList
         record.Top = frame.Top;
         record.Right = frame.Right;
         record.Bottom = frame.Bottom;
+        if (_nativeViewCount > frame.NativeViews && !record.Clip)
+        {
+            FadeNativeViews(ref record, frame);
+        }
+
         if (CommandCount == _commands.Length)
         {
             Grow();
@@ -454,6 +497,112 @@ public sealed partial class DisplayList
         FillShape<Outside>(x, y, width, height, fill, radii, border);
     }
 
+    /// <summary>
+    /// Appends a straight line as a filled rectangle whose thickness is a whole number of physical pixels, given in logical pixels
+    /// (design §6.1.1): the nearest number, a half going to the greater one, and at least one. The line is then as thick at every place,
+    /// where <see cref="FillRect(float, float, float, float, in Paint, in CornerRadii, Border?)"/> rounds each edge alone and draws a
+    /// line of 1 with 1 or 2 pixels at 150 %. Inside a transform that does more than move by whole pixels, the line is drawn as given.
+    /// </summary>
+    /// <param name="x">The left edge, in logical pixels.</param>
+    /// <param name="y">The top edge.</param>
+    /// <param name="width">The width.</param>
+    /// <param name="height">The height.</param>
+    /// <param name="axis">The side that is the thickness: <see cref="LineAxis.Height"/> for a horizontal line. With
+    /// <see cref="LineAxis.None"/> the rectangle is drawn as it is given.</param>
+    /// <param name="fill">The paint of the line.</param>
+    /// <param name="radii">The radius of each corner. When only the corners on the edge that stays have one, and it is greater than the
+    /// thickness, the line is that edge of a box with those corners, as the line along the bottom of a rounded field.</param>
+    /// <param name="fromEnd"><see langword="true"/> to keep the bottom of a horizontal line, or the right of a vertical one, on its
+    /// nearest pixel and thicken the line back from it; <see langword="false"/> to keep the top or the left.</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="axis"/> is not a value of its enum.</exception>
+    public void FillLine(
+        float x,
+        float y,
+        float width,
+        float height,
+        LineAxis axis,
+        in Paint fill,
+        in CornerRadii radii = default,
+        bool fromEnd = false
+    )
+    {
+        if (axis > LineAxis.Height)
+        {
+            throw new ArgumentOutOfRangeException(nameof(axis), axis, "The axis is not a value of LineAxis.");
+        }
+
+        if (axis == LineAxis.None)
+        {
+            FillRect(x, y, width, height, fill, radii);
+            return;
+        }
+
+        Rect line = LineBox(axis, new Rect(x, y, width, height), fromEnd);
+        bool vertical = axis == LineAxis.Width;
+        (float kept, float other) = (vertical, fromEnd) switch
+        {
+            (false, false) => (MathF.Max(radii.TopLeft, radii.TopRight), MathF.Max(radii.BottomLeft, radii.BottomRight)),
+            (false, true) => (MathF.Max(radii.BottomLeft, radii.BottomRight), MathF.Max(radii.TopLeft, radii.TopRight)),
+            (true, false) => (MathF.Max(radii.TopLeft, radii.BottomLeft), MathF.Max(radii.TopRight, radii.BottomRight)),
+            (true, true) => (MathF.Max(radii.TopRight, radii.BottomRight), MathF.Max(radii.TopLeft, radii.BottomLeft)),
+        };
+        float over = kept - (vertical ? line.Width : line.Height);
+        if (over <= 0 || other > 0)
+        {
+            FillRect(line.X, line.Y, line.Width, line.Height, fill, radii);
+            return;
+        }
+
+        // A box as deep as the corners, cut to the line: a rectangle of the line's own thickness would shrink the corners to fit it.
+        Rect deep = vertical
+            ? line with
+            {
+                X = fromEnd ? line.X - over : line.X,
+                Width = kept,
+            }
+            : line with
+            {
+                Y = fromEnd ? line.Y - over : line.Y,
+                Height = kept,
+            };
+        PushClip(line.X, line.Y, line.Width, line.Height, default);
+        FillRect(deep.X, deep.Y, deep.Width, deep.Height, fill, radii);
+        Pop();
+    }
+
+    /// <summary>
+    /// Returns a line's box with a whole number of pixels of thickness, measured from the edge that stays (design §6.1.1).
+    /// <see cref="FillRect(float, float, float, float, Color)"/> leaves both edges where they are put here.
+    /// </summary>
+    /// <param name="axis">The side that is the thickness, not <see cref="LineAxis.None"/>.</param>
+    /// <param name="box">The box, in logical pixels.</param>
+    /// <param name="fromEnd"><see langword="true"/> when the right or the bottom edge stays. A line held at the end of its box has no
+    /// other edge without a rounding error.</param>
+    /// <returns>The box, or <paramref name="box"/> as it is where the scopes do not keep edges on pixels.</returns>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    internal Rect LineBox(LineAxis axis, Rect box, bool fromEnd)
+    {
+        if (!_snap)
+        {
+            return box;
+        }
+
+        (float start, float size) = axis == LineAxis.Width ? (box.X, box.Width) : (box.Y, box.Height);
+        float pixels = PixelThickness.Round(size * Scale);
+        float first = fromEnd ? RoundToPixel((start + size) * Scale) - pixels : RoundToPixel(start * Scale);
+        return axis == LineAxis.Width
+            ? box with
+            {
+                X = first / Scale,
+                Width = pixels / Scale,
+            }
+            : box with
+            {
+                Y = first / Scale,
+                Height = pixels / Scale,
+            };
+    }
+
     // The rounded rectangle, written by the path for no scope or for one: a copy of each, so that outside every scope the one check is
     // FillRect's own (row R4d).
     [MethodImpl(MethodImplOptions.NoInlining)]
@@ -475,7 +624,10 @@ public sealed partial class DisplayList
         if (border is { } edges)
         {
             BorderWidths widths = edges.Widths;
-            record.BorderWidths = new BorderWidths(widths.Left * scale, widths.Top * scale, widths.Right * scale, widths.Bottom * scale);
+            var physical = new BorderWidths(widths.Left * scale, widths.Top * scale, widths.Right * scale, widths.Bottom * scale);
+
+            // Whole pixels, where the edges are on pixels too, so that the inner edge is as sharp as the outer (row W3, design §6.1.1).
+            record.BorderWidths = TScope.In && !_snap ? physical : PixelThickness.Round(physical);
             record.BorderColor = edges.Paint.Color.Packed;
             record.BorderBrush = BrushIndex(edges.Paint.Gradient);
         }
@@ -580,6 +732,12 @@ public sealed partial class DisplayList
             return;
         }
 
+        if (dash.Pattern is not null)
+        {
+            DrawLinePath(new Vector2(x1, y1), new Vector2(x2, y2), stroke);
+            return;
+        }
+
         float ax = TScope.In ? (x1 * scale) + _shift.X : x1 * scale;
         float ay = TScope.In ? (y1 * scale) + _shift.Y : y1 * scale;
         float bx = TScope.In ? (x2 * scale) + _shift.X : x2 * scale;
@@ -642,9 +800,8 @@ public sealed partial class DisplayList
     }
 
     /// <summary>
-    /// Appends the outline of an ellipse given by its center and radii in logical pixels. A dashed outline needs equal radii (a
-    /// circle), whose dashes start at the top and run clockwise; the dashes of an ellipse come with roadmap row R5. A radius or a
-    /// width of 0 draws nothing.
+    /// Appends the outline of an ellipse given by its center and radii in logical pixels. Its dashes start at the top
+    /// and run clockwise. A radius or a width of 0 draws nothing.
     /// </summary>
     /// <param name="centerX">The center's x, in logical pixels.</param>
     /// <param name="centerY">The center's y.</param>
@@ -652,7 +809,7 @@ public sealed partial class DisplayList
     /// <param name="radiusY">The radius along y.</param>
     /// <param name="stroke">How the outline is drawn; a gradient's fractions are of the ellipse's box grown by half the width.</param>
     /// <exception cref="ArgumentOutOfRangeException">A radius or the stroke's width is negative or not a number.</exception>
-    /// <exception cref="ArgumentException">The dash pattern is not valid, or the ellipse with a dash pattern is not a circle.</exception>
+    /// <exception cref="ArgumentException">The dash pattern is not valid.</exception>
     public void DrawEllipse(float centerX, float centerY, float radiusX, float radiusY, in Stroke stroke)
     {
         if (_mode != 0)
@@ -676,13 +833,14 @@ public sealed partial class DisplayList
         CheckRadius(radiusY, nameof(radiusY));
         float scale = Scale;
         float width = StrokeWidth(stroke, scale, out Dash dash, out bool dashed);
-        if (dashed && radiusX != radiusY)
-        {
-            throw new ArgumentException("A dashed outline is that of a circle: the dashes of an ellipse come with row R5.", nameof(stroke));
-        }
-
         if (width == 0 || radiusX == 0 || radiusY == 0)
         {
+            return;
+        }
+
+        if (dashed && (radiusX != radiusY || dash.Pattern is not null))
+        {
+            DrawArcPath(centerX, centerY, radiusX, radiusY, 0, 360, stroke);
             return;
         }
 
@@ -728,6 +886,12 @@ public sealed partial class DisplayList
         float width = StrokeWidth(stroke, Scale, out Dash dash, out bool dashed);
         if (width == 0 || radius == 0 || (sweepAngle == 0 && stroke.Cap == LineCap.Flat))
         {
+            return;
+        }
+
+        if (dash.Pattern is not null)
+        {
+            DrawArcPath(centerX, centerY, radius, radius, startAngle, sweepAngle, stroke);
             return;
         }
 
@@ -1072,11 +1236,19 @@ public sealed partial class DisplayList
     public void ResolveGlyphs(GlyphAtlas atlas)
     {
         ArgumentNullException.ThrowIfNull(atlas);
-        if (_pendingCount == 0)
+        if (_pendingCount > 0)
         {
-            return;
+            ResolveText(atlas);
         }
 
+        if (_pendingShadows > 0)
+        {
+            ResolveShadows(atlas);
+        }
+    }
+
+    private void ResolveText(GlyphAtlas atlas)
+    {
         int requests = _resolve.RequestIndex.Count;
         if (_resolve.Resolved.Length < requests)
         {
@@ -1096,7 +1268,7 @@ public sealed partial class DisplayList
     /// <returns>The reader. It must not outlive the next write.</returns>
     public DisplayListReader GetReader()
     {
-        if (_pendingCount > 0)
+        if (HasPendingGlyphs)
         {
             Invariant.Fail("The display list has glyphs left for ResolveGlyphs; resolve them before reading the list.");
         }
@@ -1143,8 +1315,8 @@ public sealed partial class DisplayList
     internal ReadOnlySpan<ShapeRecord> Shapes => _shapeStreams is null ? default : _shapeStreams.Records.AsSpan(0, _usedShapes);
 
     /// <summary>
-    /// Gets the rows the renderer writes for <see cref="Brushes"/>: 2 for each brush and 2 for each of its stops, counted as the
-    /// brushes are added, so that the renderer grows its buffer without walking them.
+    /// Gets the rows the renderer writes for <see cref="Brushes"/> (<see cref="GradientBrush.RowCount"/>), counted as the brushes
+    /// are added, so that the renderer grows its buffer without walking them.
     /// </summary>
     internal int BrushRowCount => _brushRows;
 
@@ -1181,10 +1353,24 @@ public sealed partial class DisplayList
         return Sse41.RoundToPositiveInfinityScalar(Vector128.CreateScalarUnsafe(halves.ToScalar() * 0.5f)).ToScalar();
     }
 
-    /// <summary>Rounds as <see cref="RoundToPixel"/> does, on a CPU without SSE4.1.</summary>
+    /// <summary>Rounds as <see cref="RoundToPixel(float)"/> does, on a CPU without SSE4.1.</summary>
     /// <param name="value">The value, in physical pixels.</param>
     /// <returns>The rounded value.</returns>
     internal static float RoundToPixelScalar(float value) => MathF.Ceiling(MathF.Floor(value + value + HalvesTolerance) * 0.5f);
+
+    /// <summary>Rounds four values as <see cref="RoundToPixel(float)"/> does one.</summary>
+    /// <param name="values">The values, in physical pixels.</param>
+    /// <returns>The rounded values.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static Vector128<float> RoundToPixel(Vector128<float> values)
+    {
+        // Vector128.Floor and Ceiling are a call for each value in a NativeAOT binary for x64, whose instruction set does not promise
+        // SSE4.1: eight calls, 41 ns a border on an Intel N100. Sse41.IsSupported asks the CPU, as for one value.
+        Vector128<float> halves = values + values + Vector128.Create(HalvesTolerance);
+        return Sse41.IsSupported
+            ? Sse41.RoundToPositiveInfinity(Sse41.RoundToNegativeInfinity(halves) * 0.5f)
+            : Vector128.Ceiling(Vector128.Floor(halves) * 0.5f);
+    }
 
     // A glyph's quad: on the whole pixel of its quarter, or, for a color glyph, on the nearest whole pixel; its top from the row of
     // its baseline.
@@ -1267,22 +1453,7 @@ public sealed partial class DisplayList
             CommandTag tag = _commands[c];
             if (tag != CommandTag.GlyphRun)
             {
-                if (tag is CommandTag.PushOpacity or CommandTag.PushState)
-                {
-                    // A group by its record, a state as -2 less its record (row R4d).
-                    ScopeStreams scopes = _scopes!;
-                    if (open == scopes.Open.Length)
-                    {
-                        Array.Resize(ref scopes.Open, scopes.Open.Length * 2);
-                    }
-
-                    scopes.Open[open++] = tag == CommandTag.PushOpacity ? groupRecord++ : -2 - stateRecord++;
-                }
-                else if (tag == CommandTag.Pop)
-                {
-                    open--;
-                }
-
+                TrackScopes(tag, ref open, ref groupRecord, ref stateRecord);
                 _resolve.NextCommands[commands++] = tag;
                 _resolve.NextColors[colors++] = _colors[color++];
                 continue;
@@ -1311,7 +1482,7 @@ public sealed partial class DisplayList
                     instance = Place(resolved, room.Position, room.Pixel, room.Row);
                     if (open > 0)
                     {
-                        Widen(open, instance);
+                        Widen(open, new Vector4(instance.X, instance.Y, instance.X + instance.Width, instance.Y + instance.Height));
                     }
                 }
                 else
@@ -1349,8 +1520,29 @@ public sealed partial class DisplayList
         GlyphCount = glyphs;
     }
 
-    // Adds a glyph that ResolveGlyphs placed to the bounds of the `open` groups around it, through the innermost state around it.
-    private void Widen(int open, in GlyphInstance glyph)
+    // Keeps the scopes open while the commands are walked, innermost last: a group by its record, a state as -2 less its record (row
+    // R4d).
+    private void TrackScopes(CommandTag tag, ref int open, ref int groupRecord, ref int stateRecord)
+    {
+        if (tag is CommandTag.PushOpacity or CommandTag.PushState)
+        {
+            ScopeStreams scopes = _scopes!;
+            if (open == scopes.Open.Length)
+            {
+                Array.Resize(ref scopes.Open, scopes.Open.Length * 2);
+            }
+
+            scopes.Open[open++] = tag == CommandTag.PushOpacity ? groupRecord++ : -2 - stateRecord++;
+        }
+        else if (tag == CommandTag.Pop)
+        {
+            open--;
+        }
+    }
+
+    // Adds a glyph that ResolveGlyphs placed, given its left, top, right, and bottom, to the bounds of the `open` groups around it,
+    // through the innermost state around it.
+    private void Widen(int open, in Vector4 glyph)
     {
         ScopeStreams scopes = _scopes!;
         ReadOnlySpan<int> scopesOpen = scopes.Open.AsSpan(0, open);
@@ -1410,25 +1602,12 @@ public sealed partial class DisplayList
     // The stroke's width in physical pixels, 0 for none, and its dash pattern in physical pixels.
     private static float StrokeWidth(in Stroke stroke, float scale, out Dash dash, out bool dashed)
     {
-        if (!(stroke.Width >= 0) || !float.IsFinite(stroke.Width))
-        {
-            throw new ArgumentOutOfRangeException(nameof(stroke), stroke.Width, "The stroke's width is not a number at or above 0.");
-        }
-
+        StrokeValues.Check(stroke, nameof(stroke));
         dashed = stroke.Dash is not null;
         dash = default;
         if (stroke.Dash is { } pattern)
         {
-            bool numbers = float.IsFinite(pattern.On) && float.IsFinite(pattern.Off) && float.IsFinite(pattern.Offset);
-            if (!numbers || pattern.On < 0 || pattern.Off < 0 || pattern.On + pattern.Off == 0)
-            {
-                throw new ArgumentException(
-                    "A dash pattern's lengths are numbers at or above 0 and not both 0, and its offset is a number.",
-                    nameof(stroke)
-                );
-            }
-
-            dash = new Dash(pattern.On * scale, pattern.Off * scale, pattern.Offset * scale);
+            dash = pattern.Pattern is null ? new Dash(pattern.On * scale, pattern.Off * scale, pattern.Offset * scale) : pattern;
         }
 
         return stroke.Width * scale;
@@ -1622,7 +1801,7 @@ public sealed partial class DisplayList
         brush.ListFrame = _brushFrame;
         brush.ListIndex = _brushCount;
         streams.Brushes[_brushCount] = brush;
-        _brushRows += 2 + (2 * brush.Stops.Length);
+        _brushRows += brush.RowCount;
         return _brushCount++;
     }
 
@@ -1746,6 +1925,7 @@ public sealed partial class DisplayList
         public CurveRecord[] Curves = new CurveRecord[64];
         public TextPaint[] TextPaints = new TextPaint[16];
         public ImageRecord[] Images = new ImageRecord[16];
+        public ExternalSurface?[] Surfaces = [];
     }
 
     // The scopes pushed and not popped, innermost last: the kind of each, and the frames of the groups and of the clips and
@@ -1778,7 +1958,8 @@ public sealed partial class DisplayList
         public float Bottom;
         public bool Overlap;
         public bool Text;
-        public int Hits;
+        public int Placed;
+        public int NativeViews;
         public int ClipLayer;
     }
 

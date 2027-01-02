@@ -588,7 +588,9 @@ public sealed partial class VirtualListTests
         float cache = 250,
         Signal<float>? padding = null,
         bool header = true,
-        float borderLeft = 0
+        float borderLeft = 0,
+        Func<int, int, Element, Element>? decorate = null,
+        Func<int, Element?>? heading = null
     )
     {
         private readonly Signal<IReadOnlyList<int>> _columns = Signal.Create<IReadOnlyList<int>>([.. Enumerable.Range(0, 100)]);
@@ -606,7 +608,7 @@ public sealed partial class VirtualListTests
         {
             Columns = new VirtualColumns(State);
             Columns.SetWidths([.. Enumerable.Repeat(100f, 100)]);
-            Element headerRow = Box().TestId("header").VirtualCells(Columns, _columns, static c => c, column => HeaderCell($"h{column.Get()}"));
+            Element headerRow = Box().TestId("header").VirtualCells(Columns, _columns, static c => c, column => HeaderCell(column.Get()));
             Element list = Box()
                 .Width(400)
                 .Height(300)
@@ -624,7 +626,7 @@ public sealed partial class VirtualListTests
                                 Columns,
                                 _columns,
                                 static c => c,
-                                column => Cell($"c{r}_{column.Get()}", r == 2 && column.Get() == 2 ? wide : null)
+                                column => Decorate(r, column.Get(), Cell($"c{r}_{column.Get()}", r == 2 && column.Get() == 2 ? wide : null))
                             );
                     },
                     State,
@@ -643,12 +645,19 @@ public sealed partial class VirtualListTests
             return header ? Column(headerRow, list) : Column(list);
         }
 
+        // A row's cell as the test changes it: focusable, or kept by a signal.
+        private Element Decorate(int row, int column, Element cell) => decorate is null ? cell : decorate(row, column, cell);
+
         // A header's cell holds a box 24 high, which the header's height comes from.
         private Element HeaderCell(string id)
         {
             Made++;
             return Box(Box().Height(24)).TestId(id);
         }
+
+        // A header's cell that holds the heading the test gives for its column, 24 high.
+        private Element HeaderCell(int column) =>
+            heading?.Invoke(column) is { } child ? Box(child.Height(24)).TestId($"h{column}") : HeaderCell($"h{column}");
 
         private Element Cell(string id, Signal<float>? width)
         {

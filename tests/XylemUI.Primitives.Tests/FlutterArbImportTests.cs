@@ -345,6 +345,38 @@ public sealed class FlutterArbImportTests : IDisposable
         Assert.Equal(expected, File.ReadAllText(path));
     }
 
+    /// <summary>
+    /// Where the template says a marked key otherwise than Flutter's English, a region of English does not bring Flutter's English
+    /// back: it writes only what Flutter says otherwise in that region (invalidDateRangeLabel, Issue #2094).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The template with "Copy it" for copyButtonLabel, which Flutter's English and its en_GB both call "Copy".
+    ///
+    /// Steps:
+    /// - Run the tool.
+    ///
+    /// Expected:
+    /// - It ends with 0. primitives_en_GB.arb has pageInfo, which Flutter's en_GB says otherwise, and not copyButtonLabel;
+    ///   primitives_ja.arb has copyButtonLabel コピー from Flutter.
+    /// </remarks>
+    [Fact]
+    public void Tool_TheTemplateSaysItOtherwise_ARegionOfEnglishTakesTheTemplates()
+    {
+        File.WriteAllText(
+            Path.Combine(_root, "out", "src", "XylemUI.Primitives", "l10n", "primitives_en.arb"),
+            Template.Replace("\"Copy\"", "\"Copy it\"", StringComparison.Ordinal)
+        );
+
+        (int exitCode, string output) = Run();
+
+        Assert.True(exitCode == 0, output);
+        string british = File.ReadAllText(Path.Combine(Translations, "l10n", "primitives_en_GB.arb"));
+        Assert.Contains("pageInfo", british, StringComparison.Ordinal);
+        Assert.DoesNotContain("copyButtonLabel", british, StringComparison.Ordinal);
+        Assert.Contains("コピー", File.ReadAllText(Path.Combine(Translations, "l10n", "primitives_ja.arb")), StringComparison.Ordinal);
+    }
+
     private static (int ExitCode, string Output) Tool(params string[] arguments)
     {
 #if DEBUG

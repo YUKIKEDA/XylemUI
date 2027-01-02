@@ -47,7 +47,7 @@ public sealed class SeveralWindowsTests(UiThreadFixture ui)
                 int scopes = LiveScopes();
 
                 _ = Assert.Throws<InvalidOperationException>(() =>
-                    XylemApp.OpenWindow(first.Host, text, Box, new WindowOptions(FailedTitle, 320, 200), show: false)
+                    XylemApp.OpenWindow(first.Host, text, first.Host.Atlas, Box, new WindowOptions(FailedTitle, 320, 200), show: false)
                 );
 
                 Assert.Equal(0, RendererCreationFaults.Remaining(isWarp: true));
@@ -66,11 +66,11 @@ public sealed class SeveralWindowsTests(UiThreadFixture ui)
             LoopTestHelpers.RunLoop(
                 watchdog,
                 () => first.Frames.PresentCount > presents,
-                () => first.Tree.SetBackground(first.Tree.Root, new Paint(Color.FromRgb(0x336699)))
+                () => first.Tree.SetBackground(first.Tree.MainWindow.Root, new Paint(Color.FromRgb(0x336699)))
             );
             Assert.False(watchdog.Expired);
 
-            using WindowCore third = XylemApp.OpenWindow(first.Host, text, Box, new WindowOptions("third", 320, 200), show: false);
+            using WindowCore third = XylemApp.OpenWindow(first.Host, text, first.Host.Atlas, Box, new WindowOptions("third", 320, 200), show: false);
             Assert.Equal(1, third.Frames.PresentCount);
         });
 

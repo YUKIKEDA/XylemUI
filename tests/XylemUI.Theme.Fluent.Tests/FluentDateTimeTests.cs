@@ -325,6 +325,49 @@ public sealed class FluentDateTimeTests
     }
 
     /// <summary>
+    /// A press on the room of a range's box beside its segments focuses the first segment of that box's field, and one between the
+    /// two boxes leaves the focus (Issue #2091).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app, light, in "en", of a range of dates and times of no value.
+    ///
+    /// Steps:
+    /// - Press inside the end of the first box; inside the start of the second; in the middle of the gap between them. Read the
+    ///   focus after each.
+    ///
+    /// Expected:
+    /// - The start's month; the end's month twice.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task RangeField_APressBesideTheSegments_FocusesThatSide()
+    {
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () => Row(Fluent.DateTimeRangeField(Signal.Create<DateTime?>(null), Signal.Create<DateTime?>(null))),
+            English(Light)
+        );
+        _ = app.PumpAndSettle();
+        IReadOnlyList<Element> segments = app.FindByRole(SemanticsRole.SpinButton);
+        (NodeHandle start, NodeHandle end) = (segments[0].Node, segments[6].Node);
+        Rect BoxOf(NodeHandle segment) => app.Tree.WindowBoxOf(app.Tree.Nodes.GetRef(app.Tree.Nodes.GetRef(segment).Parent).Parent);
+        (Rect first, Rect second) = (BoxOf(start), BoxOf(end));
+        NodeHandle Press(float x)
+        {
+            app.Pointer.Click((int)x, (int)(first.Y + (first.Height / 2)));
+            _ = app.PumpAndSettle();
+            return app.Tree.MainWindow.Focus.Focused;
+        }
+
+        NodeHandle one = Press(first.X + first.Width - 5);
+        NodeHandle two = Press(second.X + 5);
+        NodeHandle gap = Press((first.X + first.Width + second.X) / 2);
+
+        Assert.True(second.X > first.X + first.Width);
+        Assert.Equal((start, end, end), (one, two, gap));
+    }
+
+    /// <summary>
     /// A segmented field is the Fluent text field's medium outline box around its segments; an empty segment shows its hint in the
     /// placeholder's color and a filled one the text's, and the focus lays the OS's colors of a selection over the segment with
     /// corners of borderRadiusSmall.
@@ -337,8 +380,9 @@ public sealed class FluentDateTimeTests
     /// - Pump; read the box and the first segment (the month). Focus the month and type 1; read the month again.
     ///
     /// Expected:
-    /// - The box 32 high, corners 4, a border of 1 in colorNeutralStroke1 on colorNeutralBackground1, the segments' row padded 12
-    ///   on each side; the month colorNeutralForeground4 with the focus's look of the tree's selection colors and corners 2; after
+    /// - The box 32 high, corners 4, a border of 1 in colorNeutralStroke1 on colorNeutralBackground1, padded 10 after; the
+    ///   segments' row padded 12 before and 2 after, then the calendar's button with the month's icon (U+F22A) of 20, as the
+    ///   calendar date picker's (design §13.1, "カレンダーのボタン（行 B12a）"); the month colorNeutralForeground4 with the focus's look of the tree's selection colors and corners 2; after
     ///   the 1, colorNeutralForeground1.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
@@ -365,7 +409,10 @@ public sealed class FluentDateTimeTests
         Assert.Equal(32f, app.Tree.GetRect(box).Height);
         Assert.Equal((new CornerRadii(4), (1f, 1f, 1f, 1f)), (look.Radii, BorderOf(app, box)));
         Assert.Equal(((Paint?)c.ColorNeutralBackground1, (Paint?)c.ColorNeutralStroke1), (look.Background, look.BorderPaint));
-        Assert.Equal((12f, 0f, 12f, 0f), Pad(app, First(app, box)));
+        NodeHandle row = First(app, box);
+        NodeHandle icon = Leaf(app, app.Tree.Nodes.GetRef(row).NextSibling);
+        Assert.Equal(((0f, 0f, 10f, 0f), (12f, 0f, 2f, 0f)), (Pad(app, box), Pad(app, row)));
+        Assert.Equal((char.ConvertFromUtf32(0xF22A), 20f), (app.Tree.Nodes.GetRef(icon).Text!.Text.ToString(), app.Tree.TextStyleOf(icon).Size));
         Assert.Equal(((Color?)c.ColorNeutralForeground4, (Color?)c.ColorNeutralForeground1), (hinted, segment.Foreground));
         Assert.Equal(
             (
@@ -532,6 +579,58 @@ public sealed class FluentDateTimeTests
         _ = app.Keyboard.Press(Key.Up);
         _ = app.Keyboard.Press(Key.Down);
         _ = app.Focus(new Element(app.Tree, segments[0]));
+        _ = app.PumpAndSettle();
+
+        await app.MatchesGoldenAsync(golden);
+    }
+
+    /// <summary>
+    /// The segmented fields' calendars in the light, dark, and high-contrast themes match their goldens: a field whose calendar is
+    /// open, with the month's icon at the end of each box as a calendar date picker's, and a range with a button on each side (design
+    /// §13.1, "カレンダーのボタン（行 B12a）", "テーマと見本").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app of 760 by 480 drawn by WARP, in "en" and the variant's appearance, of a field of 2000-01-10 10:30 and a range of
+    ///   2000-01-10 10:00 to 2000-01-11 09:00.
+    ///
+    /// Steps:
+    /// - Focus the field's month and press Alt+Down; settle; compare the frame with the golden.
+    ///
+    /// Expected:
+    /// - The frame matches fluent-date-time-calendar-light.png, fluent-date-time-calendar-dark.png, or
+    ///   fluent-date-time-calendar-high-contrast.png.
+    /// </remarks>
+    /// <param name="variant">The variant of the OS's appearance.</param>
+    /// <param name="golden">The golden's file name.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(ThemeVariant.Light, "fluent-date-time-calendar-light.png")]
+    [InlineData(ThemeVariant.Dark, "fluent-date-time-calendar-dark.png")]
+    [InlineData(ThemeVariant.HighContrast, "fluent-date-time-calendar-high-contrast.png")]
+    public async Task DateTimeCalendars_EachVariant_MatchesItsGolden(ThemeVariant variant, string golden)
+    {
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+                Row(
+                        Column(Fluent.DateTimeField(Signal.Create<DateTime?>(new DateTime(2000, 1, 10, 10, 30, 0)))).Width(300),
+                        Fluent.DateTimeRangeField(
+                            Signal.Create<DateTime?>(new DateTime(2000, 1, 10, 10, 0, 0)),
+                            Signal.Create<DateTime?>(new DateTime(2000, 1, 11, 9, 0, 0))
+                        )
+                    )
+                    .Padding(16)
+                    .Gap(24),
+            English(Appearance(variant)) with
+            {
+                Width = 760,
+                Height = 480,
+                Renderer = () => new WarpRenderer(),
+            }
+        );
+        _ = app.PumpAndSettle();
+        _ = app.Focus(app.FindByRole(SemanticsRole.SpinButton)[0]);
+        _ = app.Keyboard.Press(Key.Down, KeyModifiers.Alt);
         _ = app.PumpAndSettle();
 
         await app.MatchesGoldenAsync(golden);

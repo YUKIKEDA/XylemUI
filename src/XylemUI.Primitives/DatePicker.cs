@@ -80,7 +80,7 @@ public static partial class Primitive
             return field.PartKeyContext(PrimitiveKeyBindings.PickerFieldContext).OnClick(Toggle).OnActionsOf<SelectAction>(FieldAction);
         }
 
-        protected override string DialogName(PrimitiveStrings strings) => strings.DatePickerHelpText;
+        protected override string OpeningName(PrimitiveStrings strings) => strings.DatePickerHelpText;
 
         // Opens the popup from the field: the field takes the focus first, so that the popup gives it back to the field when it
         // closes (design §13.1, "開閉").
@@ -91,9 +91,9 @@ public static partial class Primitive
                 return;
             }
 
-            if (!InField(Tree.Focus.Focused) && Tree.Focus.CanFocus(_field))
+            if (!InField(Tree.WindowOfPart(_field).Focus.Focused) && Tree.WindowOfPart(_field).Focus.CanFocus(_field))
             {
-                _ = Tree.Focus.Focus(_field);
+                _ = Tree.WindowOfPart(_field).Focus.Focus(_field);
             }
 
             OpenPopup();
@@ -101,7 +101,7 @@ public static partial class Primitive
 
         protected override PickerColumn[] MakeColumns(LocaleData locale, PrimitiveStrings strings)
         {
-            DateOnly today = DateOnly.FromDateTime(Tree.Time.GetLocalNow().DateTime);
+            DateOnly today = DateOnly.FromDateTime(Tree.WindowOfPart(_field).Time.GetLocalNow().DateTime);
             _min = _options.Min ?? YearsAway(today, -100);
             _max = _options.Max ?? YearsAway(today, 100);
             DateOnly start = _value.Peek() ?? today;
@@ -182,7 +182,7 @@ public static partial class Primitive
 
             // A theme that shares the field among the texts has the row fill the field.
             Element row = Row(texts);
-            return _options.Look?.FieldText is null ? row : ThemeLayout.Grow(row);
+            return _options.Look?.FieldText is null ? row : row.FlexGrow(1).MinWidth(0);
         }
 
         private static PickerPart PartOf(DatePart part) =>

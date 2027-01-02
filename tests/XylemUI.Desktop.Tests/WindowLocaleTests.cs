@@ -261,6 +261,139 @@ public sealed class WindowLocaleTests
     }
 
     /// <summary>
+    /// The layout direction and the language of a text come from the nearest locale, not from what the text holds, from when it is made
+    /// (design §4.12, "The direction of writing").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An app of the locale en. Under the locale "ar", an Arabic text and "abc"; outside it, the same two texts.
+    ///
+    /// Steps:
+    /// - Read the direction and the language of each text as it is made, and again after the app settles.
+    ///
+    /// Expected:
+    /// - Both times, the two under "ar" are right to left in ar, and the two outside are left to right in en.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task TextDirection_IsThatOfTheNearestLocale_FromWhenTheTextIsMade()
+    {
+        string[] held = ["\u0646\u0635", "abc"];
+        var texts = new List<Element>();
+        (bool, bool)[] made = [];
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+            {
+                Element part = Localization.Locale.Provide(Signal.Create(Locale.Parse("ar")), () => Column(Make(), Make()));
+                Element all = Column(part, Make(), Make());
+                made = [.. texts.Select(Read)];
+                return all;
+
+                Element Make()
+                {
+                    texts.Add(Elements.Text(held[texts.Count % 2]));
+                    return texts[^1];
+                }
+            },
+            new HeadlessOptions { SupportedLocales = [CldrLocales.En] }
+        );
+        _ = app.PumpAndSettle();
+
+        (bool, bool)[] expected = [(true, true), (true, true), (false, false), (false, false)];
+        Assert.Equal(expected, made);
+        Assert.Equal(expected, texts.Select(Read));
+
+        static (bool RightToLeft, bool Arabic) Read(Element text)
+        {
+            TextLeaf leaf = text.Tree!.Nodes.GetRef(text.Node).Text!;
+            Assert.Contains(leaf.Style.Language, (TextLanguage[])[TextLanguage.FromTag("ar"), TextLanguage.FromTag("en")]);
+            return (leaf.RightToLeft, leaf.Style.Language == TextLanguage.FromTag("ar"));
+        }
+    }
+
+    /// <summary>
+    /// A locale whose last leaf goes is dropped with its effect, and a change of a locale reaches the leaves made under it alone,
+    /// those given a language of their own included for their direction (design §4.11, "Shaping again", row LC5).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An app that supports en, with the OS's language "en-US": a text of the window's locale, and a list whose rows are each
+    ///   wrapped in a signal of tables of their own, holding the English tables; each row holds a text with no language and a text
+    ///   given the language "ko".
+    ///
+    /// Steps:
+    /// - Show one row and count the locales and the live scopes. Show three rows, then one again, and count them.
+    /// - Set the row's signal to the English tables under the locale "ar".
+    ///
+    /// Expected:
+    /// - Two locales with one row, four with three, and two again with the same live scopes as before: the rows' locales went
+    ///   with their effects.
+    /// - The row's plain text is "ar" and runs right to left; its "ko" text stays "ko" and runs right to left; the window's text
+    ///   stays "en", left to right.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task LocaleOfNoLeaf_IsDropped_AndAChangeReachesItsLeavesAlone()
+    {
+        Signal<IReadOnlyList<int>> rows = Signal.Create<IReadOnlyList<int>>([1]);
+        var tables = new Dictionary<int, Signal<LocaleData>>();
+        var plain = new Dictionary<int, Element>();
+        var korean = new Dictionary<int, Element>();
+        Element window = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+                Column(
+                    window = Elements.Text("w"),
+                    Column()
+                        .For(
+                            rows,
+                            static row => row,
+                            row =>
+                            {
+                                int key = row.Get();
+                                Signal<LocaleData> own = tables[key] = Signal.Create(CldrLocales.En);
+                                return Localization.Provide(own, () =>
+                                    Column(plain[key] = Elements.Text("a"), korean[key] = Elements.Text("b").Language(TextLanguage.FromTag("ko")))
+                                );
+                            }
+                        )
+                ),
+            new HeadlessOptions { SupportedLocales = [CldrLocales.En], SystemLocales = ["en-US"] }
+        );
+        _ = app.PumpAndSettle();
+        (int, int) one = (app.Tree.LocaleCount, Scope.LiveCount);
+        rows.Set([1, 2, 3]);
+        _ = app.PumpAndSettle();
+        int three = app.Tree.LocaleCount;
+        rows.Set([1]);
+        _ = app.PumpAndSettle();
+        (int, int) again = (app.Tree.LocaleCount, Scope.LiveCount);
+
+        tables[1].Set(CldrLocales.En.WithLocale(Locale.Parse("ar")));
+        _ = app.PumpAndSettle();
+
+        Assert.Equal(2, one.Item1);
+        Assert.Equal(4, three);
+        Assert.Equal(one, again);
+        Assert.Equal("ar rtl, ko rtl, en ltr", $"{Of(plain[1])}, {Of(korean[1])}, {Of(window)}");
+
+        string Of(Element text)
+        {
+            TextLeaf leaf = app.Tree.Nodes.GetRef(text.Node).Text!;
+            string direction = leaf.RightToLeft ? "rtl" : "ltr";
+            foreach (string tag in (string[])["en", "ko", "ar"])
+            {
+                if (leaf.Style.Language == TextLanguage.FromTag(tag))
+                {
+                    return $"{tag} {direction}";
+                }
+            }
+
+            return "? " + direction;
+        }
+    }
+
+    /// <summary>
     /// An app that declares no locale formats with the root's tables (design §4.11, "When the app declares nothing"): with the
     /// default options they are <see cref="LocaleData.Root"/> itself, and with an OS language they are the root's under that
     /// language's tag, the locale of the window.

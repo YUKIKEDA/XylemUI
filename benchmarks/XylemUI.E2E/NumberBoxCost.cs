@@ -138,7 +138,7 @@ internal static class NumberBoxCost
             _input.SetActive(true);
             _frames.Resize(new Size(420, 360), 1);
             _frames.RunFrame();
-            _ = _tree.Focus.Focus(_field);
+            _ = _tree.MainWindow.Focus.Focus(_field);
             _frames.RunFrame();
         }
 
@@ -286,7 +286,7 @@ internal static class NumberBoxCost
     {
         public void Draw(ReadOnlySpan<DisplayList> lists, Color clearColor, GlyphAtlas atlas, TextureCache images) { }
 
-        public void Present() { }
+        public PresentResult Present() => PresentResult.Shown;
     }
 
     private sealed class NoPlatform : IPointerPlatform

@@ -5,8 +5,8 @@ namespace XylemUI;
 /// </content>
 internal sealed partial class UiTree
 {
-    // The boxes and their states, and the boxes whose last layout changed what the next batch writes, in an object of their own: few
-    // boxes have one (as the accessibility tables, docs/benchmarks/p02g.md).
+    // The boxes and their states, in an object of their own: few boxes
+    // have one (as the accessibility tables, docs/benchmarks/p02g.md).
     private readonly OverflowRows _overflowRows = new();
 
     /// <summary>
@@ -50,6 +50,20 @@ internal sealed partial class UiTree
         ref UiNode n = ref Nodes.GetRef(node);
         if (state.Tree is { } previousTree && previousTree.Nodes.IsAlive(state.Node) && (previousTree != this || state.Node != node))
         {
+            // Noted before the clear, which detaches the state.
+            if (KeptSignals.IsActive)
+            {
+                NodeHandle row = state.Node;
+                OverflowFrom side = state.From;
+                HotReloadKeys.NoteMove(() =>
+                {
+                    if (previousTree.Nodes.IsAlive(row))
+                    {
+                        previousTree.SetOverflowRow(row, state, side);
+                    }
+                });
+            }
+
             previousTree.ClearOverflowRow(state.Node);
         }
 
@@ -148,6 +162,19 @@ internal sealed partial class UiTree
     {
         if (state.Tree is { } previousTree && (previousTree != this || state.Node != node))
         {
+            // Noted before the clear, which detaches the state.
+            if (KeptSignals.IsActive && previousTree.Nodes.IsAlive(state.Node))
+            {
+                NodeHandle from = state.Node;
+                HotReloadKeys.NoteMove(() =>
+                {
+                    if (previousTree.Nodes.IsAlive(from))
+                    {
+                        previousTree.SetOverflowItemState(from, state);
+                    }
+                });
+            }
+
             previousTree.ClearOverflowItemState(state.Node, state);
         }
 
@@ -184,12 +211,12 @@ internal sealed partial class UiTree
     {
         if (OverflowEntryOf(node)?.State is { } state)
         {
-            _overflowRows.Left.Add(state);
+            WindowOf(node).Rows.OverflowLeft.Add(state);
         }
     }
 
     /// <summary>
-    /// Notes what the layout of a box that hides its children gave it, for <see cref="PublishOverflow"/>: the number of hidden
+    /// Notes what the layout of a box that hides its children gave it, for <see cref="PublishOverflow(UiWindow)"/>: the number of hidden
     /// children, and whether a child was hidden or shown. Called by the layout pass, which writes no signal.
     /// </summary>
     /// <param name="node">The box.</param>
@@ -207,19 +234,25 @@ internal sealed partial class UiTree
         if (!state.Queued && (changed || hidden != state.HiddenCountValue))
         {
             state.Queued = true;
-            _overflowRows.Laid.Add(node);
+            MarkRows(node).OverflowLaid.Add(node);
         }
     }
+
+    /// <summary>
+    /// Writes what the last layout hid in the main window, as the tests and the benchmarks do.
+    /// </summary>
+    internal void PublishOverflow() => PublishOverflow(MainWindow);
 
     /// <summary>
     /// Writes, in one batch after the layout pass, the number of hidden children of each box whose layout changed it (design §3.4.1),
     /// and moves the focus out of a child the layout hid: from an item to the box's button, from the button to the item shown nearest it, or
     /// nowhere when neither can take it (design §13.1, "The overflow"). The actions that read the order of Tab read it again.
     /// </summary>
-    internal void PublishOverflow()
+    /// <param name="window">The window, whose boxes alone are written.</param>
+    internal void PublishOverflow(UiWindow window)
     {
-        List<NodeHandle> laid = _overflowRows.Laid;
-        List<OverflowItemState> left = _overflowRows.Left;
+        List<NodeHandle> laid = window.Rows.OverflowLaid;
+        List<OverflowItemState> left = window.Rows.OverflowLeft;
         if (laid.Count == 0 && left.Count == 0)
         {
             return;
@@ -260,7 +293,7 @@ internal sealed partial class UiTree
             left.Clear();
             if (orderChanged)
             {
-                Actions.OrderChanged();
+                window.Actions.OrderChanged();
             }
         }
         finally
@@ -329,7 +362,8 @@ internal sealed partial class UiTree
     // the child loses it.
     private void MoveFocusOutOfHidden(NodeHandle row)
     {
-        NodeHandle focused = Focus.Focused;
+        FocusManager focus = WindowOf(row).Focus;
+        NodeHandle focused = focus.Focused;
         if (!Nodes.IsAlive(focused))
         {
             return;
@@ -351,7 +385,7 @@ internal sealed partial class UiTree
             for (NodeHandle c = Nodes.GetRef(row).FirstChild; !c.IsNone; c = Nodes.GetRef(c).NextSibling)
             {
                 ref UiNode button = ref Nodes.GetRef(c);
-                if (button.IsOverflowButton && !button.HidesSubtree && (Focus.Focus(c) || Focus.FocusFirstIn(c) || Focus.FocusAnyIn(c)))
+                if (button.IsOverflowButton && !button.HidesSubtree && (focus.Focus(c) || focus.FocusFirstIn(c) || focus.FocusAnyIn(c)))
                 {
                     return;
                 }
@@ -362,7 +396,7 @@ internal sealed partial class UiTree
             for (NodeHandle c = Nodes.GetRef(row).FirstChild; !c.IsNone; c = Nodes.GetRef(c).NextSibling)
             {
                 ref UiNode item = ref Nodes.GetRef(c);
-                if (!item.IsOverflowButton && !item.HidesSubtree && (Focus.Focus(c) || Focus.FocusFirstIn(c) || Focus.FocusAnyIn(c)))
+                if (!item.IsOverflowButton && !item.HidesSubtree && (focus.Focus(c) || focus.FocusFirstIn(c) || focus.FocusAnyIn(c)))
                 {
                     return;
                 }
@@ -389,7 +423,7 @@ internal sealed partial class UiTree
                     break;
                 }
 
-                if (Focus.Focus(last) || Focus.FocusFirstIn(last) || Focus.FocusAnyIn(last))
+                if (focus.Focus(last) || focus.FocusFirstIn(last) || focus.FocusAnyIn(last))
                 {
                     return;
                 }
@@ -398,7 +432,7 @@ internal sealed partial class UiTree
             }
         }
 
-        Focus.Lose(child);
+        focus.Lose(child);
     }
 
     // Takes the box's state away when the state moves to another box.
@@ -423,9 +457,9 @@ internal sealed partial class UiTree
             c.OverflowHidden = false;
         }
 
-        if (AccessibilityActive)
+        if (WindowOf(in n).MadeAccessibility is { IsActive: true } accessibility)
         {
-            Accessibility.MarkChildren(node);
+            accessibility.MarkChildren(node);
         }
 
         Invalidation.MarkStages(this, node, DirtyFlags.Layout);
@@ -454,13 +488,8 @@ internal sealed partial class UiTree
     {
         public Dictionary<NodeHandle, OverflowState> States { get; } = [];
 
-        public List<NodeHandle> Laid { get; } = [];
-
         // The entries of the nodes that set a priority, a state, or the mark of a separator (UiNode.HasOverflowEntry).
         public Dictionary<NodeHandle, OverflowEntry> Items { get; } = [];
-
-        // The states of the nodes that left a box while it hid them, written in the next batch.
-        public List<OverflowItemState> Left { get; } = [];
     }
 
     // What a node set for the box above it beside the marks of its flags.

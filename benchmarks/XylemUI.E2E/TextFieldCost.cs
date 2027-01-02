@@ -157,11 +157,11 @@ internal static partial class TextFieldCost
             if (withIme)
             {
                 _ime = new BenchIme();
-                _tree.SetTextInput(_ime);
+                _tree.MainWindow.SetTextInput(_ime);
             }
 
             _input.SetActive(true);
-            if (!_tree.Focus.Focus(field))
+            if (!_tree.MainWindow.Focus.Focus(field))
             {
                 throw new InvalidOperationException("The text field did not take the focus.");
             }
@@ -412,7 +412,7 @@ internal static partial class TextFieldCost
     {
         public void Draw(ReadOnlySpan<DisplayList> lists, Color clearColor, GlyphAtlas atlas, TextureCache images) { }
 
-        public void Present() { }
+        public PresentResult Present() => PresentResult.Shown;
     }
 
     private sealed class NoPlatform : IPointerPlatform

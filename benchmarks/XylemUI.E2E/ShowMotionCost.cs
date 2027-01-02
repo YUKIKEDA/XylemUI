@@ -157,7 +157,7 @@ internal static class ShowMotionCost
 
             _counting = false;
             Array.Sort(draws);
-            return (draws[Samples / 2], StageBytes, _tree.Animations.Count > 0);
+            return (draws[Samples / 2], StageBytes, _tree.MainWindow.Animations.Count > 0);
         }
 
         public void Dispose()
@@ -221,7 +221,7 @@ internal static class ShowMotionCost
         {
             _time.Now += TimeSpan.FromMilliseconds(16);
             long first = _counting ? GC.GetAllocatedBytesForCurrentThread() : 0;
-            _tree.Animations.Tick(_time.Now);
+            _tree.MainWindow.Animations.Tick(_time.Now);
             long ticked = _counting ? GC.GetAllocatedBytesForCurrentThread() : 0;
             LayoutEngine.RunLayoutPass(_tree);
             long laidOut = _counting ? GC.GetAllocatedBytesForCurrentThread() : 0;
@@ -255,7 +255,7 @@ internal static class ShowMotionCost
     {
         public void Draw(ReadOnlySpan<DisplayList> lists, Color clearColor, GlyphAtlas atlas, TextureCache images) { }
 
-        public void Present() { }
+        public PresentResult Present() => PresentResult.Shown;
     }
 
     private sealed class NoScheduler : IFrameScheduler

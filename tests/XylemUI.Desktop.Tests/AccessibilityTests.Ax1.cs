@@ -11,12 +11,12 @@ namespace XylemUI.Desktop.Tests;
 public sealed partial class AccessibilityTests
 {
     /// <summary>
-    /// Each role row AX1 adds takes its name from its content, holds no child, or holds its content as children, as the table of
-    /// roles says.
+    /// Each role added after Separator (row AX1's, and row DV4's Blockquote) takes its name from its content, holds no child, or holds
+    /// its content as children, as the table of roles says.
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A column of a box for each of the 41 roles added after Separator, each holding a text "inner".
+    /// - A column of a box for each of the 42 roles added after Separator, each holding a text "inner".
     ///
     /// Steps:
     /// - Read each box's node: its name and its children.
@@ -66,7 +66,7 @@ public sealed partial class AccessibilityTests
         _ = app.PumpAndSettle();
         AccessibilityTree tree = app.AccessibilityTree();
 
-        Assert.Equal(41, added.Length);
+        Assert.Equal(42, added.Length);
         foreach (SemanticsRole role in added)
         {
             AccessibilityNode node = tree.Find(boxes[role].Node)!;
@@ -692,12 +692,12 @@ public sealed partial class AccessibilityTests
         open.Set(true);
         _ = app.PumpAndSettle();
         var bridge = new Recorder();
-        app.Tree.Accessibility.Bridge = bridge;
+        app.Tree.MainWindow.Accessibility.Bridge = bridge;
 
         active.Set(first);
         _ = app.PumpAndSettle();
         AccessibilityChange change = Assert.Single(bridge.Changes);
-        int refreshed = app.Tree.Accessibility.LastRefreshed;
+        int refreshed = app.Tree.MainWindow.Accessibility.LastRefreshed;
         Element atFirst = app.AccessibilityOf(anchor).ActiveDescendant;
         active.Set(second);
         _ = app.PumpAndSettle();
@@ -705,7 +705,7 @@ public sealed partial class AccessibilityTests
         active.Set(default);
         _ = app.PumpAndSettle();
 
-        Assert.Equal((app.Tree.Accessibility.Find(anchor.Node)!.Id, AccessibilityChangeKind.Updated), (change.Id, change.Kind));
+        Assert.Equal((app.Tree.MainWindow.Accessibility.Find(anchor.Node)!.Id, AccessibilityChangeKind.Updated), (change.Id, change.Kind));
         Assert.Equal(1, refreshed);
         Assert.Equal((first, second), (atFirst, atSecond));
         Assert.True(app.AccessibilityOf(anchor).ActiveDescendant.IsNone);
@@ -734,14 +734,14 @@ public sealed partial class AccessibilityTests
         _ = app.PumpAndSettle();
         _ = app.AccessibilityTree();
         var bridge = new Recorder();
-        app.Tree.Accessibility.Bridge = bridge;
-        AccessibilityNodeId id = app.Tree.Accessibility.Find(spin.Node)!.Id;
+        app.Tree.MainWindow.Accessibility.Bridge = bridge;
+        AccessibilityNodeId id = app.Tree.MainWindow.Accessibility.Find(spin.Node)!.Id;
 
         ScopeHandle scope = Scope.Create(() => spin.OnIncrement(() => { }));
-        int marks = app.Tree.Accessibility.MarkedCount;
+        int marks = app.Tree.MainWindow.Accessibility.MarkedCount;
         _ = app.PumpAndSettle();
         (int, AccessibilityNodeId, bool) added = (
-            app.Tree.Accessibility.LastRefreshed,
+            app.Tree.MainWindow.Accessibility.LastRefreshed,
             Assert.Single(bridge.Changes).Id,
             (app.AccessibilityOf(spin).States & SemanticsStates.ReadOnly) != 0
         );
@@ -751,7 +751,7 @@ public sealed partial class AccessibilityTests
 
         Assert.Equal(1, marks);
         Assert.Equal((1, id, false), added);
-        Assert.Equal((1, id), (app.Tree.Accessibility.LastRefreshed, Assert.Single(bridge.Changes).Id));
+        Assert.Equal((1, id), (app.Tree.MainWindow.Accessibility.LastRefreshed, Assert.Single(bridge.Changes).Id));
         Assert.True((app.AccessibilityOf(spin).States & SemanticsStates.ReadOnly) != 0);
     }
 

@@ -50,6 +50,7 @@ Buffer<float4> Brushes : register(t4);
 Texture2D<float4> Layer : register(t5);
 Buffer<float4> States : register(t6);
 Texture2D<float4> Image : register(t7);
+Buffer<float4> Edges : register(t8);
 SamplerState Trilinear : register(s0);
 // A shader compiled with FADED (D3D11Renderer's faded variants) takes the opacity of a group that gave it to its children
 // (row R4c): a shape multiplies its color by the opacity in its sixth row, and a gradient on a line or text by the instance
@@ -192,13 +193,10 @@ float3 OklabToLinear(float3 lab)
         -0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s);
 }
 float Noise(float2 p) { return frac(sin(dot(p, float2(12.9898, 78.233))) * 43758.5453); }
-// A gradient's premultiplied sRGB color at p in box: header rows (kind, space, stops, angle) and (center, radius), then a
-// premultiplied color and an offset per stop.
-float4 GradientColor(int row, float2 p, float4 box)
+// The premultiplied sRGB color at p in box of the gradient at row: header rows head (kind, space, stops, angle) and shape
+// (center, radius, share), then a premultiplied color and an offset per stop. The kind is given apart (see PaintColor).
+float4 OneGradient(int row, float4 head, float4 shape, int kind, float2 p, float4 box)
 {
-    float4 head = Brushes.Load(row);
-    float4 shape = Brushes.Load(row + 1);
-    int kind = int(head.x);
     int count = int(head.z);
     float2 center = box.xy + shape.xy * box.zw;
     float2 d = p - center;
@@ -240,8 +238,35 @@ float4 GradientColor(int row, float2 p, float4 box)
     {
         color = float4(LinearToSrgb(saturate(OklabToLinear(color.rgb / color.a))) * color.a, color.a);
     }
+    return color;
+}
+float4 Dithered(float4 color, float2 p)
+{
     float dither = (Noise(p) - Noise(p + 17.3)) / 255;
     return float4(clamp(color.rgb + dither * color.a, 0, color.a), color.a);
+}
+// The color of a curve's or a text's brush, which is one gradient.
+float4 GradientColor(int row, float2 p, float4 box)
+{
+    float4 head = Brushes.Load(row);
+    return Dithered(OneGradient(row, head, Brushes.Load(row + 1), int(head.x), p, box), p);
+}
+// The color of a shape's fill or border: a gradient, or the gradients of a transition (row AN2), one after another, each times
+// its share. A gradient with another after it has 3 added to its kind. The loop ends in its middle: the compiler writes the body
+// of a do loop twice, which makes the shader 7 KB longer (docs/benchmarks/an2-gradient-transitions.md).
+float4 PaintColor(int row, float2 p, float4 box)
+{
+    float4 color = 0;
+    [loop] for (;;)
+    {
+        float4 head = Brushes.Load(row);
+        float4 shape = Brushes.Load(row + 1);
+        bool more = head.x > 2.5;
+        color += OneGradient(row, head, shape, int(head.x) - (more ? 3 : 0), p, box) * shape.w;
+        if (!more) { break; }
+        row += 2 + 2 * int(head.z);
+    }
+    return Dithered(color, p);
 }
 float4 Premultiply(float4 c) { return float4(c.rgb * c.a, c.a); }
 // The distance past the ends of a dash, `along` (> 0 beyond them) and `across` (from the middle of the line): a flat cap
@@ -464,7 +489,9 @@ float4 PSCurve(VS_OUT input) : SV_Target
         d = SectorDistance(p, geometry, more);
     }
     float alpha = saturate(0.5 - AA(d)) - saturate(0.5 - AA(d) - AA(kind.z > 0 ? kind.z : 1e9));
-    float4 color = kind.y >= 0 ? GradientColor(int(kind.y), p, box) FADE(straight.a) : Premultiply(straight);
+    // A branch, and not `?:`, as in ShapeColor.
+    float4 color = Premultiply(straight);
+    [branch] if (kind.y >= 0) { color = GradientColor(int(kind.y), p, box) FADE(straight.a); }
     return color * alpha CLIPPED;
 }
 // A rounded rectangle, its border, or a shadow (row R4): six rows from `row`, as D3D11Renderer.WriteShape writes them.
@@ -479,14 +506,18 @@ float4 ShapeColor(float2 p, uint row, float4 straight)
     if (kind.x < 1.5)
     {
         float outer = Coverage(p, rect, radii);
-        float4 fill = kind.y >= 0 ? GradientColor(int(kind.y), p, rect) : Premultiply(straight);
+        // With `?:` in place of the two branches, every box with a border works out both gradients at each pixel, a plain one too, and
+        // drops them: the GPU time of plain boxes with a border was 2.4 times as long (docs/benchmarks/an2-gradient-transitions.md).
+        float4 fill = Premultiply(straight);
+        [branch] if (kind.y >= 0) { fill = PaintColor(int(kind.y), p, rect); }
         float4 widths = second;
         if (any(widths > 0))
         {
             float4 inner = float4(rect.xy + widths.xy, rect.zw - widths.xy - widths.zw);
             float4 innerRadii = max(0, radii - float4(max(widths.x, widths.y), max(widths.z, widths.y), max(widths.z, widths.w), max(widths.x, widths.w)));
             float inside = inner.z > 0 && inner.w > 0 ? Coverage(p, inner, innerRadii) : 0;
-            float4 border = kind.z >= 0 ? GradientColor(int(kind.z), p, rect) : Premultiply(borderColor);
+            float4 border = Premultiply(borderColor);
+            [branch] if (kind.z >= 0) { border = PaintColor(int(kind.z), p, rect); }
             // The border lies over the fill, which covers the whole box, as CSS, Flutter, Avalonia, and GPUI draw it
             // (GPUI's over, shaders.hlsl lines 840 to 844): a translucent border shows the fill under it.
             fill = lerp(border + fill * (1 - border.a), fill, inside);
@@ -610,6 +641,234 @@ float4 PSImage(VS_OUT input) : SV_Target
 #endif
     return Image.Sample(Trilinear, lerp(part.xy, part.zw, at)) * alpha CLIPPED;
 }
+// A path painted on the CPU (design §5.0, "Small paths painted once"): the coverage of each pixel, from the grayscale atlas or a texture
+// of its own, on whole pixels in a state too, whose transform it was painted with. Its rows are a path's (below), but the first is the
+// way back from physical pixels to the commands' for the gradient, with its move in the second row after the gradient's row.
+float4 PSPainted(VS_OUT input) : SV_Target
+{
+    STATE_BEGIN(input)
+    float2 p = AT(input);
+    float4 more = Shapes.Load(input.shape + 1);
+#ifdef STATED
+    int2 texel = int2(p - input.rect.xy) + input.atlas.xy;
+    float4 inverse = Shapes.Load(input.shape);
+    p = float2(dot(p, inverse.xz), dot(p, inverse.yw)) + more.yz;
+#else
+    int2 texel = int2(p) + input.atlas.xy;
+#endif
+    float4 color = Premultiply(input.color);
+    [branch] if (more.x >= 0) { color = GradientColor(int(more.x), p, Shapes.Load(input.shape + 2)) * input.color.a; }
+    return color * Atlas.Load(int4(texel, input.atlas.z, 0)) CLIPPED;
+}
+// A path (row R5): one quad for each of its cells of 16 by 16 units, or for a run of cells it covers whole. Three rows from the
+// instance's shape row, as D3D11Renderer.WritePath writes them: the origin of the grid, the size of a unit, and the fill rule
+// plus 2 for a fill without smooth edges; the gradient's row; the gradient's box. The instance has the cell's column, its row, the number of columns, and the turns around
+// the corner its sums start from; the first of its edges, and their number.
+struct PathVertexOut
+{
+    float4 position : SV_Position; nointerpolation float4 color : COLOR; float2 local : LOCAL; nointerpolation int4 cell : CELL;
+    nointerpolation uint shape : SHAPE; nointerpolation uint state : STATE;
+};
+// The corners are computed from whole numbers of cells, so that cells side by side share their corners to the bit and no pixel
+// on their common side is drawn twice or left out. The cells reach a unit past the path, so the quads are not grown.
+#ifdef STATED
+PathVertexOut VSPath(VertexIn input, uint state : STATE, float texelScale : TEXELSCALE)
+#else
+PathVertexOut VSPath(VertexIn input)
+#endif
+{
+    float4 place = Shapes.Load(input.shape);
+    float2 corner = float2(input.vertexId & 1, input.vertexId >> 1);
+    float2 cell = input.rect.xy + corner * float2(input.rect.z, 1);
+    PathVertexOut output;
+    output.local = place.xy + cell * 16 * place.z;
+#ifdef STATED
+    float4 axes = States.Load(state * StateRows);
+    float4 move = States.Load(state * StateRows + 1);
+    float2 target = float2(dot(output.local, axes.xz) + move.x, dot(output.local, axes.yw) + move.y) - TargetOrigin;
+    output.state = state;
+#else
+    float2 target = output.local;
+    output.state = 0;
+#endif
+    output.position = float4(target.x * InverseSize.x * 2 - 1, 1 - target.y * InverseSize.y * 2, 0, 1);
+    uint c = input.color;
+    output.color = float4(c & 0xFF, (c >> 8) & 0xFF, (c >> 16) & 0xFF, c >> 24) / 255.0;
+    output.cell = int4(int(input.rect.x), int(input.atlasOrigin), int(input.page), int(input.rect.w));
+    output.shape = input.shape;
+    return output;
+}
+#ifdef PATH
+// The integral of clamp(v, 0, 1) from 0 to u.
+float PathStep(float u) { return u <= 0 ? 0 : (u < 1 ? u * u * 0.5 : u - 0.5); }
+// One point in each of 32 rows and columns of a pixel: the rows in order, the columns in the order a search found to count a straight
+// edge and a thin band nearest to their areas at every angle (design, "How a path is drawn"). In sixteenths, less a quarter.
+static const float4 PathColumns[8] =
+{
+    float4(6, 0, 10, 4),
+    float4(13, 15.5, 9, 3),
+    float4(6.5, 12.5, 1.5, 10.5),
+    float4(13.5, 8, 2.5, 5.5),
+    float4(11.5, 1, 15, 7),
+    float4(3.5, 9.5, 12, 5),
+    float4(14.5, 0.5, 7.5, 2),
+    float4(11, 4.5, 14, 8.5),
+};
+// An edge of the cell in the pixel's coordinates, and whether it starts or ends on the left side the cell's turns are counted
+// from: PathCells cuts edges exactly there.
+void PathEdge(uint at, float2 corner, float2 unit, float left, out float2 a, out float2 b, out bool enters, out bool leaves)
+{
+    float4 edge = Edges.Load(int(at));
+    enters = edge.x == left && edge.z > left;
+    leaves = edge.z == left && edge.x > left;
+    a = (edge.xy - corner) / unit;
+    b = (edge.zw - corner) / unit;
+}
+// What an edge adds to the turns around four points: the way to a point goes down the cell's left side and then right.
+int4 PathTurns(float2 a, float2 b, float slope, bool enters, bool leaves, float4 x, float4 y)
+{
+    int4 crossed = ((a.y <= y) != (b.y <= y)) && (a.x + (y - a.y) * slope < x);
+    int4 turns = (b.y > a.y ? 1 : -1) * crossed;
+    if (enters) { turns -= int4(y >= a.y); }
+    if (leaves) { turns += int4(y >= b.y); }
+    return turns;
+}
+// How many of the pixel's 32 rows of points are above a height.
+uint PathRows(float y) { return uint(clamp(ceil(y * 32 - 0.5), 0, 32)); }
+uint PathMask(uint rows) { return rows >= 32 ? 0xFFFFFFFF : (1u << rows) - 1; }
+// The share of a pixel inside the path, from the edges of its cell. The mean of the turns around the points of the pixel is a sum
+// of areas, exact for straight edges, and is the share while the turns stay in 0 and 1, or in 0 and -1. That is so when no row
+// of the pixel crosses two edges and the turns around its corners are such; other pixels count 32 points, and use the count
+// when the turns around these are not, corrected by the sum (design, "How a path is drawn").
+float PathCoverage(float2 corner, float2 unit, float left, uint start, uint count, int turns, bool evenOdd, bool aliased)
+{
+    float sum = turns;
+    int4 corners = turns;
+    int middle = turns;
+    uint once = 0;
+    uint twice = 0;
+    float2 a;
+    float2 b;
+    bool enters;
+    bool leaves;
+    uint n;
+    [loop]
+    for (n = 0; n < count; n++)
+    {
+        PathEdge(start + n, corner, unit, left, a, b, enters, leaves);
+        float slope = a.y != b.y ? (b.x - a.x) / (b.y - a.y) : 0;
+        middle += PathTurns(a, b, slope, enters, leaves, 0.5, 0.5).x;
+        if (enters) { sum -= saturate(1 - a.y); }
+        if (leaves) { sum += saturate(1 - b.y); }
+        float y0 = saturate(a.y);
+        float y1 = saturate(b.y);
+        if (y0 != y1)
+        {
+            float x0 = a.x + (y0 - a.y) * slope;
+            float x1 = a.x + (y1 - a.y) * slope;
+            float low = min(x0, x1);
+            float high = max(x0, x1);
+            float share = high - low > 0.001 ? (PathStep(1 - low) - PathStep(1 - high)) / (high - low) : saturate(1 - (low + high) * 0.5);
+            sum += (y1 - y0) * share;
+            if (high > 0 && low < 1)
+            {
+                uint rows = PathMask(PathRows(max(a.y, b.y))) & ~PathMask(PathRows(min(a.y, b.y)));
+                twice |= once & rows;
+                once |= rows;
+            }
+        }
+        corners += PathTurns(a, b, slope, enters, leaves, float4(0, 1, 0, 1), float4(0, 0, 1, 1));
+    }
+    if (aliased) { return (evenOdd ? (middle & 1) : middle) != 0 ? 1 : 0; }
+    int least = min(min(corners.x, corners.y), min(corners.z, corners.w));
+    int most = max(max(corners.x, corners.y), max(corners.z, corners.w));
+    float share = min(abs(sum), 1);
+    [branch]
+    if (twice != 0 || least < -1 || most > 1 || most - least > 1)
+    {
+        int4 around[8];
+        uint k;
+        [unroll] for (k = 0; k < 8; k++) { around[k] = turns; }
+        [loop]
+        for (n = 0; n < count; n++)
+        {
+            PathEdge(start + n, corner, unit, left, a, b, enters, leaves);
+            float slope = a.y != b.y ? (b.x - a.x) / (b.y - a.y) : 0;
+            [branch]
+            if (enters || leaves || (min(a.y, b.y) < 1 && max(a.y, b.y) > 0))
+            {
+                [unroll]
+                for (k = 0; k < 8; k++)
+                {
+                    around[k] += PathTurns(
+                        a, b, slope, enters, leaves, (PathColumns[k] + 0.25) / 16, (float4(0, 1, 2, 3) + 4 * k + 0.5) / 32);
+                }
+            }
+        }
+        int4 lowest = 0;
+        int4 highest = 0;
+        float inside = 0;
+        float3 moments = 0;
+        [unroll]
+        for (k = 0; k < 8; k++)
+        {
+            lowest = min(lowest, around[k]);
+            highest = max(highest, around[k]);
+            float4 within = float4(evenOdd ? (around[k] & 1) != 0 : around[k] != 0);
+            float4 turning = float4(around[k]);
+            inside += dot(within, 1);
+            moments += float3(dot(turning, 1), dot(turning, turning), dot(turning, within));
+        }
+        least = min(min(lowest.x, lowest.y), min(lowest.z, lowest.w));
+        most = max(max(highest.x, highest.y), max(highest.z, highest.w));
+        if (most - least > 1)
+        {
+            // The points' mean of the turns is off from the exact sum by a known amount; what the shares owe of it is the
+            // slope of a line through the points' (turns, inside). Points that all have the same turns have no line, and are right.
+            moments /= 32;
+            inside /= 32;
+            float spread = moments.y - moments.x * moments.x;
+            float slope = spread > 0.001 ? (moments.z - moments.x * inside) / spread : 0;
+            share = saturate(inside + slope * (sum - moments.x));
+        }
+    }
+    return share;
+}
+float4 PSPath(PathVertexOut input) : SV_Target
+{
+#ifdef STATED
+    StatedOut stated = (StatedOut)0;
+    stated.position = input.position;
+    stated.state = input.state;
+    float clip = BeginState(stated);
+    float2 p = input.local;
+#else
+    float2 p = input.position.xy;
+#endif
+    float4 place = Shapes.Load(input.shape);
+    float gradient = Shapes.Load(input.shape + 1).x;
+    float coverage = 1;
+    [branch]
+    if (input.cell.z > 0)
+    {
+        // The size of a pixel in the cell's units, along each of the path's sides: a transform may scale them apart. The cells'
+        // margin holds 1.5 (PathRecord.Span).
+    #ifdef STATED
+        float4 axes = States.Load(input.state * StateRows);
+        float2 unit = min(1 / (float2(length(axes.xy), length(axes.zw)) * place.z), 1.5);
+    #else
+        float2 unit = 1 / place.z;
+    #endif
+        float2 corner = (p - place.xy) / place.z - 0.5 * unit;
+        coverage = PathCoverage(corner, unit, input.cell.x * 16 - 1, uint(input.cell.y), uint(input.cell.z), input.cell.w, (int(place.w) & 1) != 0,
+            place.w >= 2);
+    }
+    // With `?:` in place of the branch, a path of one color works out a gradient at each pixel and drops it (see ShapeColor).
+    float4 color = Premultiply(input.color);
+    [branch] if (gradient >= 0) { color = GradientColor(int(gradient), p, Shapes.Load(input.shape + 2)) * input.color.a; }
+    return color * coverage CLIPPED;
+}
+#endif
 #ifdef STATED
 // The quad of a command in a state: its corners, grown by a physical pixel for the antialiasing of edges the transform
 // turns, through the state's transform. A layer's composite (texelScale 0) is in physical pixels already.
@@ -642,3 +901,50 @@ StatedOut VSStated(VertexIn input, uint state : STATE, float texelScale : TEXELS
     return output;
 }
 #endif
+// A stretched glyph (row T14: the shadows of text, and design §5.0.3, "Text whose scale moves"): an image of the grayscale atlas
+// over a quad of any size, read between its four nearest texels. The place read is kept from the middle of the image's first texel
+// to the middle of its last: a neighbor on the page is not read, and the edge does not fade. The coverage is not corrected for the
+// color, as text's is (design §4.8). The instance's shape holds the image's width in the low 16 bits and its height in the high 16.
+#ifdef STATED
+#define STRETCHED_IN StatedOut
+float2 PlaceIn(StatedOut input) { return (input.local - input.rect.xy) / input.rect.zw; }
+#else
+#define STRETCHED_IN StretchedOut
+struct StretchedOut
+{
+    float4 position : SV_Position; float4 color : COLOR; nointerpolation int4 atlas : ATLAS; nointerpolation uint shape : SHAPE;
+    float2 place : PLACE;
+};
+StretchedOut VSStretched(VertexIn input)
+{
+    float2 corner = float2(input.vertexId & 1, input.vertexId >> 1);
+    float2 pixel = input.rect.xy + corner * input.rect.zw;
+    StretchedOut output;
+    output.position = float4(pixel.x * InverseSize.x * 2 - 1, 1 - pixel.y * InverseSize.y * 2, 0, 1);
+    uint c = input.color;
+    output.color = float4(c & 0xFF, (c >> 8) & 0xFF, (c >> 16) & 0xFF, c >> 24) / 255.0;
+    output.atlas = int4(input.atlasOrigin & 0xFFFF, input.atlasOrigin >> 16, input.page, 0);
+    output.shape = input.shape;
+    output.place = corner;
+    return output;
+}
+float2 PlaceIn(StretchedOut input) { return input.place; }
+#endif
+float ImageTexel(STRETCHED_IN input, int2 texel) { return Atlas.Load(int4(texel + input.atlas.xy, input.atlas.z, 0)); }
+float4 PSStretched(STRETCHED_IN input) : SV_Target
+{
+    STATE_BEGIN(input)
+    float2 size = float2(input.shape & 0xFFFF, input.shape >> 16);
+    float2 t = clamp(PlaceIn(input) * size - 0.5, 0, size - 1);
+    int2 i = int2(t);
+    int2 j = min(i + 1, int2(size) - 1);
+    float2 f = t - i;
+    float top = lerp(ImageTexel(input, i), ImageTexel(input, int2(j.x, i.y)), f.x);
+    float bottom = lerp(ImageTexel(input, int2(i.x, j.y)), ImageTexel(input, j), f.x);
+    float alpha = input.color.a * lerp(top, bottom, f.y);
+#ifdef STATED
+    alpha *= Coverage(input.local, input.rect, 0);
+#endif
+    alpha = alpha CLIPPED;
+    return float4(input.color.rgb * alpha, alpha);
+}

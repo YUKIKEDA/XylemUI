@@ -259,6 +259,69 @@ public sealed class FluentRollingPickerTests
     }
 
     /// <summary>
+    /// A time picker's box ends with the button of a clock, dressed as the Input's icon after its text; a press on the button opens
+    /// the popup, and one on the box between the segments and the button focuses the first segment and opens nothing; a disabled
+    /// picker's box does neither (Issue #2091).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app, light, in "en", of a time picker of 10:30 and a disabled one.
+    ///
+    /// Steps:
+    /// - Pump; read the button's place in its box, its color, and its size. Press the box 60 before its end; read the focus and the
+    ///   popup. Press the button; read the popup; press Esc. Press the disabled box at the same two places; read the focus and the
+    ///   popup.
+    ///
+    /// Expected:
+    /// - The button 20 wide, its end spacingHorizontalMNudge (10) within the border of 1, in colorNeutralForeground3. The hour focused
+    ///   and closed; open; the focus still on the hour and closed.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task TimePicker_ButtonAtTheEnd_AndTheBlankPart()
+    {
+        FluentColors c = FluentTheme.Create(ThemeVariant.Light, Density.Standard, null).Colors;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+                Column(
+                    Row(Fluent.TimePicker(Signal.Create<TimeOnly?>(new TimeOnly(10, 30)))),
+                    Row(Fluent.TimePicker(Signal.Create<TimeOnly?>(null)).Disabled(true))
+                ),
+            English(Light) with
+            {
+                Height = 600,
+            }
+        );
+        _ = app.PumpAndSettle();
+        IReadOnlyList<Element> buttons = app.FindByRole(SemanticsRole.Button);
+        NodeHandle hour = app.FindByRole(SemanticsRole.SpinButton)[0].Node;
+        Rect box = app.Tree.WindowBoxOf(Box(app, hour));
+        Rect disabled = app.Tree.WindowBoxOf(Box(app, app.FindByRole(SemanticsRole.SpinButton)[3].Node));
+        Rect button = app.Tree.WindowBoxOf(buttons[0].Node);
+        void Press(Rect at, float fromEnd)
+        {
+            app.Pointer.Click((int)(at.X + at.Width - fromEnd), (int)(at.Y + (at.Height / 2)));
+            _ = app.PumpAndSettle();
+        }
+
+        bool Opened() => app.FindByRole(SemanticsRole.ListBox).Count > 0;
+
+        Press(box, 60);
+        (NodeHandle focused, bool blank) = (app.Tree.MainWindow.Focus.Focused, Opened());
+        Press(box, 20);
+        bool pressed = Opened();
+        _ = app.Keyboard.Press(Key.Escape);
+        _ = app.PumpAndSettle();
+        Press(disabled, 60);
+        Press(disabled, 20);
+
+        Assert.Equal((20f, 11f), (button.Width, box.X + box.Width - button.X - button.Width));
+        Assert.Equal((Color?)c.ColorNeutralForeground3, VisualOf(app, buttons[0].Node).Foreground);
+        Assert.Equal((hour, false, true), (focused, blank, pressed));
+        Assert.Equal((hour, false), (app.Tree.MainWindow.Focus.Focused, Opened()));
+    }
+
+    /// <summary>
     /// The app's PickerStyle wins over the theme's in the popup: SelectedItem's background is the band's and its foreground the
     /// chosen row's text, and PanelBackground the surface's; its Foreground, the field's box's, leaves the popup's rows as they are.
     /// </summary>
@@ -729,7 +792,7 @@ public sealed class FluentRollingPickerTests
         {
             NodeHandle row = First(app, column.Node);
             walked.Add(app.Tree.PartAccessibilityOf(row)?.Name);
-            app.Tree.Focus.BringIntoView(row);
+            app.Tree.MainWindow.Focus.BringIntoView(row);
             _ = app.PumpAndSettle();
         }
 
@@ -894,7 +957,8 @@ public sealed class FluentRollingPickerTests
     ///
     /// Expected:
     /// - Each read shows one ring, on the stop the focus is on, in the order of the columns, OK, and Cancel: colorStrokeFocus2, 2
-    ///   wide; in high contrast the theme's ring of the OS's colors.
+    ///   wide; in high contrast the theme's ring of the OS's colors, white (the window's text) outside black (the window)
+    ///   (Issue #1814).
     /// - None after the pointer's press.
     /// </remarks>
     /// <param name="variant">The variant of the OS's appearance.</param>
@@ -908,7 +972,7 @@ public sealed class FluentRollingPickerTests
         FluentTheme theme = FluentTheme.Create(variant, Density.Standard, null, appearance.Contrast);
         InnerRing ring =
             variant == ThemeVariant.HighContrast
-                ? new InnerRing(Color.FromRgb(0x263B50), 1, Color.FromRgb(0x8EE3F0))
+                ? new InnerRing(Color.FromRgb(0xFFFFFF), 1, Color.FromRgb(0x000000))
                 : new InnerRing(theme.Colors.ColorStrokeFocus2, 2);
         Element picker = default;
         await using HeadlessApp app = await HeadlessApp.StartAsync(

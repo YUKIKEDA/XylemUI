@@ -1,5 +1,7 @@
 using TerraFX.Interop.DirectX;
 using TerraFX.Interop.Windows;
+using XylemUI.Platform.Windows;
+using XylemUI.Text;
 using static TerraFX.Interop.Windows.Windows;
 
 namespace XylemUI.Rendering.D3D11.Tests;
@@ -15,6 +17,8 @@ public sealed class DeviceRecoveryTests(UiThreadFixture ui)
     private static readonly Color Clear = Color.FromRgb(0x2A2A2A);
     private static readonly Color Red = Color.FromRgb(0xCC2020);
     private static readonly Color Blue = Color.FromRgb(0x2040CC);
+    private static readonly PathGeometry Triangle = PathGeometry.Parse("M6 2L16 2L6 12Z");
+    private static readonly PathGeometry Corner = PathGeometry.Parse("M48 30L60 30L60 44Z");
 
     /// <summary>
     /// A loss in the middle of a frame drops the frame without an exception, and the renderer is made again 0.35 s later on a new
@@ -22,8 +26,8 @@ public sealed class DeviceRecoveryTests(UiThreadFixture ui)
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - An offscreen renderer of the shared device on WARP, with a test clock; it drew a frame of rectangles in a clip and an
-    ///   opacity group.
+    /// - An offscreen renderer of the shared device on WARP, with a test clock; it drew a frame of rectangles and paths, in a clip,
+    ///   in an opacity group, and outside both.
     ///
     /// Steps:
     /// - Read the frame. Make the next checked call fail as on a lost device, and draw the frame. Read the
@@ -59,6 +63,48 @@ public sealed class DeviceRecoveryTests(UiThreadFixture ui)
             Assert.False(renderer.IsLost);
             Assert.Equal((1, 1, 1), (lost, recreated, device.Recoveries));
             Assert.Equal(before, DrawAndRead(renderer, Red));
+        });
+
+    /// <summary>
+    /// A transition between gradients drawn before a loss is drawn the same after it: the shaders of the transitions are made again on
+    /// the new device (row AN2).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An offscreen renderer of the shared device on WARP, with a test clock; it drew a rectangle a quarter of the way from a linear
+    ///   to a radial gradient.
+    ///
+    /// Steps:
+    /// - Read the frame. Lose the device in a frame, advance the clock by 350 ms, draw the frame again, and read it back.
+    ///
+    /// Expected:
+    /// - The frame after equals the frame before.
+    /// </remarks>
+    [Fact]
+    public void LossDuringAGradientTransition_DrawsItTheSameAfterwards() =>
+        ui.Invoke(() =>
+        {
+            var time = new TestTime();
+            using var device = new D3D11SharedDevice(useWarp: true, time);
+            using D3D11Renderer renderer = device.CreateRenderer(0, 64, 48, composed: false);
+            var mix = new GradientMix();
+            mix.Start(ShapeRenderTests.Brush("linear 45"), ShapeRenderTests.Brush("radial"));
+            mix.Move(0.25f);
+            Color[] before = Draw();
+
+            Lose(renderer, DXGI.DXGI_ERROR_DEVICE_HUNG);
+            time.Advance(TimeSpan.FromMilliseconds(350));
+
+            Assert.False(renderer.IsLost);
+            Assert.Equal(before, Draw());
+
+            Color[] Draw()
+            {
+                var list = new DisplayList();
+                list.FillRect(8, 8, 40, 30, mix.Brush, default);
+                renderer.Draw(list, Clear);
+                return renderer.CaptureFrame();
+            }
         });
 
     /// <summary>
@@ -413,7 +459,7 @@ public sealed class DeviceRecoveryTests(UiThreadFixture ui)
     ///
     /// Expected:
     /// - The first check leaves the renderer on WARP. After the second, the renderer is on the hardware with no wait, not lost, and
-    ///   draws the same frame; the device went back once and waits for the adapters no longer. The device on the app's WARP has no
+    ///   draws the same frame; an external surface was told Lost once; the device went back once and waits for the adapters no longer. The device on the app's WARP has no
     ///   event of the adapters.
     /// </remarks>
     [Fact]
@@ -424,10 +470,15 @@ public sealed class DeviceRecoveryTests(UiThreadFixture ui)
             using D3D11Renderer renderer = device.CreateRenderer(0, 64, 48, composed: false);
             Assert.True(renderer.IsWarp);
             Color[] before = DrawAndRead(renderer, Red);
+            ExternalSurface.AddTarget(renderer);
+            using var surface = new ExternalSurface();
+            int told = 0;
+            surface.Lost += () => told++;
             HANDLE adapters = device.AdaptersChangedEvent;
             Assert.NotEqual(HANDLE.NULL, adapters);
             device.AdaptersChanged();
             Assert.True(renderer.IsWarp);
+            Assert.Equal(0, told);
 
             device.CreateHardware = D3D11DeviceResources.CreateWarpAsHardware;
             device.RingAdaptersChangedForTest();
@@ -436,7 +487,8 @@ public sealed class DeviceRecoveryTests(UiThreadFixture ui)
 
             Assert.False(renderer.IsWarp);
             Assert.False(renderer.IsLost);
-            Assert.Equal(1, device.ReturnsToHardware);
+            Assert.Equal((1, 1), (device.ReturnsToHardware, told));
+            ExternalSurface.RemoveTarget(renderer);
             Assert.Equal(HANDLE.NULL, device.AdaptersChangedEvent);
             Assert.Equal(before, DrawAndRead(renderer, Red));
             using var asked = new D3D11SharedDevice(useWarp: true, new TestTime());
@@ -473,6 +525,151 @@ public sealed class DeviceRecoveryTests(UiThreadFixture ui)
             });
         });
 
+    /// <summary>
+    /// The GPU's times go on over a loss with the number of their draw, the dropped one counted too, and a renderer made again after
+    /// the measuring stopped does not start it.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An offscreen renderer of the shared device on WARP, with a test clock, that measures and drew two frames.
+    ///
+    /// Steps:
+    /// - Lose the device in the third frame, and draw a fourth while it is lost. Advance the clock by 350 ms. Draw a fifth, read it
+    ///   back, and wait for its time. Stop measuring, lose the device in a frame, and advance the clock by 350 ms.
+    ///
+    /// Expected:
+    /// - The first time after the loss is that of draw 4, from 0. After the stop, the renderer made again measures nothing.
+    /// </remarks>
+    [Fact]
+    public void MeasureGpu_GoesOnOverALoss_UntilItIsStopped() =>
+        ui.Invoke(() =>
+        {
+            var time = new TestTime();
+            using var device = new D3D11SharedDevice(useWarp: true, time);
+            using D3D11Renderer renderer = device.CreateRenderer(0, 64, 48, composed: false);
+            IRenderTarget target = renderer;
+            target.MeasureGpu(true);
+            _ = DrawAndRead(renderer, Red);
+            _ = DrawAndRead(renderer, Red);
+
+            Lose(renderer, DXGI.DXGI_ERROR_DEVICE_HUNG);
+            renderer.Draw(Frame(Red), Clear);
+            time.Advance(TimeSpan.FromMilliseconds(350));
+            Assert.False(renderer.IsLost);
+            _ = DrawAndRead(renderer, Red);
+            int draw = -1;
+            Assert.True(SpinWait.SpinUntil(() => target.TryReadGpu(out draw, out _), TimeSpan.FromSeconds(10)));
+
+            Assert.Equal(4, draw);
+
+            target.MeasureGpu(false);
+            Lose(renderer, DXGI.DXGI_ERROR_DEVICE_HUNG);
+            time.Advance(TimeSpan.FromMilliseconds(350));
+
+            Assert.False(renderer.IsLost);
+            Assert.False(renderer.MeasuresFrames);
+        });
+
+    /// <summary>
+    /// After a loss, every renderer draws its glyphs right from the one atlas the windows share: the textures made again take the pages
+    /// from the atlas, also those of glyphs that were sent before the loss, and those another renderer's frame rasterized while lost.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Two offscreen renderers of the shared device on WARP, with a test clock, one atlas, and the test font. The first drew "H日", the
+    ///   second "日W".
+    ///
+    /// Steps:
+    /// - Make the next checked call fail, and draw the first's frame. Write a list with the new glyph "語" and draw it with the second,
+    ///   which drops it. Advance the clock by 350 ms. Draw the first's frame with the second and the list of "語" with the first.
+    ///
+    /// Expected:
+    /// - Both frames are equal to those a renderer of the size that was never lost draws from an atlas of its own.
+    /// </remarks>
+    [Fact]
+    public void LossWithASharedAtlas_EveryRendererDrawsItsGlyphsAfter() =>
+        ui.Invoke(() =>
+        {
+            var time = new TestTime();
+            using var device = new D3D11SharedDevice(useWarp: true, time);
+            using D3D11Renderer first = device.CreateRenderer(0, 120, 60, composed: false);
+            using D3D11Renderer second = device.CreateRenderer(0, 120, 60, composed: false);
+            using var alone = D3D11Renderer.CreateOffscreen(120, 60);
+            using var font = new Font(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "Fonts", "XylemUITestSans.ttf")));
+            using var shaper = new TextShaper();
+            using var rasterizer = new DirectWriteGlyphRasterizer();
+            using var atlas = new GlyphAtlas(rasterizer);
+            using var aloneAtlas = new GlyphAtlas(rasterizer);
+            first.Draw(Write(atlas, "H日"), Clear, atlas);
+            second.Draw(Write(atlas, "日W"), Clear, atlas);
+
+            DeviceLossFaults.FailNextCall();
+            first.Draw(Write(atlas, "H日"), Clear, atlas);
+            Assert.True(first.IsLost && second.IsLost);
+            DisplayList written = Write(atlas, "語");
+            second.Draw(written, Clear, atlas);
+            time.Advance(TimeSpan.FromMilliseconds(350));
+            Assert.False(first.IsLost || second.IsLost);
+
+            Assert.Equal(DrawAlone("H日"), Read(second, Write(atlas, "H日")));
+            Assert.Equal(DrawAlone("語"), Read(first, written));
+
+            DisplayList Write(GlyphAtlas glyphs, string text)
+            {
+                glyphs.BeginFrame();
+                var list = new DisplayList();
+                _ = list.DrawText(shaper.Shape(font, text, TextLanguage.FromTag("ja")), font, 32, glyphs, 10, 40, Red);
+                list.ResolveGlyphs(glyphs);
+                return list;
+            }
+
+            Color[] Read(D3D11Renderer renderer, DisplayList list)
+            {
+                renderer.Draw(list, Clear, atlas);
+                return renderer.CaptureFrame();
+            }
+
+            Color[] DrawAlone(string text)
+            {
+                alone.Draw(Write(aloneAtlas, text), Clear, aloneAtlas);
+                return alone.CaptureFrame();
+            }
+        });
+
+    /// <summary>
+    /// A frame read back for the developer tools that finds the loss gives no picture and starts the recovery, and none is given while
+    /// the device is lost.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An offscreen renderer of the shared device on WARP, with a test clock, that drew a frame.
+    ///
+    /// Steps:
+    /// - Make the next checked call fail, and read the frame back; read again. Advance the clock by 350 ms, draw, and read.
+    ///
+    /// Expected:
+    /// - No picture twice, and the renderer is lost. Made again, the picture of the frame.
+    /// </remarks>
+    [Fact]
+    public void ReadBack_FindsTheLoss_AndGivesNoPicture() =>
+        ui.Invoke(() =>
+        {
+            var time = new TestTime();
+            using var device = new D3D11SharedDevice(useWarp: true, time);
+            using D3D11Renderer renderer = device.CreateRenderer(0, 64, 48, composed: false);
+            IRenderTarget target = renderer;
+            Color[] before = DrawAndRead(renderer, Red);
+
+            DeviceLossFaults.FailNextCall();
+            Assert.Null(target.ReadBack(out _, out _));
+            Assert.True(renderer.IsLost);
+            Assert.Null(target.ReadBack(out _, out _));
+            time.Advance(TimeSpan.FromMilliseconds(350));
+
+            _ = DrawAndRead(renderer, Red);
+            Assert.Equal(before, target.ReadBack(out _, out _));
+        });
+
     private static void Lose(D3D11Renderer renderer, int reason)
     {
         DeviceLossFaults.FailNextCall(DXGI.DXGI_ERROR_DEVICE_REMOVED, reason);
@@ -486,18 +683,23 @@ public sealed class DeviceRecoveryTests(UiThreadFixture ui)
         return renderer.CaptureFrame();
     }
 
-    // A 16 x 16 rectangle cut by a clip of its size, and a group at half the opacity of two rectangles.
+    // A 16 x 16 rectangle cut by a clip of its size with a path in it, a group at half the opacity of two rectangles, and a path outside.
     private static DisplayList Frame(Color color)
     {
         var list = new DisplayList();
         list.PushClip(4, 0, 16, 16, default);
         list.FillRect(4, 0, 32, 32, color);
+        list.FillPath(Triangle, Blue);
         list.Pop();
         list.PushOpacity(0.5f);
         list.FillRect(4, 20, 16, 8, color);
         list.FillRect(8, 20, 4, 8, color);
         list.Pop();
         list.FillRect(30, 30, 10, 10, Blue);
+        list.PushTransform(System.Numerics.Matrix3x2.CreateTranslation(24, 0));
+        list.FillPath(Triangle, color);
+        list.Pop();
+        list.FillPath(Corner, color);
         return list;
     }
 }

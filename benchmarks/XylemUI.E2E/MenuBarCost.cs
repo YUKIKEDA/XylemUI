@@ -147,10 +147,10 @@ internal static class MenuBarCost
                 Press(key);
             }
 
-            NodeHandle focused = _tree.Focus.Focused;
+            NodeHandle focused = _tree.MainWindow.Focus.Focused;
             Press(key);
             Check(open);
-            if (_tree.Focus.Focused == focused)
+            if (_tree.MainWindow.Focus.Focused == focused)
             {
                 throw new InvalidOperationException("The key did not move the focus.");
             }
@@ -198,9 +198,9 @@ internal static class MenuBarCost
         // Checks where the focus is: on an item of the bar, or in an open menu; a key that did not get there times nothing.
         private void Check(bool open)
         {
-            NodeHandle focused = _tree.Focus.Focused;
+            NodeHandle focused = _tree.MainWindow.Focus.Focused;
             bool onItem = !focused.IsNone && _tree.Nodes.GetRef(focused).Parent == _bar;
-            bool inMenu = !focused.IsNone && _tree.Popups.PopupContaining(focused) is not null;
+            bool inMenu = !focused.IsNone && _tree.MainWindow.Popups.PopupContaining(focused) is not null;
             if (open ? !inMenu : !onItem)
             {
                 throw new InvalidOperationException("The key did not select the bar or open its menu.");
@@ -212,7 +212,7 @@ internal static class MenuBarCost
     {
         public void Draw(ReadOnlySpan<DisplayList> lists, Color clearColor, GlyphAtlas atlas, TextureCache images) { }
 
-        public void Present() { }
+        public PresentResult Present() => PresentResult.Shown;
     }
 
     private sealed class NoScheduler : IFrameScheduler

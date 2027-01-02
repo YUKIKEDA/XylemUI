@@ -22,6 +22,7 @@ public sealed partial class DisplayList
     /// <param name="color">The text's color.</param>
     /// <param name="coverage">Grayscale, or ClearType where the window allows it.</param>
     /// <param name="aliased">Whether the glyphs are bilevel, because the OS does not smooth fonts.</param>
+    /// <param name="pen">Where the first of the glyphs is from the line's left edge, in logical pixels.</param>
     /// <exception cref="ArgumentException"><paramref name="aliased"/> is set with ClearType coverage, as for DrawText.</exception>
     internal void DrawLine(
         ReadOnlySpan<LaidGlyph> glyphs,
@@ -32,7 +33,8 @@ public sealed partial class DisplayList
         float baseline,
         Color color,
         GlyphCoverage coverage,
-        bool aliased
+        bool aliased,
+        float pen = 0
     )
     {
         if (aliased && coverage == GlyphCoverage.Rgb)
@@ -42,11 +44,11 @@ public sealed partial class DisplayList
 
         if (_mode != 0)
         {
-            DrawLineInScope(glyphs, runs, styles, atlas, x, baseline, color, coverage, aliased);
+            DrawLineInScope(glyphs, runs, styles, atlas, x, baseline, color, coverage, aliased, pen);
         }
         else
         {
-            DrawLine<Outside>(glyphs, runs, styles, atlas, x, baseline, color, coverage, aliased);
+            DrawLine<Outside>(glyphs, runs, styles, atlas, x, baseline, color, coverage, aliased, pen);
         }
     }
 
@@ -60,8 +62,9 @@ public sealed partial class DisplayList
         float baseline,
         Color color,
         GlyphCoverage coverage,
-        bool aliased
-    ) => DrawLine<Inside>(glyphs, runs, styles, atlas, x, baseline, color, coverage, aliased);
+        bool aliased,
+        float pen
+    ) => DrawLine<Inside>(glyphs, runs, styles, atlas, x, baseline, color, coverage, aliased, pen);
 
     // As DrawText<TScope>, with the pen in logical pixels and the font and size taken from each glyph's run and its style.
     private void DrawLine<TScope>(
@@ -73,7 +76,8 @@ public sealed partial class DisplayList
         float baseline,
         Color color,
         GlyphCoverage coverage,
-        bool aliased
+        bool aliased,
+        float pen
     )
         where TScope : struct, IScope
     {
@@ -97,7 +101,6 @@ public sealed partial class DisplayList
         int written = 0;
         int runStart = 0;
         GlyphCoverage runCoverage = coverage;
-        float pen = 0;
         foreach (LaidGlyph laid in glyphs)
         {
             FontRun run = runs[laid.Run];
@@ -147,5 +150,35 @@ public sealed partial class DisplayList
         {
             EndGlyphRun<TScope>(written - runStart, color, runCoverage, -1);
         }
+    }
+
+    /// <summary>
+    /// Gets the edges of the clip in the coordinates a line is drawn at: text beside it need not be drawn (design §5.0, "Glyphs beside
+    /// the clip" and "Lines beside the clip"). Each edge holds two pixels more, for the rounding of a glyph's origin to a pixel and its
+    /// antialiased or ClearType edge, and one for the rounding of the sums.
+    /// </summary>
+    /// <returns>The left, top, right, and bottom edges, in logical pixels: infinite where no clip ends the text.</returns>
+    internal Vector4 ClipOfText()
+    {
+        if (_mode == 0 || !(_textScale > 0))
+        {
+            return NoClip;
+        }
+
+        Vector4 clip = TextClip() + new Vector4(-3, -3, 3, 3) - new Vector4(_shift, _shift.X, _shift.Y);
+        return clip / (Scale * _textScale);
+    }
+
+    // The bounds of the clip in the pixels text is placed in: physical, and inside a transform the text's own.
+    private Vector4 TextClip()
+    {
+        if (!_transformed)
+        {
+            return _clipRect;
+        }
+
+        // An edge without an end stays out of the arithmetic, which would make it not a number.
+        bool ends = float.IsFinite(_clipRect.X) && float.IsFinite(_clipRect.Y) && float.IsFinite(_clipRect.Z) && float.IsFinite(_clipRect.W);
+        return ends && Matrix3x2.Invert(Physical, out Matrix3x2 inverse) ? Bounds(inverse, _clipRect) * _textScale : NoClip;
     }
 }

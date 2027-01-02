@@ -124,6 +124,57 @@ public sealed class PageStackTests
     }
 
     /// <summary>
+    /// The page shown fills the stack's height where the stack has one, as a stack's child does, so that a list in it scrolls; where
+    /// it has none, the stack is as tall as the page (design §13.1, "Stack"; Issue #2003).
+    /// </summary>
+    /// <param name="height">The stack's height; 0 for none.</param>
+    /// <param name="expected">The list's height.</param>
+    /// <remarks>
+    /// Preconditions:
+    /// - Pages "a" and "b", each a list of 100 rows of 20 with no size of its own.
+    ///
+    /// Steps:
+    /// - Read the height of "b"'s list and how far it scrolls. Write the pages "a"; read the same of "a"'s.
+    ///
+    /// Expected:
+    /// - Both times 300, scrolling 1,700, with a height; 2,000, scrolling 0, without one.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(300, 300)]
+    [InlineData(0, 2_000)]
+    public async Task Page_FillsTheStacksHeight_WhereItHasOne(float height, float expected)
+    {
+        Signal<IReadOnlyList<string>> pages = Signal.Create<IReadOnlyList<string>>(Ab);
+        IReadOnlySignal<IReadOnlyList<int>> rows = Signal.Create<IReadOnlyList<int>>([.. Enumerable.Range(0, 100)]);
+        var lists = new Dictionary<string, Element>();
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+        {
+            Element stack = PageStack(
+                pages,
+                static s => s,
+                page =>
+                    lists[page.Get()] = ListBox(
+                        rows,
+                        static i => i,
+                        new SelectionModel<int>(SelectionMode.Single),
+                        static _ => Box().Width(50).Height(20)
+                    )
+            );
+            return Column(height > 0 ? stack.Height(height) : stack.FlexShrink(0));
+        });
+        _ = app.PumpAndSettle();
+        (float, float) Of(string page) => (app.Tree.GetRect(lists[page].Node).Height, app.Tree.ScrollStateOf(lists[page].Node)!.MaxOffset.Get().Y);
+        (float, float) last = Of("b");
+
+        pages.Set(A);
+        _ = app.PumpAndSettle();
+
+        (float, float) full = (expected, 2_000 - expected);
+        Assert.Equal((full, full), (last, Of("a")));
+    }
+
+    /// <summary>
     /// The mouse's first extra button over the stack takes the last page off; with one page left, it goes on to the ancestors.
     /// Another button goes back from no page.
     /// </summary>
@@ -202,7 +253,7 @@ public sealed class PageStackTests
         var keys = new List<string>();
         var mouse = new List<string>();
 
-        _ = app.Tree.Focus.Focus(boxes["i2"].Node);
+        _ = app.Tree.MainWindow.Focus.Focus(boxes["i2"].Node);
         for (int i = 0; i < 2; i++)
         {
             _ = app.Keyboard.Press(Key.Left, KeyModifiers.Alt);
@@ -243,18 +294,18 @@ public sealed class PageStackTests
     public async Task Focus_GoesIntoAPagePushed_AndBackToTheNodeBelow()
     {
         await using Scene scene = await Scene.StartAsync(A);
-        NodeHandle start = scene.App.Tree.Focus.Focused;
+        NodeHandle start = scene.App.Tree.MainWindow.Focus.Focused;
 
         scene.Focus(scene.Y["a"]);
         scene.Pages.Set(Ab);
         _ = scene.App.PumpAndSettle();
-        NodeHandle pushed = scene.App.Tree.Focus.Focused;
+        NodeHandle pushed = scene.App.Tree.MainWindow.Focus.Focused;
         _ = scene.App.Keyboard.Press(Key.Left, KeyModifiers.Alt);
         _ = scene.App.PumpAndSettle();
 
         Assert.True(start.IsNone);
         Assert.Equal(scene.X["b"].Node, pushed);
-        Assert.Equal(scene.Y["a"].Node, scene.App.Tree.Focus.Focused);
+        Assert.Equal(scene.Y["a"].Node, scene.App.Tree.MainWindow.Focus.Focused);
     }
 
     /// <summary>
@@ -628,12 +679,12 @@ public sealed class PageStackTests
 
         scene.Pages.Set(Ab);
         scene.Frames(2);
-        NodeHandle leaving = scene.App.Tree.Focus.Focused;
+        NodeHandle leaving = scene.App.Tree.MainWindow.Focus.Focused;
         scene.Pages.Set(A);
         _ = scene.App.PumpAndSettle();
 
         Assert.Equal(scene.X["b"].Node, leaving);
-        Assert.Equal(scene.Y["a"].Node, scene.App.Tree.Focus.Focused);
+        Assert.Equal(scene.Y["a"].Node, scene.App.Tree.MainWindow.Focus.Focused);
     }
 
     /// <summary>
@@ -1090,7 +1141,7 @@ public sealed class PageStackTests
 
         public float PresenceOf(string k) => App.Tree.Nodes.GetRef(PanelOf(k)).Visual?.Presence ?? 1;
 
-        public void Focus(Element element) => _ = App.Tree.Focus.Focus(element.Node);
+        public void Focus(Element element) => _ = App.Tree.MainWindow.Focus.Focus(element.Node);
 
         public string PagesText() => string.Join(" ", Pages.Get());
 

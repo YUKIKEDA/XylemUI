@@ -121,7 +121,7 @@ internal static class SliderCost
             _input.SetActive(true);
             _frames.Resize(new Size(420, 360), 1);
             _frames.RunFrame();
-            _ = _tree.Focus.Focus(_thumb);
+            _ = _tree.MainWindow.Focus.Focus(_thumb);
             _frames.RunFrame();
             _tree.LayoutRunHook = _ => _layouts++;
         }
@@ -275,7 +275,7 @@ internal static class SliderCost
     {
         public void Draw(ReadOnlySpan<DisplayList> lists, Color clearColor, GlyphAtlas atlas, TextureCache images) { }
 
-        public void Present() { }
+        public PresentResult Present() => PresentResult.Shown;
     }
 
     private sealed class NoScheduler : IFrameScheduler

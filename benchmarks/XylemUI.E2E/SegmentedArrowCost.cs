@@ -125,7 +125,7 @@ internal static class SegmentedArrowCost
         public void Focus(bool multi)
         {
             _arrows = 0;
-            _ = _tree.Focus.Focus(SegmentOf(multi ? _multiTexts : _singleTexts, 0));
+            _ = _tree.MainWindow.Focus.Focus(SegmentOf(multi ? _multiTexts : _singleTexts, 0));
             _scheduler.Run();
         }
 
@@ -143,7 +143,7 @@ internal static class SegmentedArrowCost
         {
             int at = _arrows % Segments.Length;
             NodeHandle[] texts = multi ? _multiTexts : _singleTexts;
-            if (_tree.Focus.Focused != SegmentOf(texts, at))
+            if (_tree.MainWindow.Focus.Focused != SegmentOf(texts, at))
             {
                 throw new InvalidOperationException($"After {_arrows} arrows the focus is not on the segment {Segments[at]}.");
             }
@@ -193,7 +193,7 @@ internal static class SegmentedArrowCost
     {
         public void Draw(ReadOnlySpan<DisplayList> lists, Color clearColor, GlyphAtlas atlas, TextureCache images) { }
 
-        public void Present() { }
+        public PresentResult Present() => PresentResult.Shown;
     }
 
     private sealed class NoPlatform : IPointerPlatform

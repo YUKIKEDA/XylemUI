@@ -169,7 +169,7 @@ public static partial class Primitive
             (_tree, _content, _motion, _part, _parts) = (tree, content, motion, part, parts);
             _maker = Scope.NameOf(Scope.CurrentRef);
             Clip = Column();
-            ref readonly LayoutStyle style = ref tree.Nodes.GetRef(Clip.Node).Layout.Style;
+            ref readonly LayoutStyle style = ref tree.WrittenStyleOf(Clip.Node);
             tree.SetStyle(
                 Clip.Node,
                 style with
@@ -219,7 +219,7 @@ public static partial class Primitive
             float to = open ? 1 : 0;
             _from = _value;
             _to = to;
-            if (first || _motion is null || _tree.Animations.ReduceMotion || _value == to)
+            if (first || _motion is null || _tree.WindowOfPart(_panel).Animations.ReduceMotion || _value == to)
             {
                 Stop();
                 _value = to;
@@ -229,7 +229,7 @@ public static partial class Primitive
             }
 
             _started = false;
-            _tree.Animations.Add(this);
+            _tree.WindowOfPart(_panel).Animations.Add(this);
         }
 
         /// <inheritdoc/>
@@ -259,7 +259,7 @@ public static partial class Primitive
             return false;
         }
 
-        private void Stop() => _tree.Animations.Remove(this);
+        private void Stop() => LeaveClock();
 
         // Writes the factor, and tells the theme's frame of it.
         private void Move(float factor)
@@ -313,7 +313,7 @@ public static partial class Primitive
 
                         Element panel = Box(element);
                         NodeHandle node = panel.Node;
-                        ref readonly LayoutStyle style = ref _tree.Nodes.GetRef(node).Layout.Style;
+                        ref readonly LayoutStyle style = ref _tree.WrittenStyleOf(node);
                         _tree.SetStyle(node, style with { FlexShrink = 0 });
                         _panel = node;
                         UiTree tree = _tree;
@@ -321,7 +321,7 @@ public static partial class Primitive
                         {
                             if (tree.Nodes.IsAlive(node))
                             {
-                                tree.Focus.Lose(node);
+                                tree.WindowOfPart(node).Focus.Lose(node);
                                 tree.DetachChildren(node);
                             }
                         });
@@ -342,7 +342,7 @@ public static partial class Primitive
 
         private void SetHidden(bool hidden)
         {
-            LayoutStyle style = _tree.Nodes.GetRef(Clip.Node).Layout.Style;
+            LayoutStyle style = _tree.WrittenStyleOf(Clip.Node);
             if (style.Hidden != hidden)
             {
                 _tree.SetStyle(Clip.Node, style with { Hidden = hidden });

@@ -90,6 +90,7 @@ public sealed partial class Win32PlatformWindowTests(UiThreadFixture ui)
                     return counting = new CountingTarget(target);
                 },
             };
+            using var atlas = new GlyphAtlas(app.CreateRasterizer, threads: 1);
             using var core = new WindowCore(null, app.Settings, app.Clipboard, null, null, null);
             var spec = new WindowSpec
             {
@@ -98,7 +99,7 @@ public sealed partial class Win32PlatformWindowTests(UiThreadFixture ui)
                 Height = 100,
             };
             var window = (Win32PlatformWindow)app.OpenWindow(core, spec);
-            core.Connect(window, new GlyphAtlas(app.CreateRasterizer, threads: 1), Color.FromRgb(0xFFFFFF));
+            core.Connect(window, atlas, Color.FromRgb(0xFFFFFF));
             window.Attach();
             (int width, int height) = window.ClientSize;
             float scale = window.ScaleFactor;
@@ -144,9 +145,9 @@ public sealed partial class Win32PlatformWindowTests(UiThreadFixture ui)
             {
                 Win32Window native = window.Window;
                 _ = SendMessageW(native.Hwnd, WM.WM_ACTIVATE, WA_ACTIVE, 0);
-                bool activeAfterFirst = core.Tree.Focus.IsWindowActive;
+                bool activeAfterFirst = core.Tree.MainWindow.Focus.IsWindowActive;
                 _ = SendMessageW(native.Hwnd, WM.WM_ACTIVATE, WA_INACTIVE, 0);
-                bool activeAfterSecond = core.Tree.Focus.IsWindowActive;
+                bool activeAfterSecond = core.Tree.MainWindow.Focus.IsWindowActive;
                 window.Frames.CancelFrame();
                 native.GestureFrameNeeded!();
                 bool frameAsked = window.Frames.HasPendingFrame;
@@ -157,7 +158,7 @@ public sealed partial class Win32PlatformWindowTests(UiThreadFixture ui)
                 Assert.Same(core.Input, native.TextInputReceived!.Target);
                 Assert.Same(core.Input, native.ExternalDrops);
                 Assert.Same(core.Input, native.Accessibility!.Input);
-                Assert.Same(window.TextInput, core.Tree.TextInput);
+                Assert.Same(window.TextInput, core.Tree.MainWindow.TextInput);
                 Assert.True(activeAfterFirst);
                 Assert.False(activeAfterSecond);
                 Assert.True(frameAsked);
@@ -246,6 +247,49 @@ public sealed partial class Win32PlatformWindowTests(UiThreadFixture ui)
 
                 Assert.Equal(hiddenPresents, core.Frames.PresentCount);
                 Assert.Equal(1, waits);
+            }
+        });
+
+    /// <summary>
+    /// The wait for the composition after a resize is outside every run of the app's code (design §12.6): the UI thread waits for DWM in
+    /// it, for up to a refresh.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A core mounted in a hidden window on WARP, with a box, whose runs are timed; no loop runs. The wait replaced by one that notes
+    ///   the kind of the run that goes on.
+    ///
+    /// Steps:
+    /// - Resize the window with <c>SetWindowPos</c> inside a run of the window's kind, as <c>WM_SIZE</c> comes from the OS.
+    ///
+    /// Expected:
+    /// - No run goes on in the wait, and the window's goes on after it.
+    /// </remarks>
+    [Fact]
+    public void SizeChange_WaitsOutsideEveryRun() =>
+        ui.Invoke(() =>
+        {
+            (WindowCore core, Win32PlatformWindow window, Win32PlatformSettings hostSettings) = Open(Elements.Box);
+            using (hostSettings)
+            using (core)
+            {
+                UiWork? before = UiWork.Current;
+                List<WorkKind> waiting = [];
+                try
+                {
+                    UiWork.Current = new UiWork();
+                    window.WaitForComposition = () => waiting.Add(UiWork.Pause());
+                    Assert.True(UiWork.Begin(WorkKind.Window));
+
+                    Assert.True(SetWindowPos(window.Window.Hwnd, HWND.NULL, 0, 0, 360, 240, ResizeFlags));
+
+                    Assert.Equal([WorkKind.None], waiting);
+                    Assert.Equal(WorkKind.Window, UiWork.Pause());
+                }
+                finally
+                {
+                    UiWork.Current = before;
+                }
             }
         });
 
@@ -397,7 +441,7 @@ public sealed partial class Win32PlatformWindowTests(UiThreadFixture ui)
                 using (hostSettings)
                 using (core)
                 {
-                    bool reducedBefore = core.Tree.Animations.ReduceMotion;
+                    bool reducedBefore = core.Tree.MainWindow.Animations.ReduceMotion;
                     TextEditingSettings editingBefore = core.Tree.TextEditing;
                     rendering = TextRenderingParameters.Default with { Gamma = 2.2f };
                     reduces = false;
@@ -411,7 +455,7 @@ public sealed partial class Win32PlatformWindowTests(UiThreadFixture ui)
                     Assert.Equal(3f, editingBefore.CaretWidth);
                     Assert.Equal(rendering, window.Renderer.TextRendering);
                     Assert.Equal(rendering, core.Frames.TextRendering);
-                    Assert.False(core.Tree.Animations.ReduceMotion);
+                    Assert.False(core.Tree.MainWindow.Animations.ReduceMotion);
                     Assert.Equal(4f, core.Tree.TextEditing.CaretWidth);
                     Assert.Equal(["ja", "en"], seen);
                     Assert.Equal([true, false], forms);
@@ -568,13 +612,13 @@ public sealed partial class Win32PlatformWindowTests(UiThreadFixture ui)
             native.Closed += (_, _) =>
             {
                 destroyed++;
-                inputMethodAtDestroy = core.Tree.TextInput;
+                inputMethodAtDestroy = core.Tree.MainWindow.TextInput;
                 providerAtDestroy = native.Accessibility;
                 waitedAtDestroy = window.Frames.WaitHandle;
                 clocksAtDestroy = Win32MessageLoop.Clocks.Count;
             };
 
-            bool hadBoth = core.Tree.TextInput is not null && native.Accessibility is not null;
+            bool hadBoth = core.Tree.MainWindow.TextInput is not null && native.Accessibility is not null;
 
             core.Dispose();
             hostSettings.Dispose();
@@ -595,7 +639,7 @@ public sealed partial class Win32PlatformWindowTests(UiThreadFixture ui)
             Assert.Null(native.ExternalDrops);
             Assert.Null(native.Accessibility);
             Assert.False(native.IsAlive);
-            Assert.Null(core.Tree.TextInput);
+            Assert.Null(core.Tree.MainWindow.TextInput);
         });
 
     /// <summary>
@@ -724,24 +768,25 @@ public sealed partial class Win32PlatformWindowTests(UiThreadFixture ui)
         try
         {
             var window = new Win32PlatformWindow(core, settings, "host window", 200, 100, titleBar: titleBar);
-            GlyphAtlas atlas;
-            try
-            {
-                atlas = new GlyphAtlas(static () => new DirectWriteGlyphRasterizer(), threads: 1);
-            }
-            catch
-            {
-                // Not yet the core's: it owns the window from Connect on, as in XylemApp.OpenWindow.
-                window.Dispose();
-                throw;
-            }
-
+            var atlas = new GlyphAtlas(static () => new DirectWriteGlyphRasterizer(), threads: 1);
             core.Connect(window, atlas, Color.FromRgb(0xFFFFFF));
             window.Attach();
             (int width, int height) = window.ClientSize;
             float scale = window.ScaleFactor;
             var size = new Size(width / scale, height / scale);
-            core.Mount(root, wrapper, settings.Appearance, "Win32PlatformWindowTests", size, scale);
+            core.Mount(
+                () =>
+                {
+                    // The caller holds the core alone: the atlas goes with its root, after which it draws nothing.
+                    Scope.OnCleanup(atlas.Dispose);
+                    return root();
+                },
+                wrapper,
+                settings.Appearance,
+                "Win32PlatformWindowTests",
+                size,
+                scale
+            );
             window.RootMounted();
             return (core, window, settings);
         }
@@ -769,10 +814,12 @@ public sealed partial class Win32PlatformWindowTests(UiThreadFixture ui)
         public void CaptureInto(DisplayList list, ImageHandle image, Color clearColor, GlyphAtlas atlas, TextureCache images) =>
             inner.CaptureInto(list, image, clearColor, atlas, images);
 
-        public void Present()
+        public nint LastFrameDoneEvent => inner.LastFrameDoneEvent;
+
+        public PresentResult Present()
         {
             Presents++;
-            inner.Present();
+            return inner.Present();
         }
     }
 

@@ -8,14 +8,15 @@ internal static partial class LayoutEngine
     // with it in the same pass. A comparison that throws counts as a difference.
     private static void CompareContentChange(UiTree tree, NodeHandle handle)
     {
-        int index = tree.FindContentSnapshot(handle);
+        UiWindow window = tree.WindowOf(handle);
+        int index = window.FindContentSnapshot(handle);
         if (index < 0)
         {
             return;
         }
 
-        ContentSnapshot snapshot = tree.ContentSnapshots[index];
-        tree.RemoveContentSnapshotAt(index);
+        ContentSnapshot snapshot = window.ContentSnapshots[index];
+        window.RemoveContentSnapshotAt(index);
         bool same = false;
         try
         {
@@ -94,14 +95,14 @@ internal static partial class LayoutEngine
 
         if (hasIntrinsicWidths)
         {
-            if (kept.TryGetAnyHeightWidths(out IntrinsicWidths any) && !SameWidths(ComputeIntrinsicWidths(tree, handle, float.NaN), any))
+            if (kept.TryGetAnyHeightWidths(out IntrinsicWidths any) && !SameWidths(IntrinsicWidthsOf(tree, handle, float.NaN), any))
             {
                 return false;
             }
 
             if (
                 kept.TryGetAtHeightWidths(out float knownHeight, out IntrinsicWidths atHeight)
-                && !SameWidths(ComputeIntrinsicWidths(tree, handle, knownHeight), atHeight)
+                && !SameWidths(IntrinsicWidthsOf(tree, handle, knownHeight), atHeight)
             )
             {
                 return false;

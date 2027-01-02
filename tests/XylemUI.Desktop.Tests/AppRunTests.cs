@@ -13,7 +13,7 @@ namespace XylemUI.Desktop.Tests;
 // themselves are checked on headless windows (AppWindowsTests, WindowPlacementTests); here is what only the OS's messages show. The
 // tests open windows on screen.
 [Collection(UiThreadGroup.Name)]
-public sealed class AppRunTests(UiThreadFixture ui)
+public sealed partial class AppRunTests(UiThreadFixture ui)
 {
     private static readonly WindowOptions Small = new("AppRunTests", 320, 200);
 
@@ -221,7 +221,7 @@ public sealed class AppRunTests(UiThreadFixture ui)
                             .On(FocusEventKind.FocusOut, EventPhase.Bubble, (in FocusEvent _) => Log(name + " out")),
                     Small
                 );
-                Assert.True(handle.Core.Tree.Focus.Focus(box.Node));
+                Assert.True(handle.Core.Tree.MainWindow.Focus.Focus(box.Node));
                 return handle;
             }
 
@@ -257,7 +257,7 @@ public sealed class AppRunTests(UiThreadFixture ui)
                         Signal<string> text = texts[i];
                         Element field = default;
                         windows[i] = XylemApp.OpenWindow(() => field = TextField(text).Width(200), Small);
-                        Assert.True(windows[i].Core.Tree.Focus.Focus(field.Node));
+                        Assert.True(windows[i].Core.Tree.MainWindow.Focus.Focus(field.Node));
                     }
                 },
                 () => Compose(0),

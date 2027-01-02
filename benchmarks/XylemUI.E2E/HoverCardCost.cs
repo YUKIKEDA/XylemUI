@@ -157,7 +157,7 @@ internal static class HoverCardCost
 
         private void Check(int popups, string message)
         {
-            if (_tree.Popups.Count != popups)
+            if (_tree.MainWindow.Popups.Count != popups)
             {
                 throw new InvalidOperationException(message);
             }
@@ -189,7 +189,7 @@ internal static class HoverCardCost
     {
         public void Draw(ReadOnlySpan<DisplayList> lists, Color clearColor, GlyphAtlas atlas, TextureCache images) { }
 
-        public void Present() { }
+        public PresentResult Present() => PresentResult.Shown;
     }
 
     private sealed class NoScheduler : IFrameScheduler

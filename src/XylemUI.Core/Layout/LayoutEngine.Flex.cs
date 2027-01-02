@@ -32,10 +32,11 @@ internal static partial class LayoutEngine
         baselineItem = default;
         measuredBaseline = commit ? float.NaN : BaselineNotMeasured;
         OptionalSize parent = input.ParentSize;
-        Size inset = PaddingBorder(in style, parent.Width).Sum();
+        Size inset = PaddingBorder(tree, in style, parent.Width).Sum();
         OptionalSize min = MinSize(in style, parent);
         OptionalSize max = MaxSize(in style, parent);
-        OptionalSize clampedStyleSize = input.SizingMode == SizingMode.InherentSize ? StyleSize(in style, parent).Clamp(min, max) : OptionalSize.None;
+        OptionalSize clampedStyleSize =
+            input.SizingMode == SizingMode.InherentSize ? StyleSize(tree, in style, parent).Clamp(min, max) : OptionalSize.None;
         OptionalSize given = input.KnownDimensions;
         OptionalSize fixedByLimits = MinMaxDefinite(min, max);
 
@@ -71,7 +72,7 @@ internal static partial class LayoutEngine
         bool widthIsDefinite = input.KnownWidthIsDefinite || float.IsNaN(input.KnownDimensions.Width);
         bool heightIsDefinite = input.KnownHeightIsDefinite || float.IsNaN(input.KnownDimensions.Height);
 
-        FlexConstants constants = FlexConstantsOf(in style, props, known, widthIsDefinite, heightIsDefinite, input, min, max);
+        FlexConstants constants = FlexConstantsOf(tree, in style, props, known, widthIsDefinite, heightIsDefinite, input, min, max);
         constants.ContentHeight = contentHeight;
 
         // Kept out of FlexConstants and the items, whose size the wrap scene's item walks feel (PR #1983).
@@ -247,6 +248,7 @@ internal static partial class LayoutEngine
     }
 
     private static FlexConstants FlexConstantsOf(
+        UiTree tree,
         in LayoutStyle style,
         FlexProps props,
         OptionalSize known,
@@ -262,7 +264,7 @@ internal static partial class LayoutEngine
         // The content box is inside the scrollbars' room too (Taffy's content_box_inset of the padding, the border, and the
         // scrollbar gutter); the floors of the container's sizes are the padding and border alone (GutterMain, GutterCross).
         Size gutter = style.ScrollbarGutter;
-        Edges inset = WithGutter(PaddingBorder(in style, input.ParentSize.Width), in style);
+        Edges inset = WithGutter(PaddingBorder(tree, in style, input.ParentSize.Width), in style);
         bool mainIsDefinite = row ? widthIsDefinite : heightIsDefinite;
         bool crossIsDefinite = row ? heightIsDefinite : widthIsDefinite;
         bool hasDefiniteCross = crossIsDefinite && !float.IsNaN(known.Cross(row));
@@ -358,11 +360,11 @@ internal static partial class LayoutEngine
             }
             else
             {
-                item.Size = StyleSize(in s, percentBasis);
+                item.Size = StyleSize(tree, in s, percentBasis);
                 item.Min = MinSize(in s, percentBasis);
                 item.Max = MaxSize(in s, percentBasis);
                 item.Margin = EdgeInsets.ResolveOrZero(s.Margin, innerWidth);
-                item.PaddingBorder = PaddingBorder(in s, innerWidth);
+                item.PaddingBorder = PaddingBorder(tree, in s, innerWidth);
             }
 
             item.MainStyle = row ? s.Width : s.Height;
@@ -449,6 +451,9 @@ internal static partial class LayoutEngine
         return new AvailableSize(InnerSpace(known.Width, outer.Width, inset.Width), InnerSpace(known.Height, outer.Height, inset.Height));
     }
 
+    // Whether a stretched item's cross size is definite: the container's cross size is, and it does not wrap (CSS Flexbox §9.8).
+    private static bool StretchIsDefinite(in FlexConstants constants) => constants.HasDefiniteCrossSize && !constants.Wrap;
+
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static AvailableSpace InnerSpace(float known, AvailableSpace outer, float inset) =>
         float.IsNaN(known) ? outer.Minus(inset).AtLeast(0) : AvailableSpace.Definite(Math.Max(0, known - inset));
@@ -508,11 +513,17 @@ internal static partial class LayoutEngine
                 _ => float.IsNaN(maxCross) ? AvailableSpace.MaxContent : AvailableSpace.Definite(maxCross),
             };
 
-            // A stretched item with an automatic cross size is measured at the cross space (CSS Flexbox §9.8: definite when the
-            // container's cross size is).
+            // A stretched item with an automatic cross size takes the cross space as its known cross size when that size is definite:
+            // when the container's cross size is and the container does not wrap (CSS Flexbox §9.8). Otherwise the space only
+            // bounds it, so that content that takes one side from the other (an image's ratio) does not grow to the space (#2270).
             OptionalSize childKnown = item.Size.WithMain(row, float.NaN);
             childKnown = childKnown.WithCross(row, Maybe.Clamp(childKnown.Cross(row), minCross, maxCross));
-            if (item.AlignSelf.Keyword == AlignItemsKeyword.Stretch && !item.HasAutoCrossMargin(row) && float.IsNaN(childKnown.Cross(row)))
+            if (
+                item.AlignSelf.Keyword == AlignItemsKeyword.Stretch
+                && !item.HasAutoCrossMargin(row)
+                && float.IsNaN(childKnown.Cross(row))
+                && StretchIsDefinite(in constants)
+            )
             {
                 childKnown = childKnown.WithCross(row, childCross.ToOption());
             }
@@ -969,7 +980,7 @@ internal static partial class LayoutEngine
             ).Clamp(item.Min.Cross(row), item.Max.Cross(row));
             OptionalSize childKnown = item.Size.WithMain(row, float.NaN);
             childKnown = childKnown.WithCross(row, Maybe.Clamp(childKnown.Cross(row), item.Min.Cross(row), item.Max.Cross(row)));
-            if (item.AlignSelf.Keyword == AlignItemsKeyword.Stretch && float.IsNaN(childKnown.Cross(row)))
+            if (item.AlignSelf.Keyword == AlignItemsKeyword.Stretch && float.IsNaN(childKnown.Cross(row)) && StretchIsDefinite(in constants))
             {
                 childKnown = childKnown.WithCross(row, childCross.ToOption());
             }

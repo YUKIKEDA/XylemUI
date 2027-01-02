@@ -110,7 +110,7 @@ internal static class TransitionCost
                 }
             }
 
-            if (_tree.Animations.Count == 0)
+            if (_tree.MainWindow.Animations.Count == 0)
             {
                 throw new InvalidOperationException("The transitions ended before the measurement did.");
             }
@@ -140,7 +140,7 @@ internal static class TransitionCost
     {
         public void Draw(ReadOnlySpan<DisplayList> lists, Color clearColor, GlyphAtlas atlas, TextureCache images) { }
 
-        public void Present() { }
+        public PresentResult Present() => PresentResult.Shown;
     }
 
     private sealed class NoScheduler : IFrameScheduler

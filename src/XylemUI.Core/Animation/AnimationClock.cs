@@ -18,6 +18,16 @@ internal abstract class Ticking
     internal int Starts { get; set; }
 
     /// <summary>
+    /// Gets or sets the list it was put in last: the node it moves may be gone when it leaves.
+    /// </summary>
+    internal AnimationClock? Clock { get; set; }
+
+    /// <summary>
+    /// Takes it out of the list it is in, if any.
+    /// </summary>
+    internal void LeaveClock() => Clock?.Remove(this);
+
+    /// <summary>
     /// Moves it to a frame's time.
     /// </summary>
     /// <param name="now">The frame's time (<see cref="WindowFrames.FrameTime"/>).</param>
@@ -37,8 +47,8 @@ internal abstract class Ticking
 /// before the layout pass, with the frame's time; while the list is not empty, each frame asks for the next one, and when it is
 /// empty no frame is asked for.
 /// </summary>
-/// <param name="tree">The window's tree, which asks for the frames.</param>
-internal sealed class AnimationClock(UiTree tree)
+/// <param name="window">The window, which asks for the frames.</param>
+internal sealed class AnimationClock(UiWindow window)
 {
     // A thing taken out while the list moves leaves a hole (null), filled when the move ends, so that no thing changes its place
     // during the move: a thing moved into a gap would be moved twice, or one put in during the move would move in it.
@@ -85,9 +95,10 @@ internal sealed class AnimationClock(UiTree tree)
             return;
         }
 
+        item.Clock = this;
         item.Slot = _running.Count;
         _running.Add(item);
-        tree.NoteWork();
+        window.NoteWork();
     }
 
     /// <summary>
@@ -132,6 +143,8 @@ internal sealed class AnimationClock(UiTree tree)
         }
 
         Ticking = true;
+        ChangeLog? log = DevToolsSupport.IsSupported ? ChangeLog.Current : null;
+        ChangeSource before = log?.Enter(ChangeSource.Animation) ?? ChangeSource.None;
         try
         {
             // From the end, the order the things have moved in; the count is read once, so that one added here waits for the next frame.
@@ -154,6 +167,7 @@ internal sealed class AnimationClock(UiTree tree)
         }
         finally
         {
+            log?.Leave(before);
             Ticking = false;
             FillHoles();
         }
@@ -201,7 +215,7 @@ internal sealed class AnimationClock(UiTree tree)
             _reduceMotion = value;
 
             // The animated images stop on the frame they show, or go on from it (design §5.0.4, "When it stops").
-            tree.CachedImages.MotionChanged();
+            window.CachedImages.MotionChanged();
 
             // From the end, so that one that stops watching here skips none.
             for (int i = _motionWatchers.Count - 1; i >= 0; i--)

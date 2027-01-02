@@ -13,7 +13,7 @@ namespace XylemUI;
 /// </remarks>
 public sealed class FrameCallback : IDisposable
 {
-    private readonly UiTree _tree;
+    private readonly UiWindow _window;
     private readonly Action<TimeSpan> _onFrame;
     private readonly string? _owner;
     private readonly Driver _driver;
@@ -35,7 +35,7 @@ public sealed class FrameCallback : IDisposable
     public FrameCallback(Action<TimeSpan> onFrame)
     {
         ArgumentNullException.ThrowIfNull(onFrame);
-        _tree = Elements.CurrentTree();
+        _window = Elements.CurrentTree().MainWindow;
         if (Scope.CurrentRef.IsNone)
         {
             throw new InvalidOperationException("A frame callback is made inside a scope, which owns it; there is no current scope.");
@@ -46,6 +46,11 @@ public sealed class FrameCallback : IDisposable
         _driver = new Driver(this);
         Scope.OnCleanup(Dispose);
     }
+
+    /// <summary>
+    /// Gets a value indicating whether the function of a frame callback runs now. The UI thread writes it.
+    /// </summary>
+    internal static bool IsRunning { get; private set; }
 
     /// <summary>
     /// Has the function called on every frame from the next one on; a second call changes nothing. The window
@@ -59,7 +64,7 @@ public sealed class FrameCallback : IDisposable
         if (!_disposed)
         {
             _repeats = true;
-            _tree.Animations.Add(_driver);
+            _window.Animations.Add(_driver);
         }
     }
 
@@ -72,7 +77,7 @@ public sealed class FrameCallback : IDisposable
     {
         UiThread.VerifyAccess();
         (_repeats, _next) = (false, false);
-        _tree.Animations.Remove(_driver);
+        _driver.LeaveClock();
     }
 
     /// <summary>
@@ -87,7 +92,7 @@ public sealed class FrameCallback : IDisposable
         if (!_disposed)
         {
             _next = true;
-            _tree.Animations.Add(_driver);
+            _window.Animations.Add(_driver);
         }
     }
 
@@ -106,6 +111,7 @@ public sealed class FrameCallback : IDisposable
     private bool Tick(TimeSpan now)
     {
         _next = false;
+        IsRunning = true;
         try
         {
             _onFrame(now);
@@ -114,6 +120,10 @@ public sealed class FrameCallback : IDisposable
         catch (Exception exception) when (exception is not InvariantViolationException)
         {
             ErrorReporting.Report(exception, ExceptionSource.Dispatch, _owner, this);
+        }
+        finally
+        {
+            IsRunning = false;
         }
 
         return _repeats || _next;

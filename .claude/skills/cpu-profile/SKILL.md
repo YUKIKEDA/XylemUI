@@ -27,6 +27,20 @@ Acceptance numbers come from the NativeAOT binary only. JIT profiles include tie
 
 If `dotnet-trace` or `dotnet-counters` is not in `.config/dotnet-tools.json`, add it as a local tool in the PR that first needs it; do not install it globally.
 
+## First: ask the running app
+
+An app in development that enabled the developer tools answers where its frames went without a profiler (design §12.6). Start there, to know which stage or which handler to profile:
+
+```powershell
+xylemui-devtools frames                       # the summary of the last 600 frames, the five slowest, the long runs of the app's code
+xylemui-devtools frames --last 30             # the last frames one by one
+xylemui-devtools frames --details --for 5     # for 5 s: the time of each node's layout and drawing, and the GPU's
+```
+
+- "outside" is the app's code between two frames (a click's handler, a timer, the rest of an `await`): when it is long, profile the handler, not the frame path.
+- The numbers are of the build that runs, usually a JIT Debug build: they show where to look. They are no acceptance numbers.
+- `--details` slows the app while it measures. Compare the nodes with each other, not with the frames measured without it.
+
 ## NativeAOT: sample with the Visual Studio collector
 
 Publish the workload (a `benchmarks/E2E` scenario or a sample) so that the native PDB sits next to the executable:

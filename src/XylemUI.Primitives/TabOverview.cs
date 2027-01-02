@@ -193,8 +193,8 @@ public static partial class Primitive
             Element host = Column(child);
             _tree = host.Tree!;
             _host = host.Node;
-            _tree.SetStyle(_host, _tree.Nodes.GetRef(_host).Layout.Style with { FlexGrow = 1, MinWidth = Length.Px(0), MinHeight = Length.Px(0) });
-            Element root = Column(host, Elements.Show(isOpen, Open));
+            _tree.SetStyle(_host, _tree.WrittenStyleOf(_host) with { FlexGrow = 1, MinWidth = Length.Px(0), MinHeight = Length.Px(0) });
+            Element root = Column(host, Elements.Show(isOpen, Open)).MinHeight(0);
 
             // After the effect of Show: the cards are made before the focus goes to one, and gone before it comes back.
             _ = Effect.Create(() =>
@@ -220,7 +220,7 @@ public static partial class Primitive
         // of the accessibility tree (libadwaita's adw-tab-overview.c lines 984 to 1006).
         private void Opened()
         {
-            (_before, _keyBefore) = (_tree.Focus.Focused, selected.Peek());
+            (_before, _keyBefore) = (_tree.WindowOfPart(_host).Focus.Focused, selected.Peek());
             _tree.SetVisibility(_host, XylemUI.Visibility.Hidden);
             _focusLater = !FocusCard();
         }
@@ -228,7 +228,7 @@ public static partial class Primitive
         private void Closed()
         {
             _tree.SetVisibility(_host, XylemUI.Visibility.Visible);
-            FocusManager focus = _tree.Focus;
+            FocusManager focus = _tree.WindowOfPart(_host).Focus;
             if (_tree.Nodes.IsAlive(focus.Focused))
             {
                 // It went elsewhere meanwhile.
@@ -253,10 +253,11 @@ public static partial class Primitive
             _count = Signal.Create(0);
             _pictures = new TabPictures<T, TKey>(_tree, _host, selected, this);
             TabPictures<T, TKey> pictures = _pictures;
-            _tree.Pictures.Add(pictures);
+            UiWindow window = _tree.WindowOfPart(_host);
+            window.Pictures.Add(pictures);
             Scope.OnCleanup(() =>
             {
-                _ = _tree.Pictures.Remove(pictures);
+                _ = window.Pictures.Remove(pictures);
                 pictures.Dispose();
                 (_stop, _middle, _hasRefocus) = (null, null, false);
             });
@@ -348,7 +349,7 @@ public static partial class Primitive
             };
             Element button = dress?.Create(click) ?? Button(options.CreateTabIcon?.Invoke() ?? Box(), click);
             NodeHandle node = button.Node;
-            _tree.SetStyle(node, _tree.Nodes.GetRef(node).Layout.Style with { AlignSelf = new ItemAlignment(AlignItemsKeyword.Center) });
+            _tree.SetStyle(node, _tree.WrittenStyleOf(node) with { AlignSelf = new ItemAlignment(AlignItemsKeyword.Center) });
             _ = Effect.Create(() => _tree.SetPartAccessibility(node, Roles.Button with { Name = strings.Get().NewTabButtonLabel }));
             _ = Effect.Create(() => SetHidden(_tree, node, _query.Get().Length > 0));
             return button;
@@ -357,7 +358,7 @@ public static partial class Primitive
         private void GrowDown(Element element) =>
             _tree.SetStyle(
                 element.Node,
-                _tree.Nodes.GetRef(element.Node).Layout.Style with
+                _tree.WrittenStyleOf(element.Node) with
                 {
                     FlexGrow = 1,
                     FlexBasis = Length.Px(0),
@@ -434,7 +435,7 @@ public static partial class Primitive
             if (_focusLater)
             {
                 _focusLater = false;
-                if (!_tree.Nodes.IsAlive(_tree.Focus.Focused))
+                if (!_tree.Nodes.IsAlive(_tree.WindowOfPart(_host).Focus.Focused))
                 {
                     _ = FocusCard();
                 }
@@ -442,7 +443,7 @@ public static partial class Primitive
         }
 
         private void SetWidth(NodeHandle node, float width) =>
-            _tree.SetStyle(node, _tree.Nodes.GetRef(node).Layout.Style with { Width = Length.Px(width), FlexShrink = 0 });
+            _tree.SetStyle(node, _tree.WrittenStyleOf(node) with { Width = Length.Px(width), FlexShrink = 0 });
 
         private Element MakeCard(IReadOnlySignal<T> item, IReadOnlySignal<int> place)
         {
@@ -553,7 +554,7 @@ public static partial class Primitive
                 return false;
             }
 
-            if (_cards.TryGetValue(k, out Card? card) && _tree.IsInSubtree(_tree.Focus.Focused, card.Node))
+            if (_cards.TryGetValue(k, out Card? card) && _tree.IsInSubtree(_tree.WindowOfPart(_host).Focus.Focused, card.Node))
             {
                 (_refocus, _hasRefocus) = (k, true);
             }
@@ -577,7 +578,7 @@ public static partial class Primitive
             }
 
             _hasRefocus = false;
-            if (!_tree.Nodes.IsAlive(_tree.Focus.Focused) || _tree.IsInSubtree(_tree.Focus.Focused, _grid))
+            if (!_tree.Nodes.IsAlive(_tree.WindowOfPart(_host).Focus.Focused) || _tree.IsInSubtree(_tree.WindowOfPart(_host).Focus.Focused, _grid))
             {
                 _ = FocusCard();
             }
@@ -591,7 +592,7 @@ public static partial class Primitive
                 _cards.TryGetValue(selected.Peek(), out Card? card) ? card.Node
                 : FirstCard() is { } first ? first.Node
                 : _field;
-            return _tree.Focus.CanFocus(node) && _tree.Focus.Focus(node);
+            return _tree.WindowOfPart(_host).Focus.CanFocus(node) && _tree.WindowOfPart(_host).Focus.Focus(node);
         }
 
         private Card? FirstCard()
@@ -604,7 +605,7 @@ public static partial class Primitive
         // else the first.
         private void UpdateStop()
         {
-            Card? card = _cardAt.TryGetValue(_tree.Focus.Focused, out Card? focused) ? focused : null;
+            Card? card = _cardAt.TryGetValue(_tree.WindowOfPart(_host).Focus.Focused, out Card? focused) ? focused : null;
             if (card is null && !_cards.TryGetValue(selected.Peek(), out card))
             {
                 card = FirstCard();
@@ -643,7 +644,7 @@ public static partial class Primitive
 
             if (step == TabOverviewStep.Search)
             {
-                _ = _tree.Focus.Focus(_field);
+                _ = _tree.WindowOfPart(_host).Focus.Focus(_field);
                 return;
             }
 
@@ -680,7 +681,7 @@ public static partial class Primitive
                 // A shorter last row takes the focus on its last card (adw-tab-grid.c lines 3137 to 3154).
                 _ => at / _columns < last / _columns ? Math.Min(at + _columns, last) : -1,
             };
-            if (to < 0 || to > last || !_cards.TryGetValue(key(list[to]), out Card? next) || !_tree.Focus.Focus(next.Node))
+            if (to < 0 || to > last || !_cards.TryGetValue(key(list[to]), out Card? next) || !_tree.WindowOfPart(_host).Focus.Focus(next.Node))
             {
                 e.Propagate();
             }
@@ -757,6 +758,9 @@ public static partial class Primitive
         private readonly List<TKey> _order = [];
         private readonly List<TKey> _gone = [];
         private readonly Signal<float> _ratio = Signal.Create(RatioOf(tree, host, selected));
+
+        // Where the pictures' images are; the host may be freed before they are given back.
+        private readonly TextureCache _images = tree.WindowOfPart(host).Images;
         private IStackPages<TKey>? _stack;
 
         // What the pictures were last drawn for, whose change makes them all stale.
@@ -856,7 +860,7 @@ public static partial class Primitive
             _ = Effect.Create(() =>
             {
                 float ratio = _ratio.Get();
-                tree.SetStyle(node, tree.Nodes.GetRef(node).Layout.Style with { AspectRatio = ratio });
+                tree.SetStyle(node, tree.WrittenStyleOf(node) with { AspectRatio = ratio });
             });
             return element;
         }
@@ -871,7 +875,7 @@ public static partial class Primitive
             }
 
             IStackPages<TKey> stack = _stack;
-            long start = tree.Time.GetTimestamp();
+            long start = tree.WindowOfPart(host).Time.GetTimestamp();
             bool hasLive = stack.TryGetShown(out TKey live);
             bool left = false;
             bool shown = true;
@@ -881,7 +885,7 @@ public static partial class Primitive
             {
                 dropped = !Draw(frames, first);
                 _liveDrawn = true;
-                _liveTime = tree.Time.GetElapsedTime(start);
+                _liveTime = tree.WindowOfPart(host).Time.GetElapsedTime(start);
             }
 
             // The selected tab's, drawn at the end of a frame that did not draw it here, has its part of the frame's time.
@@ -906,7 +910,7 @@ public static partial class Primitive
                             continue;
                         }
 
-                        if (drawn > 0 && tree.Time.GetElapsedTime(start) >= budget)
+                        if (drawn > 0 && tree.WindowOfPart(host).Time.GetElapsedTime(start) >= budget)
                         {
                             left = true;
                             break;
@@ -955,7 +959,7 @@ public static partial class Primitive
             // end.
             if (left && !dropped)
             {
-                tree.NoteWork();
+                tree.WindowOfPart(host).NoteWork();
             }
         }
 
@@ -973,9 +977,9 @@ public static partial class Primitive
                 && !picture.Stale
             )
             {
-                long start = tree.Time.GetTimestamp();
+                long start = tree.WindowOfPart(host).Time.GetTimestamp();
                 _ = Draw(frames, picture);
-                _liveTime = tree.Time.GetElapsedTime(start);
+                _liveTime = tree.WindowOfPart(host).Time.GetElapsedTime(start);
             }
         }
 
@@ -991,7 +995,7 @@ public static partial class Primitive
                 picture.Has.Set(false);
             }
 
-            tree.NoteWork();
+            tree.WindowOfPart(host).NoteWork();
         }
 
         /// <summary>
@@ -1065,7 +1069,7 @@ public static partial class Primitive
         {
             ImageHandle old = picture.Image;
             bool resized = old.IsNone || picture.Width != _width || picture.Height != _height;
-            ImageHandle image = resized ? tree.Images.Reserve(_width, _height) : old;
+            ImageHandle image = resized ? _images.Reserve(_width, _height) : old;
             bool drawn;
             try
             {
@@ -1073,7 +1077,7 @@ public static partial class Primitive
             }
             catch when (resized)
             {
-                tree.Images.Release(image);
+                _images.Release(image);
                 throw;
             }
 
@@ -1081,7 +1085,7 @@ public static partial class Primitive
             {
                 if (resized)
                 {
-                    tree.Images.Release(image);
+                    _images.Release(image);
                 }
 
                 picture.Stale = true;
@@ -1092,7 +1096,7 @@ public static partial class Primitive
             (picture.Image, picture.Width, picture.Height, picture.Stale, picture.Dropped) = (image, _width, _height, false, false);
             if (resized && !old.IsNone)
             {
-                tree.Images.Release(old);
+                _images.Release(old);
             }
 
             return true;
@@ -1102,7 +1106,7 @@ public static partial class Primitive
         {
             if (!picture.Image.IsNone)
             {
-                tree.Images.Release(picture.Image);
+                _images.Release(picture.Image);
                 picture.Image = default;
             }
         }

@@ -116,7 +116,7 @@ public sealed partial class TableTests
 
         scene.Press(Key.Down);
         scene.Press(Key.Down);
-        NodeHandle focused = scene.App.Tree.Focus.Focused;
+        NodeHandle focused = scene.App.Tree.MainWindow.Focus.Focused;
         scene.Press(Key.Right);
         float across = scene.Scroll.Offset.Get().X;
         scene.Press(Key.Left);
@@ -125,6 +125,126 @@ public sealed partial class TableTests
         Assert.Equal(["r2"], scene.Selection.SelectedKeys(scene.Rows, s => s));
         Assert.True(across > 0);
         Assert.Equal(0, scene.Scroll.Offset.Get().X);
+    }
+
+    /// <summary>
+    /// A move of the focus from row to row, by a key or a press, leaves the position across of a table wider than its view (design §7,
+    /// "Bring into view"); it scrolls down as it must.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A single table, r0 focused, the box scrolled to 300 across.
+    ///
+    /// Steps:
+    /// - Down; read the position across. Press r2 in the view; read the focus and the position across. End; read the position.
+    ///
+    /// Expected:
+    /// - 300; r2 and 300; 300 across and a position down above 0.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task FocusFromRowToRow_KeepsThePositionAcross()
+    {
+        await using Scene scene = await Scene.StartAsync();
+        ScrollState scroll = scene.Scroll;
+        _ = scene.App.Focus(scene.RowElement("r0"));
+        _ = scene.App.PumpAndSettle();
+        scroll.ScrollTo(new Vector2(300, 0));
+        _ = scene.App.PumpAndSettle();
+
+        scene.Press(Key.Down);
+        float down = scroll.OffsetValue.X;
+        Rect row = scene.App.Frames.WindowBox(scene.RowOf("r2"));
+        scene.App.Pointer.Move(50, (int)row.Y + 5);
+        scene.App.Pointer.Down();
+        scene.App.Pointer.Up();
+        _ = scene.App.PumpAndSettle();
+        (string Focused, float X) pressed = (scene.Focused(), scroll.OffsetValue.X);
+        scene.Press(Key.End);
+
+        Assert.Equal(300, down);
+        Assert.Equal(("row r2", 300f), pressed);
+        Assert.Equal(300, scroll.OffsetValue.X);
+        Assert.True(scroll.OffsetValue.Y > 0);
+    }
+
+    /// <summary>
+    /// Each key that moves from row to row leaves the position across of a table wider than its view.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A single table, r5 focused, the box scrolled to 300 across.
+    ///
+    /// Steps:
+    /// - The key; read the focus and the position across.
+    ///
+    /// Expected:
+    /// - A row other than r5 has the focus; 300.
+    /// </remarks>
+    /// <param name="key">The key.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(Key.Up)]
+    [InlineData(Key.Down)]
+    [InlineData(Key.PageUp)]
+    [InlineData(Key.PageDown)]
+    [InlineData(Key.Home)]
+    [InlineData(Key.End)]
+    public async Task EachKeyToAnotherRow_KeepsThePositionAcross(Key key)
+    {
+        await using Scene scene = await Scene.StartAsync();
+        ScrollState scroll = scene.Scroll;
+        _ = scene.App.Focus(scene.RowElement("r5"));
+        _ = scene.App.PumpAndSettle();
+        scroll.ScrollTo(new Vector2(300, 0));
+        _ = scene.App.PumpAndSettle();
+
+        scene.Press(key);
+
+        Assert.StartsWith("row r", scene.Focused(), StringComparison.Ordinal);
+        Assert.NotEqual("row r5", scene.Focused());
+        Assert.Equal(300, scroll.OffsetValue.X);
+    }
+
+    /// <summary>
+    /// Tab into a part of a row that is out of the view across scrolls the table to the part, though the move from row to row does
+    /// not.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A table of 8 columns whose column 5 holds a focusable box 100 wide in each row, all columns made; r0 focused.
+    ///
+    /// Steps:
+    /// - Tab; read whether r0's box has the focus, and the position across.
+    ///
+    /// Expected:
+    /// - It has it, at 200: column 5 ends at 600, the view is 400 wide.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Tab_IntoAPartOfAWideRow_ScrollsToThePart()
+    {
+        var parts = new Dictionary<string, Element>();
+        await using Scene scene = await Scene.StartAsync(
+            columns: 8,
+            edit: (i, column) =>
+                i != 5
+                    ? column
+                    : new TableColumn<string, int>(
+                        5,
+                        () => Box().Height(20),
+                        item => parts[item.Get()] = Box().Width(100).Height(20).Focusable(),
+                        Signal.Create(ColumnWidth.Fixed(100))
+                    ),
+            options: new() { Virtual = new VirtualOptions { CacheExtent = 1_000 } }
+        );
+        _ = scene.App.Focus(scene.RowElement("r0"));
+        _ = scene.App.PumpAndSettle();
+
+        scene.Press(Key.Tab);
+
+        Assert.Equal(parts["r0"].Node, scene.App.Tree.MainWindow.Focus.Focused);
+        Assert.Equal(200, scene.Scroll.OffsetValue.X);
     }
 
     /// <summary>
@@ -231,6 +351,48 @@ public sealed partial class TableTests
     }
 
     /// <summary>
+    /// With two columns frozen, a frozen column's header takes the focus where it is, and another column's header scrolls into the part
+    /// of the viewport past the frozen ones (design §3.4, "先頭の列の固定").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The table with two columns frozen (200 wide of the viewport's 400) and a cache extent of 0; the header of column 0 focused.
+    ///
+    /// Steps:
+    /// - End; Home; Right; Right; read the focus and the position across after each, before a frame runs. Scroll to 500 across;
+    ///   focus the header of column 7; settle; Left; read.
+    ///
+    /// Expected:
+    /// - Column 19 at 1,600; column 0 and column 1 at 1,600 still; column 2 at 0, its start right after the frozen ones; column 7
+    ///   stays at 500, and column 6, hidden under the frozen ones, brings the box to 400.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task HeaderKeys_WithFrozenColumns_ScrollPastTheFrozenOnes()
+    {
+        await using Scene scene = await Scene.StartAsync(
+            options: new()
+            {
+                FrozenCount = Signal.Create(2),
+                Virtual = new VirtualOptions { CacheExtent = 0 },
+            }
+        );
+        _ = scene.App.Focus(new Element(scene.App.Tree, scene.Header(0)));
+        _ = scene.App.PumpAndSettle();
+
+        string[] seen = [scene.HeaderStep(Key.End), scene.HeaderStep(Key.Home), scene.HeaderStep(Key.Right), scene.HeaderStep(Key.Right)];
+        scene.Scroll.ScrollTo(new Vector2(500, 0));
+        _ = scene.App.PumpAndSettle();
+        _ = scene.App.Focus(new Element(scene.App.Tree, scene.Header(7)));
+        _ = scene.App.PumpAndSettle();
+        float kept = scene.Scroll.Offset.Get().X;
+        string under = scene.HeaderStep(Key.Left);
+
+        Assert.Equal(["header 19 1600", "header 0 1600", "header 1 1600", "header 2 0"], seen);
+        Assert.Equal((500f, "header 6 400"), (kept, under));
+    }
+
+    /// <summary>
     /// Alt and an arrow across change the focused header's column by the keyboard step, four times as much with Shift; a column that
     /// does not resize keeps its width.
     /// </summary>
@@ -264,6 +426,90 @@ public sealed partial class TableTests
         Assert.Equal(ColumnWidth.Fixed(120), first);
         Assert.Equal(120, scene.WidthOf(0));
         Assert.Equal(ColumnWidth.Fixed(100), scene.Widths[1].Get());
+    }
+
+    /// <summary>
+    /// A width a key gives a column is announced with the header's text: at once for one press, the first and the last for a held key,
+    /// the width put back by Esc, and the width a fit measured; a drag's is not (design §4.4.1, "命令で読ませる口", the table of the
+    /// parts' scenes).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The table with the headers of an image named "Name 0", "Name 1", and so on, 100 wide, whose cells of column 0 are 30 wide;
+    ///   a step of 5; the header of column 0 focused.
+    ///
+    /// Steps:
+    /// - Alt+Right, and settle; Alt+Right 5 times with no time between, and settle; the column menu's "Resize column", Left, and
+    ///   settle, then Esc, and settle; its "Fit column", and settle; drag the edge of column 1 by 10.
+    ///
+    /// Expected:
+    /// - 105; 110 and 130; 125; 130; the width the column then has. Each is "Column Name 0 width: … pixels.", of normal priority.
+    /// - Nothing for the drag.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task WidthsFromKeys_AreAnnounced_TheFirstAndTheLastOfAHeldKey()
+    {
+        await using Scene scene = await Scene.StartAsync(
+            contentWidth: static (_, column) => column == 0 ? 30 : 0,
+            headerName: static i => $"Name {i}",
+            options: new()
+            {
+                KeyboardStep = 5,
+                ColumnMenu = static _ =>
+                    Column(
+                        MenuItem(new TableActions.ResizeColumn(), _ => Box().Width(100).Height(20)),
+                        MenuItem(new TableActions.FitColumn(), _ => Box().Width(100).Height(20))
+                    ),
+            }
+        );
+        _ = scene.App.Focus(new Element(scene.App.Tree, scene.Header(0)));
+        _ = scene.App.PumpAndSettle();
+        var said = new List<string[]>();
+        void Take()
+        {
+            _ = scene.App.PumpAndSettle();
+            scene.App.Pump(TimeSpan.FromSeconds(1));
+            said.Add([.. scene.App.Announcements.Skip(said.Sum(static one => one.Length)).Select(static one => one.Message)]);
+        }
+
+        static string Width(float width) => $"Column Name 0 width: {width} pixels.";
+
+        scene.Press(Key.Right, KeyModifiers.Alt);
+        Take();
+        for (int i = 0; i < 5; i++)
+        {
+            _ = scene.App.Keyboard.Press(Key.Right, KeyModifiers.Alt);
+        }
+
+        Take();
+        scene.Press(Key.F10, KeyModifiers.Shift);
+        scene.Press(Key.Enter);
+        scene.Press(Key.Left);
+        Take();
+        scene.Press(Key.Escape);
+        Take();
+        scene.Press(Key.F10, KeyModifiers.Shift);
+        scene.Press(Key.Down);
+        scene.Press(Key.Enter);
+        Take();
+        float fitted = scene.WidthOf(0);
+        Rect dragged = scene.App.Frames.WindowBox(scene.Header(1));
+        scene.App.Pointer.Move((int)(dragged.X + dragged.Width) - 3, 30);
+        scene.App.Pointer.Down();
+        scene.App.Pointer.Move((int)(dragged.X + dragged.Width) + 7, 30);
+        scene.App.Pointer.Up();
+        Take();
+
+        Assert.Equal([Width(105)], said[0]);
+        Assert.Equal([Width(110), Width(130)], said[1]);
+        Assert.Equal([Width(125)], said[2]);
+        Assert.Equal([Width(130)], said[3]);
+        Assert.Equal([Width(MathF.Round(fitted))], said[4]);
+        Assert.NotEqual(130, fitted);
+        Assert.NotEqual(ColumnWidth.Fixed(100), scene.Widths[1].Get());
+        Assert.Empty(said[5]);
+        Assert.All(scene.App.Announcements, static one => Assert.Equal(AnnouncePriority.Normal, one.Priority));
     }
 
     /// <summary>
@@ -834,6 +1080,7 @@ public sealed partial class TableTests
             TableOptions<string, string, int>? options = null,
             Func<string, int, float>? contentWidth = null,
             Func<int, float>? headerWidth = null,
+            Func<int, string>? headerName = null,
             bool spliced = false,
             string? locale = null,
             Func<string, int, IReadOnlySignal<string?>>? cellName = null,
@@ -848,7 +1095,7 @@ public sealed partial class TableTests
                 int column = i;
                 var made1 = new TableColumn<string, int>(
                     column,
-                    () => scene.MakeHeader(column, headerWidth?.Invoke(column) ?? 0),
+                    () => scene.MakeHeader(column, headerWidth?.Invoke(column) ?? 0, headerName?.Invoke(column)),
                     item => scene.MakeCell(item.Get(), column, contentWidth?.Invoke(item.Get(), column) ?? 0, cellName),
                     scene.Widths[i]
                 );
@@ -907,7 +1154,7 @@ public sealed partial class TableTests
         // What has the focus: "header" and a column, "row" and a row, or "other".
         public string Focused()
         {
-            NodeHandle focused = App.Tree.Focus.Focused;
+            NodeHandle focused = App.Tree.MainWindow.Focus.Focused;
             foreach ((int column, Element header) in _headers)
             {
                 if (IsMade(header) && App.Tree.Nodes.GetRef(header.Node).Parent == focused)
@@ -952,9 +1199,14 @@ public sealed partial class TableTests
 
         private bool IsMade(Element element) => App.Tree.Nodes.IsAlive(element.Node);
 
-        private Element MakeHeader(int column, float width)
+        private Element MakeHeader(int column, float width, string? name)
         {
             Element header = Box().Width(width).Height(20);
+            if (name is not null)
+            {
+                _ = header.Accessible(new AccessibilityInfo { Role = SemanticsRole.Image, Name = name });
+            }
+
             _headers[column] = header;
             return header;
         }

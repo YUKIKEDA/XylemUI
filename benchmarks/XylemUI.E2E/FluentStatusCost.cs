@@ -157,7 +157,7 @@ internal static class FluentStatusCost
             for (int i = 0; i < Samples; i++)
             {
                 _time.Now += TimeSpan.FromMilliseconds(16);
-                _tree.Animations.Tick(_time.Now);
+                _tree.MainWindow.Animations.Tick(_time.Now);
                 long start = Stopwatch.GetTimestamp();
                 LayoutEngine.RunLayoutPass(_tree);
                 layouts[i] = Stopwatch.GetElapsedTime(start).TotalMicroseconds;
@@ -201,7 +201,7 @@ internal static class FluentStatusCost
     {
         public void Draw(ReadOnlySpan<DisplayList> lists, Color clearColor, GlyphAtlas atlas, TextureCache images) { }
 
-        public void Present() { }
+        public PresentResult Present() => PresentResult.Shown;
     }
 
     private sealed class NoScheduler : IFrameScheduler

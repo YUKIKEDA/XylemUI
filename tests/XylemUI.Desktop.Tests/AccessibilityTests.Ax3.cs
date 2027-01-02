@@ -102,7 +102,7 @@ public sealed partial class AccessibilityTests
         state.Scroll.ScrollTo(new Vector2(0, 4_000));
         _ = app.PumpAndSettle();
         AssertSameAsATreeMadeFromScratch(app);
-        app.Tree.Focus.Lose(app.Find("row2").Node);
+        app.Tree.MainWindow.Focus.Lose(app.Find("row2").Node);
         _ = app.PumpAndSettle();
         AssertSameAsATreeMadeFromScratch(app);
         state.Scroll.ScrollTo(Vector2.Zero);
@@ -154,7 +154,7 @@ public sealed partial class AccessibilityTests
 
         state.Scroll.ScrollTo(new Vector2(0, 20));
         app.Pump(TimeSpan.FromMilliseconds(16));
-        int refreshed = app.Tree.Accessibility.LastRefreshed;
+        int refreshed = app.Tree.MainWindow.Accessibility.LastRefreshed;
         bool swapped = app.Tree.Nodes.GetRef(list.Node).LastChild != last;
         _ = app.PumpAndSettle();
 
@@ -460,7 +460,7 @@ public sealed partial class AccessibilityTests
             }
 
             long before = GC.GetAllocatedBytesForCurrentThread();
-            tree.UpdateAccessibility();
+            tree.MainWindow.UpdateAccessibility();
             long after = GC.GetAllocatedBytesForCurrentThread();
             if (i >= 0)
             {
@@ -611,7 +611,7 @@ public sealed partial class AccessibilityTests
     private static void AssertSameAsATreeMadeFromScratch(HeadlessApp app)
     {
         AccessibilityTree kept = app.AccessibilityTree();
-        var made = new AccessibilityTree(app.Tree);
+        var made = new AccessibilityTree(app.Tree.MainWindow);
         made.Start();
 
         Assert.Equal(ShapeOf(made), ShapeOf(kept));

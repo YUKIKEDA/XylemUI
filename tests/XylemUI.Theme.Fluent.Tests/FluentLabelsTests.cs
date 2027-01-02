@@ -141,7 +141,7 @@ public sealed class FluentLabelsTests
         _ = app.PumpAndSettle();
         seen.Add(Filled(app, button));
         (Paint?, Color?) open = (Visual(app, button).Background, Visual(app, button).Foreground);
-        PopupPlacement placement = Assert.Single(app.Tree.Popups.Opened).Options.Placement;
+        PopupPlacement placement = Assert.Single(app.Tree.MainWindow.Popups.Opened).Options.Placement;
         (float padding, float font, float width) = Surface(app);
         _ = app.Keyboard.Press(Key.Escape);
         _ = app.PumpAndSettle();

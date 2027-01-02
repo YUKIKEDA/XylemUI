@@ -58,6 +58,9 @@ internal static class PrimitiveGroups
     private const int TabOverviewRows = 38;
     private const int ShortcutInputRows = 39;
     private const int DataGridRows = 40;
+    private const int ScheduleRows = 41;
+    private const int CodeFieldRows = 42;
+    private const int DockRows = 43;
 
     private static readonly Lock Gate = new();
 
@@ -98,6 +101,9 @@ internal static class PrimitiveGroups
     private static bool _tabOverview;
     private static bool _shortcutInput;
     private static bool _dataGrid;
+    private static bool _schedule;
+    private static bool _codeField;
+    private static bool _dock;
 
     private static bool _breadcrumbBarActions;
     private static bool _calendarActions;
@@ -107,7 +113,9 @@ internal static class PrimitiveGroups
     private static bool _commandBarActions;
     private static bool _commandBarFlyoutActions;
     private static bool _dataGridActions;
+    private static bool _codeFieldActions;
     private static bool _dialogActions;
+    private static bool _dockActions;
     private static bool _dropDownButtonActions;
     private static bool _editableLabelActions;
     private static bool _flipViewActions;
@@ -121,6 +129,7 @@ internal static class PrimitiveGroups
     private static bool _pagerActions;
     private static bool _passwordFieldActions;
     private static bool _radioGroupActions;
+    private static bool _scheduleActions;
     private static bool _searchFieldActions;
     private static bool _segmentedButtonActions;
     private static bool _selectActions;
@@ -180,6 +189,9 @@ internal static class PrimitiveGroups
         TabOverview();
         ShortcutInput();
         DataGrid();
+        Schedule();
+        CodeField();
+        Dock();
     }
 
     /// <summary>
@@ -232,6 +244,9 @@ internal static class PrimitiveGroups
             (TabOverviewRows, PrimitiveKeyBindings.AddTabOverview),
             (ShortcutInputRows, PrimitiveKeyBindings.AddShortcutInput),
             (DataGridRows, PrimitiveKeyBindings.AddDataGrid),
+            (ScheduleRows, PrimitiveKeyBindings.AddSchedule),
+            (CodeFieldRows, PrimitiveKeyBindings.AddCodeField),
+            (DockRows, PrimitiveKeyBindings.AddDock),
         ];
         if (reverse)
         {
@@ -576,6 +591,36 @@ internal static class PrimitiveGroups
     }
 
     /// <summary>
+    /// Registers the group of the actions of <c>Schedule</c> once a process.
+    /// </summary>
+    internal static void Schedule()
+    {
+        if (!Volatile.Read(ref _schedule))
+        {
+            Register(ref _schedule, static () =>
+            {
+                ScheduleActions();
+                Rows(ScheduleRows, PrimitiveKeyBindings.AddSchedule);
+            });
+        }
+    }
+
+    /// <summary>
+    /// Registers the group of the actions of <c>Dock</c> once a process.
+    /// </summary>
+    internal static void Dock()
+    {
+        if (!Volatile.Read(ref _dock))
+        {
+            Register(ref _dock, static () =>
+            {
+                DockActions();
+                Rows(DockRows, PrimitiveKeyBindings.AddDock);
+            });
+        }
+    }
+
+    /// <summary>
     /// Registers the group of the actions of <c>List</c> once a process.
     /// </summary>
     internal static void List()
@@ -656,8 +701,25 @@ internal static class PrimitiveGroups
                 TreeActions();
                 ColumnViewActions();
                 DataGridActions();
+                TextActions();
                 Rows(ListBoxRows, PrimitiveKeyBindings.AddListBox);
                 Rows(DataGridRows, PrimitiveKeyBindings.AddDataGrid);
+            });
+        }
+    }
+
+    /// <summary>
+    /// Registers the group of the actions of <c>CodeField</c> once a process: its rows come after the text field's, whose keys it takes
+    /// too.
+    /// </summary>
+    internal static void CodeField()
+    {
+        if (!Volatile.Read(ref _codeField))
+        {
+            Register(ref _codeField, static () =>
+            {
+                CodeFieldActions();
+                Rows(CodeFieldRows, PrimitiveKeyBindings.AddCodeField);
             });
         }
     }
@@ -868,6 +930,8 @@ internal static class PrimitiveGroups
 
     private static void ColorAreaActions() => Table(ref _colorAreaActions, XylemUI_PrimitivesActions.RegisterColorAreaActions);
 
+    private static void CodeFieldActions() => Table(ref _codeFieldActions, XylemUI_PrimitivesActions.RegisterCodeFieldActions);
+
     private static void DataGridActions() => Table(ref _dataGridActions, XylemUI_PrimitivesActions.RegisterDataGridActions);
 
     private static void CommandBarActions() => Table(ref _commandBarActions, XylemUI_PrimitivesActions.RegisterCommandBarActions);
@@ -875,6 +939,8 @@ internal static class PrimitiveGroups
     private static void CommandBarFlyoutActions() => Table(ref _commandBarFlyoutActions, XylemUI_PrimitivesActions.RegisterCommandBarFlyoutActions);
 
     private static void DialogActions() => Table(ref _dialogActions, XylemUI_PrimitivesActions.RegisterDialogActions);
+
+    private static void DockActions() => Table(ref _dockActions, XylemUI_PrimitivesActions.RegisterDockActions);
 
     private static void DropDownButtonActions() => Table(ref _dropDownButtonActions, XylemUI_PrimitivesActions.RegisterDropDownButtonActions);
 
@@ -901,6 +967,8 @@ internal static class PrimitiveGroups
     private static void PasswordFieldActions() => Table(ref _passwordFieldActions, XylemUI_PrimitivesActions.RegisterPasswordFieldActions);
 
     private static void RadioGroupActions() => Table(ref _radioGroupActions, XylemUI_PrimitivesActions.RegisterRadioGroupActions);
+
+    private static void ScheduleActions() => Table(ref _scheduleActions, XylemUI_PrimitivesActions.RegisterScheduleActions);
 
     private static void SearchFieldActions() => Table(ref _searchFieldActions, XylemUI_PrimitivesActions.RegisterSearchFieldActions);
 

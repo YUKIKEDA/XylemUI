@@ -16,6 +16,7 @@ internal sealed class NodeVisual
     private float _opacity = 1;
     private Matrix3x2? _transform;
     private NodeClipOut? _clipOut;
+    private NodeRareLook? _rare;
 
     /// <summary>
     /// Gets or sets the shadow under the box; <see langword="null"/> for none.
@@ -53,6 +54,16 @@ internal sealed class NodeVisual
     /// parent's (design §5.0, "Opacity, transforms, and pseudo-states").
     /// </summary>
     public Color? Foreground { get; internal set; }
+
+    /// <summary>
+    /// Gets or sets the shadows the text leaves of the subtree take when they have none of their own; <see langword="null"/> takes the
+    /// parent's (design §4.8, row T14).
+    /// </summary>
+    public TextShadows? TextShadows
+    {
+        get => _rare?.TextShadows;
+        internal set => SetRare(DrawnSize, value);
+    }
 
     /// <summary>
     /// Gets or sets the opacity of the node and its subtree, from 0 to 1.
@@ -94,7 +105,11 @@ internal sealed class NodeVisual
     /// left (design §5.0, "The drawn size", row R14); <see langword="null"/> for none. The layout, and the children's places in it,
     /// do not change.
     /// </summary>
-    public NodeDrawnSize? DrawnSize { get; internal set; }
+    public NodeDrawnSize? DrawnSize
+    {
+        get => _rare?.DrawnSize;
+        internal set => SetRare(value, TextShadows);
+    }
 
     /// <summary>
     /// Gets or sets the looks of the node's pseudo-states; <see langword="null"/> for none.
@@ -129,6 +144,18 @@ internal sealed class NodeVisual
     /// </summary>
     internal float PresenceScale { get; set; } = 1;
 
+    // The record of the two is made for the first of them, and stays.
+    private void SetRare(NodeDrawnSize? drawnSize, TextShadows? textShadows)
+    {
+        if (_rare is null && drawnSize is null && textShadows is null)
+        {
+            return;
+        }
+
+        _rare ??= new NodeRareLook();
+        (_rare.DrawnSize, _rare.TextShadows) = (drawnSize, textShadows);
+    }
+
     private void SetScope(float opacity, Matrix3x2? transform, NodeClipOut? clipOut)
     {
         _opacity = opacity;
@@ -136,6 +163,23 @@ internal sealed class NodeVisual
         _clipOut = clipOut;
         Scoped = opacity != 1 || transform is not null || clipOut is not null;
     }
+}
+
+/// <summary>
+/// The parts of a node's look that few nodes have, so that the look of the others does not grow by them (design §5.0, "The look of a
+/// box is one reference").
+/// </summary>
+internal sealed class NodeRareLook
+{
+    /// <summary>
+    /// Gets or sets the drawn size (<see cref="NodeVisual.DrawnSize"/>).
+    /// </summary>
+    public NodeDrawnSize? DrawnSize { get; set; }
+
+    /// <summary>
+    /// Gets or sets the shadows of the subtree's text (<see cref="NodeVisual.TextShadows"/>).
+    /// </summary>
+    public TextShadows? TextShadows { get; set; }
 }
 
 /// <summary>
@@ -155,6 +199,74 @@ internal sealed class NodeClipOut(Rect box, CornerRadii radii)
     /// Gets the radius of each corner.
     /// </summary>
     public CornerRadii Radii { get; } = radii;
+}
+
+/// <summary>
+/// The mark of a child of a strip's item, or of a table row's cell, that stays at the visible start of its span (<see
+/// cref="ElementExtensions.PinToSpanStart"/>), with the shift the accessibility tree took last, so that a scroll that leaves the
+/// shift marks nothing.
+/// </summary>
+internal sealed class SpanPin
+{
+    /// <summary>
+    /// Gets or sets the shift the accessibility tree last placed the node, or a node inside it, with.
+    /// </summary>
+    public float Taken { get; set; }
+
+    /// <summary>
+    /// Returns how far the draw, the hit test, and the accessibility tree move a marked child across: by min(edge − the item's
+    /// start, the item's length − the child's length), and at least 0 (design §3.4, "項目の中の子を、見えている始まりの端に留める");
+    /// the item is the strip's item or the cell the child is in, and the edge the viewport's start, or the frozen columns' end when
+    /// columns are frozen. A child of a frozen column's cell, which stays itself, and a node in neither are not moved.
+    /// </summary>
+    /// <param name="tree">The tree.</param>
+    /// <param name="child">A live node with the mark.</param>
+    /// <returns>The shift, in logical pixels.</returns>
+    public static float ShiftOf(UiTree tree, NodeHandle child)
+    {
+        NodeHandle item = tree.Nodes.GetRef(child).Parent;
+        NodeHandle holder = item.IsNone ? default : tree.Nodes.GetRef(item).Parent;
+        if (holder.IsNone)
+        {
+            return 0;
+        }
+
+        float edge;
+        switch (tree.Nodes.GetRef(holder).Layout.Style.Algorithm)
+        {
+            case LayoutAlgorithm.Spans { Host: { } strip }:
+                edge = strip.PinEdge;
+                break;
+            case LayoutAlgorithm.Cells { Host: { } row } when !row.IsFrozen(item):
+                edge = row.PinEdge;
+                break;
+            default:
+                return 0;
+        }
+
+        Rect box = tree.Nodes.GetRef(item).Layout.Rect;
+        return Math.Max(0, Math.Min(edge - box.X, box.Width - tree.Nodes.GetRef(child).Layout.Rect.Width));
+    }
+
+    /// <summary>
+    /// Marks the marked children of a strip's items, or of a row's cells, for the accessibility tree, when their shift is not the one
+    /// it took: their boxes there are where they are drawn.
+    /// </summary>
+    /// <param name="tree">The tree.</param>
+    /// <param name="holder">The live strip or row.</param>
+    public static void MarkIn(UiTree tree, NodeHandle holder)
+    {
+        for (NodeHandle item = tree.Nodes.GetRef(holder).FirstChild; !item.IsNone; item = tree.Nodes.GetRef(item).NextSibling)
+        {
+            for (NodeHandle child = tree.Nodes.GetRef(item).FirstChild; !child.IsNone; child = tree.Nodes.GetRef(child).NextSibling)
+            {
+                if (tree.SpanPinOf(child) is { } pin && !ShiftOf(tree, child).Equals(pin.Taken))
+                {
+                    tree.MarkAccessibilityMoved(child);
+                }
+            }
+        }
+    }
 }
 
 /// <summary>

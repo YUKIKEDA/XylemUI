@@ -201,7 +201,7 @@ internal static class PopupKindCost
         {
             (kind == PopupShowMode.Standard ? _standard : _transient).Set(open);
             _frames.RunFrame();
-            if (_tree.Popups.Count != (open ? 1 : 0))
+            if (_tree.MainWindow.Popups.Count != (open ? 1 : 0))
             {
                 throw new InvalidOperationException("The popup did not open or close.");
             }
@@ -220,7 +220,7 @@ internal static class PopupKindCost
             _frames.RunFrame();
             long end = Stopwatch.GetTimestamp();
             long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
-            if (_tree.Popups.Count != (open ? 1 : 0))
+            if (_tree.MainWindow.Popups.Count != (open ? 1 : 0))
             {
                 throw new InvalidOperationException("The popup did not open or close.");
             }
@@ -256,16 +256,16 @@ internal static class PopupKindCost
         // A frame of the focus moved to the next of buttons 501 and 502 by Tab or Shift+Tab.
         public void FocusStep()
         {
-            if (_tree.Focus.Focused != _buttons[501].Node && _tree.Focus.Focused != _buttons[502].Node)
+            if (_tree.MainWindow.Focus.Focused != _buttons[501].Node && _tree.MainWindow.Focus.Focused != _buttons[502].Node)
             {
-                _ = _tree.Focus.Focus(_buttons[501].Node);
+                _ = _tree.MainWindow.Focus.Focus(_buttons[501].Node);
                 _frames.RunFrame();
             }
 
-            bool back = _tree.Focus.Focused == _buttons[502].Node;
+            bool back = _tree.MainWindow.Focus.Focused == _buttons[502].Node;
             Press(Key.Tab, back ? KeyModifiers.Shift : KeyModifiers.None);
             _frames.RunFrame();
-            if (_tree.Focus.Focused != _buttons[back ? 501 : 502].Node)
+            if (_tree.MainWindow.Focus.Focused != _buttons[back ? 501 : 502].Node)
             {
                 throw new InvalidOperationException("Tab did not move the focus to the next button.");
             }
@@ -310,7 +310,7 @@ internal static class PopupKindCost
             {
                 bool inside = into is Into.Esc or Into.F6Out;
                 NodeHandle anchor = _buttons[0].Node;
-                bool focusInside = _tree.Focus.Focused != anchor;
+                bool focusInside = _tree.MainWindow.Focus.Focused != anchor;
                 if (focusInside != inside)
                 {
                     // Set up untimed: the focus where the key starts from.
@@ -320,7 +320,7 @@ internal static class PopupKindCost
                     }
                     else
                     {
-                        _ = _tree.Focus.Focus(anchor);
+                        _ = _tree.MainWindow.Focus.Focus(anchor);
                     }
 
                     _frames.RunFrame();
@@ -339,7 +339,7 @@ internal static class PopupKindCost
                     KeyModifiers.None
                 );
                 _frames.RunFrame();
-                bool inPopup = _tree.Popups.PopupContaining(_tree.Focus.Focused) is not null;
+                bool inPopup = _tree.MainWindow.Popups.PopupContaining(_tree.MainWindow.Focus.Focused) is not null;
                 if (inPopup != (into is Into.Tab or Into.F6In))
                 {
                     throw new InvalidOperationException("The key did not move the focus into the popup or out of it.");
@@ -430,7 +430,7 @@ internal static class PopupKindCost
     {
         public void Draw(ReadOnlySpan<DisplayList> lists, Color clearColor, GlyphAtlas atlas, TextureCache images) { }
 
-        public void Present() { }
+        public PresentResult Present() => PresentResult.Shown;
     }
 
     private sealed class NoScheduler : IFrameScheduler

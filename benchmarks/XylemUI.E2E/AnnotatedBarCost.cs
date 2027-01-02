@@ -320,7 +320,7 @@ internal static class AnnotatedBarCost
 
             report.Number("detail_bytes_per_frame", (double)bytes / Frames);
             report.Number("detail_labels_made", _made - made);
-            report.Number("detail_popups", _tree.Popups.Count);
+            report.Number("detail_popups", _tree.MainWindow.Popups.Count);
             report.Number("detail_layout_runs", _layouts);
             Pointer(PointerInputKind.Move, 100, 300, default);
             Frame();
@@ -442,7 +442,7 @@ internal static class AnnotatedBarCost
     {
         public void Draw(ReadOnlySpan<DisplayList> lists, Color clearColor, GlyphAtlas atlas, TextureCache images) { }
 
-        public void Present() { }
+        public PresentResult Present() => PresentResult.Shown;
     }
 
     private sealed class NoScheduler : IFrameScheduler

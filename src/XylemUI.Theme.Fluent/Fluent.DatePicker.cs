@@ -65,7 +65,8 @@ public static partial class Fluent
 
     /// <summary>
     /// Makes a time picker (<see cref="Primitive.TimePicker(Signal{TimeOnly?}, TimePickerOptions?)"/>): its field is the box and the
-    /// segments of <see cref="DateTimeField(Signal{DateTime?}, DateTimeFieldOptions?, PickerStyle?)"/>, and its popup is
+    /// segments of <see cref="DateTimeField(Signal{DateTime?}, DateTimeFieldOptions?, PickerStyle?)"/> with a button of a clock at its
+    /// end, and its popup is
     /// <see cref="DatePicker(Signal{DateOnly?}, DatePickerOptions?, PickerStyle?)"/>'s, as wide as the field and 242 at least, the
     /// columns sharing it evenly.
     /// </summary>
@@ -94,7 +95,8 @@ public static partial class Fluent
             value,
             given with
             {
-                SideDress = (index, row) => look.TimeField(segments, index, row),
+                SideDress = (index, row, button) => look.TimeField(segments, index, row, button),
+                ButtonContent = segments.Clock,
                 SegmentDress = segments.Segment,
                 Invalid = segments.StartInvalid,
                 Panel = content =>
@@ -166,7 +168,7 @@ public static partial class Fluent
         // Without a value the texts are the columns' names, in the Input's placeholder color (the owner's decision, Issue #1002).
         public Element DateField(Element texts, IReadOnlySignal<bool> empty)
         {
-            Element frame = Elements.Row(ThemeLayout.Grow(texts)).MinWidth(_width);
+            Element frame = Elements.Row(texts.FlexGrow(1).MinWidth(0)).MinWidth(_width);
             _frame = frame;
             var dress = new InputDress(
                 _theme,
@@ -204,13 +206,16 @@ public static partial class Fluent
 
         // A time picker's field box: the segmented field's, which the popup takes its width from.
         // The box is at least the time picker's least width, as WinUI's TimePicker (G line 5949), so that it is as wide as its popup.
-        public Element TimeField(SegmentedLook segments, int index, Element row) => _frame = segments.Box(index, row).MinWidth(_width);
+        public Element TimeField(SegmentedLook segments, int index, Element row, Element? button) =>
+            _frame = segments.Box(index, row, button).MinWidth(_width);
 
         // A button of the popup: half the row of the buttons, under a line (W lines 299 to 306), a subtle button's colors.
         public Element Button(Element content)
         {
-            Element button = ThemeLayout
-                .Share(Elements.Row(content), 1)
+            Element button = Elements
+                .Row(content)
+                .Flex(1)
+                .MinWidth(0)
                 .Height(ButtonsHeight)
                 .JustifyContent(JustifyContent.Center)
                 .AlignItems(AlignItems.Center)
@@ -257,7 +262,7 @@ public static partial class Fluent
         // 291 and 292), and the focus ring of a Fluent control.
         private void Column(PickerPart part, int index, Element column)
         {
-            _ = ThemeLayout.Share(column, WeightOf(part)).Height(Rows * RowHeight);
+            _ = column.Flex(WeightOf(part)).MinWidth(0).Height(Rows * RowHeight);
             if (index > 0)
             {
                 _ = column.Border(new BorderWidths(1, 0, 0, 0), default(Color));
@@ -278,7 +283,7 @@ public static partial class Fluent
         private Element Item(PickerPart part, Element text, bool chosen)
         {
             // The row fills its column, as the chosen look does, so that a plain row's text is placed and hovered across the column.
-            Element row = ThemeLayout.Grow(Elements.Row(text)).Height(RowHeight).AlignItems(AlignItems.Center);
+            Element row = Elements.Row(text).FlexGrow(1).MinWidth(0).Height(RowHeight).AlignItems(AlignItems.Center);
             _ =
                 part == PickerPart.Month
                     ? row.JustifyContent(JustifyContent.FlexStart).Padding(MonthIndent, 0, 0, 0)
@@ -306,8 +311,10 @@ public static partial class Fluent
         {
             // The month's indent is inside its share, as WinUI's padding inside its star column.
             Element inner = part == PickerPart.Month ? Elements.Box(text).Padding(MonthIndent, 0, 0, 0) : text;
-            Element cell = ThemeLayout
-                .Share(Elements.Row(inner), WeightOf(part))
+            Element cell = Elements
+                .Row(inner)
+                .Flex(WeightOf(part))
+                .MinWidth(0)
                 .AlignItems(AlignItems.Center)
                 .JustifyContent(part == PickerPart.Month ? JustifyContent.FlexStart : JustifyContent.Center);
             if (index > 0)

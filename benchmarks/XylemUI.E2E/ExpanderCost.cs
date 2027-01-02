@@ -193,9 +193,9 @@ internal static class ExpanderCost
             long laidOut = Stopwatch.GetTimestamp();
             _frames.RunFrame();
             long drawn = Stopwatch.GetTimestamp();
-            if (_tree.Animations.Count != 2)
+            if (_tree.MainWindow.Animations.Count != 2)
             {
-                throw new InvalidOperationException($"After the write, {_tree.Animations.Count} motions run, not 2.");
+                throw new InvalidOperationException($"After the write, {_tree.MainWindow.Animations.Count} motions run, not 2.");
             }
 
             stages?.Input.Add(Stopwatch.GetElapsedTime(start, changed).TotalMicroseconds);
@@ -203,12 +203,12 @@ internal static class ExpanderCost
             stages?.InputFrame.Add(Stopwatch.GetElapsedTime(laidOut, drawn).TotalMicroseconds);
             int overlap = 0;
             int frames = 1;
-            while (_tree.Animations.Count > 0)
+            while (_tree.MainWindow.Animations.Count > 0)
             {
-                bool two = _tree.Animations.Count == 2;
+                bool two = _tree.MainWindow.Animations.Count == 2;
                 _time.Now += Step;
                 long tickStart = Stopwatch.GetTimestamp();
-                _tree.Animations.Tick(_time.Now);
+                _tree.MainWindow.Animations.Tick(_time.Now);
                 long ticked = Stopwatch.GetTimestamp();
                 LayoutEngine.RunLayoutPass(_tree);
                 long frameLaidOut = Stopwatch.GetTimestamp();
@@ -276,7 +276,7 @@ internal static class ExpanderCost
     {
         public void Draw(ReadOnlySpan<DisplayList> lists, Color clearColor, GlyphAtlas atlas, TextureCache images) { }
 
-        public void Present() { }
+        public PresentResult Present() => PresentResult.Shown;
     }
 
     private sealed class NoScheduler : IFrameScheduler

@@ -32,6 +32,18 @@ public sealed class StepWatchTests
 
         """;
 
+    private const string Navigated = """
+        IO - inputCore.InputManager.executeGesture (15:04:45.505) - winInputHook (6644):
+        Input: kb(laptop):NVDA+shift+rightArrow
+
+        """;
+
+    private const string Document = """
+        IO - speech.speech.speak (15:04:46.175) - MainThread (488):
+        Speaking [LangChangeCommand ('en'), 'document', CancellableSpeech (still valid)]
+
+        """;
+
     private const string Ignored = """
         DEBUG - UIAHandler.UIAHandler.IUIAutomationFocusChangedEventHandler_HandleFocusChangedEvent (15:05:30.755) - Dummy-7 (9508):
         HandleFocusChangedEvent: NVDAObject chose to ignore event
@@ -125,6 +137,61 @@ public sealed class StepWatchTests
     }
 
     /// <summary>
+    /// A key of NVDA's own, which moves no focus, keeps the step from ending until NVDA has spoken: the shape of Issue #2318, where
+    /// NVDA spoke nothing for 0.67 s after an object navigation key and the two next keys went before its speech.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A step started at 0 ms.
+    ///
+    /// Steps:
+    /// - Feed the input of nvda+shift+right at 1 ms; ask at 201 ms and 670 ms. Feed its speech at 670 ms; ask at 869 ms and 870 ms.
+    ///
+    /// Expected:
+    /// - Not done at 201 ms, the quiet time after the input, nor at 670 ms; not done at 869 ms; done at 870 ms, the speech's 670 ms
+    ///   and the 200 ms of quiet.
+    /// </remarks>
+    [Fact]
+    public void IsDone_AKeyOfNvdaSpokenLate_WaitsForTheSpeech()
+    {
+        var watch = new StepWatch();
+        watch.Start(Ms(0));
+        watch.Feed(Text(Navigated), Ms(1));
+
+        Assert.False(watch.IsDone(Ms(201)));
+        Assert.False(watch.IsDone(Ms(670)));
+        watch.Feed(Text(Document), Ms(670));
+        Assert.False(watch.IsDone(Ms(869)));
+        Assert.True(watch.IsDone(Ms(870)));
+    }
+
+    /// <summary>
+    /// A key of NVDA's own that NVDA does not speak ends the step at its limit, which says what it waited for.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A step started at 0 ms.
+    ///
+    /// Steps:
+    /// - Feed the input of nvda+shift+right at 1 ms; ask at 5,999 ms and 6,000 ms.
+    ///
+    /// Expected:
+    /// - Not done at either; over its limit at 6,000 ms and not at 5,999 ms; it waits for "the speech of NVDA's command".
+    /// </remarks>
+    [Fact]
+    public void IsOver_AKeyOfNvdaNotSpoken_ReachesTheLimitAndSaysWhatItWaitedFor()
+    {
+        var watch = new StepWatch();
+        watch.Start(Ms(0));
+        watch.Feed(Text(Navigated), Ms(1));
+
+        Assert.False(watch.IsDone(Ms(6000)));
+        Assert.False(watch.IsOver(Ms(5999)));
+        Assert.True(watch.IsOver(Ms(6000)));
+        Assert.Equal("the speech of NVDA's command", watch.Waiting);
+    }
+
+    /// <summary>
     /// A key that NVDA does not log keeps the step from ending until its limit, which says what it waited for (the shape of run
     /// 51062747341, where NVDA's keyboard hook took no key for 5 s).
     /// </summary>
@@ -148,6 +215,40 @@ public sealed class StepWatchTests
         Assert.False(watch.IsOver(Ms(5_999)));
         Assert.False(watch.IsDone(Ms(6_000)));
         Assert.True(watch.IsOver(Ms(6_000)));
+        Assert.Equal("NVDA's input of the key", watch.Waiting);
+    }
+
+    /// <summary>
+    /// The wait at the start ends <see cref="StepWatch.Quiet"/> after NVDA spoke the sample's window, not after another window's speech
+    /// or a key (Issue #2022).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A watch that waits from 0 ms for the window "Paste".
+    ///
+    /// Steps:
+    /// - Feed the speech of a window "Terminal" at 5 ms and a key's input at 10 ms; ask at 1,000 ms. Feed the speech that holds "Paste"
+    ///   at 1,100 ms; ask at 1,299 ms and 1,300 ms. Start a step at 1,300 ms and ask at 1,600 ms.
+    ///
+    /// Expected:
+    /// - Not done at 1,000 ms, when it waits for "NVDA's reading of the window", nor at 1,299 ms; done at 1,300 ms.
+    /// - The step waits for its own key's input.
+    /// </remarks>
+    [Fact]
+    public void StartWindow_TheWindowSpoken_EndsTheQuietTimeAfterIt()
+    {
+        var watch = new StepWatch();
+        watch.StartWindow("Paste", Ms(0));
+        watch.Feed(Text(Spoken).Replace("'Paste'", "'Terminal'", StringComparison.Ordinal), Ms(5));
+        watch.Feed(Text(Input), Ms(10));
+
+        Assert.False(watch.IsDone(Ms(1_000)));
+        Assert.Equal("NVDA's reading of the window", watch.Waiting);
+        watch.Feed(Text(Spoken), Ms(1_100));
+        Assert.False(watch.IsDone(Ms(1_299)));
+        Assert.True(watch.IsDone(Ms(1_300)));
+        watch.Start(Ms(1_300));
+        Assert.False(watch.IsDone(Ms(1_600)));
         Assert.Equal("NVDA's input of the key", watch.Waiting);
     }
 

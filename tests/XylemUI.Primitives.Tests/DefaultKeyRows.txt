@@ -11,6 +11,14 @@ pageup | Window | scroll::PageUp
 pagedown | Window | scroll::PageDown
 home | Window | scroll::ToStart
 end | Window | scroll::ToEnd
+secondary-= | Window | scroll::ZoomIn
+secondary-+ | Window | scroll::ZoomIn
+secondary-add | Window | scroll::ZoomIn
+secondary-- | Window | scroll::ZoomOut
+secondary-_ | Window | scroll::ZoomOut
+secondary-subtract | Window | scroll::ZoomOut
+secondary-0 | Window | scroll::ZoomReset
+secondary-numpad0 | Window | scroll::ZoomReset
 escape | SearchField | search::Clear
 escape | EditableLabelField | editablelabel::Cancel
 f2 | EditableLabel | editablelabel::Edit
@@ -290,6 +298,9 @@ ctrl-v | DateTimeField | text::Paste
 shift-insert | DateTimeField | text::Paste
 ctrl-c | DateTimeField | text::Copy
 ctrl-insert | DateTimeField | text::Copy
+alt-up | DateTimeField | select::Toggle
+alt-down | DateTimeField | select::Toggle
+f4 | DateTimeField | select::Toggle
 up | ListBox && !horizontal | list::SelectPrevious Extend=False,Keep=False
 down | ListBox && !horizontal | list::SelectNext Extend=False,Keep=False
 left | ListBox && horizontal | list::SelectPrevious Extend=False,Keep=False
@@ -479,3 +490,55 @@ ctrl-home | ListBox && datagrid | list::SelectFirst Extend=False,Keep=False
 ctrl-end | ListBox && datagrid | list::SelectLast Extend=False,Keep=False
 ctrl-shift-home | ListBox && datagrid | list::SelectFirst Extend=True,Keep=False
 ctrl-shift-end | ListBox && datagrid | list::SelectLast Extend=True,Keep=False
+f2 | ListBox && datagrid | datagrid::Edit
+ctrl-c | ListBox && datagrid | text::Copy
+ctrl-insert | ListBox && datagrid | text::Copy
+enter | TableHeader && !resizing && datagrid | datagrid::SortColumn Extend=False
+shift-enter | TableHeader && !resizing && datagrid | datagrid::SortColumn Extend=True
+space | TableHeader && !resizing && datagrid | datagrid::SortColumn Extend=False
+shift-space | TableHeader && !resizing && datagrid | datagrid::SortColumn Extend=True
+ctrl-shift-left | TableHeader && !resizing && datagrid | datagrid::MoveColumnPrevious
+ctrl-shift-right | TableHeader && !resizing && datagrid | datagrid::MoveColumnNext
+escape | TableHeader && !resizing && datagrid | datagrid::CancelColumnMove
+enter | DataGridEdit | datagrid::CommitDown
+tab | DataGridEdit | datagrid::CommitNext
+shift-tab | DataGridEdit | datagrid::CommitPrevious
+escape | DataGridEdit | datagrid::Cancel
+left | Schedule | schedule::Previous
+right | Schedule | schedule::Next
+up | Schedule | schedule::Up
+down | Schedule | schedule::Down
+pageup | Schedule | schedule::PageUp
+pagedown | Schedule | schedule::PageDown
+escape | Schedule | schedule::CancelDrag
+enter | Schedule | schedule::Open
+delete | Schedule | schedule::Delete
+shift-up | Schedule | schedule::StretchUp
+shift-down | Schedule | schedule::StretchDown
+shift-left | Schedule | schedule::StretchPrevious
+shift-right | Schedule | schedule::StretchNext
+alt-pageup | Schedule | schedule::PreviousPage
+alt-pagedown | Schedule | schedule::NextPage
+tab | TextField && CodeField | code::Indent
+shift-tab | TextField && CodeField | code::Outdent
+ctrl-m | TextField && CodeField | code::ToggleTabMovesFocus
+ctrl-g | CodeField | code::GoToLine
+enter | GoToLineBar | code::ConfirmLine
+escape | GoToLineBar | code::CloseGoToLine
+ctrl-w | Dock | dock::Close
+alt-1 | Dock | dock::SelectTab Number=1
+alt-2 | Dock | dock::SelectTab Number=2
+alt-3 | Dock | dock::SelectTab Number=3
+alt-4 | Dock | dock::SelectTab Number=4
+alt-5 | Dock | dock::SelectTab Number=5
+alt-6 | Dock | dock::SelectTab Number=6
+alt-7 | Dock | dock::SelectTab Number=7
+alt-8 | Dock | dock::SelectTab Number=8
+alt-9 | Dock | dock::SelectTab Number=9
+alt-0 | Dock | dock::SelectLastTab
+f6 | Dock | dock::NextPart
+shift-f6 | Dock | dock::PreviousPart
+ctrl-alt-left | Dock | dock::MoveLeft
+ctrl-alt-right | Dock | dock::MoveRight
+ctrl-alt-up | Dock | dock::MoveUp
+ctrl-alt-down | Dock | dock::MoveDown

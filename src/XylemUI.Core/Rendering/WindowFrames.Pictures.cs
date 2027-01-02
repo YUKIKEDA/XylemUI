@@ -36,7 +36,7 @@ internal sealed partial class WindowFrames
     internal bool Capture(NodeHandle node, ImageHandle image, float scale)
     {
         DisplayList list = _pictureList ??= new DisplayList();
-        list.Reset(scale);
+        list.ClearCommands(scale);
         _building = list;
         _noHitDepth = 1;
         IsBuilding = true;
@@ -44,8 +44,17 @@ internal sealed partial class WindowFrames
         {
             Color text = InheritedText(_tree.Nodes.GetRef(node).Parent);
 
-            // The scopes the ancestors' looks pushed are not the picture's.
-            list.Reset(scale);
+            // The scopes the ancestors' looks pushed are not the picture's. The pictures of one frame share the list, and are one frame
+            // for its kept shapes: a frame for each let go the shapes of the picture before it, to make them again in the next frame.
+            if (_captured)
+            {
+                list.ClearCommands(scale);
+            }
+            else
+            {
+                list.Reset(scale);
+            }
+
             Rect rect = _tree.Nodes.GetRef(node).Layout.Rect;
             DrawNode(node, -rect.X, -rect.Y, text, hitsOnly: false);
         }
@@ -54,6 +63,7 @@ internal sealed partial class WindowFrames
             _building = _list;
             _noHitDepth = 0;
             _ringCount = 0;
+            ResetShadows();
             IsBuilding = false;
         }
 
@@ -61,12 +71,14 @@ internal sealed partial class WindowFrames
         // window's lists are all built after it, in a frame of their own.
         _captured = true;
         _atlas.BeginFrame();
+        _atlasFrame = _atlas.Frame;
         list.ResolveGlyphs(_atlas);
-        _target.CaptureInto(list, image, ClearColor, _atlas, _tree.Images);
+        _target.CaptureInto(list, image, ClearColor, _atlas, _window.Images);
         return !_target.DroppedLastCapture;
     }
 
-    // The color of text a node gives its children: its look's, in the state it is in, else the one it inherits.
+    // The color of text a node gives its children: its look's, in the state it is in, else the one it inherits. The shadows of text it
+    // gives them are left as the ones the draw is in.
     private Color InheritedText(NodeHandle node)
     {
         if (node.IsNone)
@@ -84,11 +96,17 @@ internal sealed partial class WindowFrames
         PseudoState state = _tree.Nodes.GetRef(node).Pseudo;
         if (visual.States is null && visual.Transitions is null)
         {
+            if (visual.TextShadows is { } shadows)
+            {
+                PushShadows(shadows);
+            }
+
             return visual.Foreground ?? text;
         }
 
         bool hitsOnly = true;
-        for (int pushed = DrawResolved(node, visual, state, default, default, ref text, ref hitsOnly); pushed > 0; pushed--)
+        int pushed = DrawResolved(node, visual, state, default, default, ref text, ref hitsOnly);
+        for (int scopes = pushed % ShadowsPushed; scopes > 0; scopes--)
         {
             _building.Pop();
         }
@@ -101,13 +119,13 @@ internal sealed partial class WindowFrames
     private bool DrawPictures(bool popups, ref bool layout, ref bool mainLayout)
     {
         _captured = false;
-        List<ISubtreePictures> pictures = _tree.Pictures;
+        List<ISubtreePictures> pictures = _window.Pictures;
         for (int i = 0; i < pictures.Count; i++)
         {
             pictures[i].DrawDue(this);
         }
 
-        if (_tree.LayoutRoots.Count > 0)
+        if (_window.LayoutRoots.Count > 0)
         {
             bool laidOut = LayOut(popups, ref mainLayout);
             LayoutPasses++;
@@ -115,7 +133,7 @@ internal sealed partial class WindowFrames
             layout |= Settle(laidOut, popups, ref mainLayout);
         }
 
-        if (layout || _captured || _tree.PaintUpdates.Count > 0 || _tree.PopupsChanged)
+        if (layout || _captured || _window.PaintUpdates.Count > 0 || _window.PopupsChanged)
         {
             for (int i = 0; i < pictures.Count; i++)
             {

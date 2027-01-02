@@ -74,7 +74,7 @@ public static partial class Primitive
         UiTree tree = container.TreeOrThrow();
         RequireScope(nameof(ScrollBars));
         options ??= DefaultScrollBarOptions;
-        LayoutStyle style = tree.Nodes.GetRef(container.Node).Layout.Style;
+        LayoutStyle style = tree.WrittenStyleOf(container.Node);
         bool down = style.OverflowY == Overflow.Scroll;
         bool across = style.OverflowX == Overflow.Scroll;
         if (!down && !across)
@@ -134,7 +134,7 @@ public static partial class Primitive
                 return;
             }
 
-            LayoutStyle style = tree.Nodes.GetRef(node).Layout.Style;
+            LayoutStyle style = tree.WrittenStyleOf(node);
             if (style.ScrollbarWidth != gutter || style.ScrollbarGutterAtStart != atStart)
             {
                 tree.SetStyle(node, style with { ScrollbarWidth = gutter, ScrollbarGutterAtStart = atStart });
@@ -256,7 +256,7 @@ public static partial class Primitive
             {
                 _scrollable.Scrolled -= _scrolled;
                 (_press, _ticking, _waiting) = (Press.None, false, Waiting.None);
-                _tree.Animations.Remove(this);
+                LeaveClock();
                 _timer?.Dispose();
                 _timer = null;
                 _armedAt = TimeSpan.MaxValue;
@@ -321,7 +321,7 @@ public static partial class Primitive
         /// <inheritdoc/>
         public string? Name => null;
 
-        private TimeSpan Now => _tree.Time.GetElapsedTime(0);
+        private TimeSpan Now => _tree.WindowOfPart(_root).Time.GetElapsedTime(0);
 
         // Pins the bar along the container's edge: a vertical bar at the right, or at the left where the text the bar is made in
         // runs right to left (Flutter's _resolvedOrientation, widgets/scrollbar.dart lines 492 to 498; design §13.1, "The parts
@@ -367,7 +367,7 @@ public static partial class Primitive
                 return;
             }
 
-            LayoutStyle style = _tree.Nodes.GetRef(_root).Layout.Style;
+            LayoutStyle style = _tree.WrittenStyleOf(_root);
             EdgeInsets<LengthPercentageAuto> inset = Inset(_corner);
             if (style.Inset != inset)
             {
@@ -460,15 +460,15 @@ public static partial class Primitive
         private void Build(NodeHandle track)
         {
             LengthPercentageAuto zero = LengthPercentageAuto.Px(0);
-            LayoutStyle style = _tree.Nodes.GetRef(track).Layout.Style;
+            LayoutStyle style = _tree.WrittenStyleOf(track);
             _tree.SetStyle(track, style with { Position = Position.Absolute, Inset = new(zero, zero, zero, zero) });
             PlaceAtStart(_thumb);
-            style = _tree.Nodes.GetRef(_middle).Layout.Style;
+            style = _tree.WrittenStyleOf(_middle);
             _tree.SetStyle(_middle, style with { FlexGrow = 1 });
 
             // The bar's thickness: an annotated bar's track has it, and the labels beside take their own.
             NodeHandle across = _annotated is null ? _root : _area;
-            style = _tree.Nodes.GetRef(across).Layout.Style;
+            style = _tree.WrittenStyleOf(across);
             Length thickness = Length.Px(_options.Thickness);
             style = _vertical ? style with { Width = thickness } : style with { Height = thickness };
             _tree.SetStyle(across, _annotated is null ? style : style with { FlexShrink = 0 });
@@ -481,7 +481,7 @@ public static partial class Primitive
         {
             LengthPercentageAuto zero = LengthPercentageAuto.Px(0);
             LengthPercentageAuto auto = LengthPercentageAuto.Auto;
-            LayoutStyle style = _tree.Nodes.GetRef(node).Layout.Style;
+            LayoutStyle style = _tree.WrittenStyleOf(node);
             Length min = Length.Px(_options.MinThumbLength);
             style = _vertical
                 ? style with
@@ -754,7 +754,7 @@ public static partial class Primitive
             else if (!repeats && _ticking)
             {
                 _ticking = false;
-                _tree.Animations.Remove(this);
+                LeaveClock();
             }
         }
 
@@ -796,7 +796,7 @@ public static partial class Primitive
             if (_ticking)
             {
                 _ticking = false;
-                _tree.Animations.Remove(this);
+                LeaveClock();
             }
 
             Hold(held: false);
@@ -878,7 +878,7 @@ public static partial class Primitive
             _last = Now;
             _due = _last + delay;
             _ticking = true;
-            _tree.Animations.Add(this);
+            _tree.WindowOfPart(_root).Animations.Add(this);
         }
 
         private void Scrolled(ScrollSource source) => Activity();
@@ -1004,7 +1004,9 @@ public static partial class Primitive
             _armedAt = _dueAt;
             if (_timer is null)
             {
-                _timer = _tree.Time.CreateTimer(static state => ((ScrollBarDriver)state!).TimerFired(), this, delay, Timeout.InfiniteTimeSpan);
+                _timer = _tree
+                    .WindowOfPart(_root)
+                    .Time.CreateTimer(static state => ((ScrollBarDriver)state!).TimerFired(), this, delay, Timeout.InfiniteTimeSpan);
             }
             else
             {

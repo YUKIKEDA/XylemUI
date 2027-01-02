@@ -400,17 +400,18 @@ public static partial class Fluent
         {
             RowCheck? check = HasCheck ? new RowCheck(RowGroup) : null;
             Element body = check is { } c ? Elements.Row(c.Box, content) : Elements.Row(content);
-            _ = ThemeLayout.Grow(body.AlignItems(AlignItems.Center).Gap(12));
+            _ = body.AlignItems(AlignItems.Center).Gap(12).FlexGrow(1).MinWidth(0);
             Element pill = Elements
                 .Box()
                 .Width(3)
+                .PixelThickness(LineAxis.Width)
                 .MinHeight(16)
                 .CornerRadius(1.5f)
                 .Opacity(0)
                 .Transition(NodeProperties.Opacity, PillFade, Curve.Linear)
                 .Transition(NodeProperties.Transform, PillScale, PillCurve)
                 .GroupPressed(RowGroup, PillPressed);
-            _ = ThemeLayout.Grow(pill);
+            _ = pill.FlexGrow(1).MinWidth(0);
 
             // The pill's place: the ground's height less 18 above and below, which a pill of 16 overflows on both sides alike.
             Element place = Elements
@@ -423,8 +424,17 @@ public static partial class Fluent
                 .AlignItems(AlignItems.Center)
                 .CornerRadius(4)
                 .Padding(12, 0, 8, 0);
-            _ = ThemeLayout.Grow(ground);
-            Element root = Elements.Row(ground).MinHeight(minHeight).Padding(4 + inset, 2, 4 + insetEnd, 2).StateGroup(RowGroup);
+            _ = ground.FlexGrow(1).MinWidth(0);
+
+            // The focus ring lies 1 in from the row's edges, outside the ground, so that it leaves the pill seen (Issue #1800: LR line
+            // 248's FocusVisualMargin of 1; the ground is 4 in, LC line 79, and the pill at 4 to 7, LC line 58); its corners are the
+            // item's 4 less half the margin's two sides (FocusRectManager.cpp lines 68 to 89 and 192 to 211), so 3.
+            // The row draws it itself, as an inner ring at an inset of 1 in its corners of 4, which WinUI's FocusRectManager gives too;
+            // the corners take 3.4 square pixels each from the row's hit area, where nothing is drawn. A column view's row moves the
+            // ring in by its column's padding with the ground, so that the ring keeps 3 outside the ground: its ring has its own left
+            // and right insets (ListLooks.ColumnRowFocus), and no row keeps a box for its ring.
+            bool column = inset != 0 || insetEnd != 0;
+            Element root = Elements.Row(ground).CornerRadius(4).MinHeight(minHeight).Padding(4 + inset, 2, 4 + insetEnd, 2).StateGroup(RowGroup);
             Computed<bool>? disabled = _isEnabled is { } isEnabled ? Computed.Create(() => !isEnabled(look.Item.Get())) : null;
             bool hasPill = HasPill;
             _ = Effect.Create(() =>
@@ -452,8 +462,8 @@ public static partial class Fluent
                     .Background(plate)
                     .Foreground(selected || moving ? looks.SelectedText : looks.Text)
                     .GroupHovered(RowGroup, hovered)
-                    .GroupPressed(RowGroup, pressed)
-                    .GroupFocusVisible(RowGroup, looks.Focus);
+                    .GroupPressed(RowGroup, pressed);
+                _ = root.FocusVisible(column ? looks.ColumnRowFocus : looks.RowFocus);
 
                 // A row that cannot be chosen dims its content to 0.3 (LR line 6) and its pill takes the disabled color; its ground
                 // keeps its own, so that nothing is dimmed twice (ListViewBaseItemChrome.cpp lines 3308 to 3326 and 4841).
@@ -525,7 +535,7 @@ public static partial class Fluent
         // subtitle2 (decision 5), over a divider of 1 8 under it, 4 above the next row, on the list's ground.
         private Element Header(Element content)
         {
-            Element divider = Elements.Box().Height(1).Margin(0, 8, 0, 0);
+            Element divider = Elements.Box().Height(1).PixelThickness(LineAxis.Height).Margin(0, 8, 0, 0);
             Element root = Elements.Column(content, divider).MinHeight(44).Padding(12, 8, 12, 0).Margin(0, 0, 0, 4);
             _ = Effect.Create(() =>
             {
@@ -564,7 +574,7 @@ public static partial class Fluent
             _group = group;
             _one = Mark;
             _other = MarkAgain;
-            Box = Elements.Box().Width(16).Height(16).Border(1, default(Color)).Draw(_one).HitTestVisible(false);
+            Box = Elements.Box().Width(16).Height(16).FlexShrink(0).Border(1, default(Color)).Draw(_one).HitTestVisible(false);
         }
 
         public Element Box { get; }

@@ -255,6 +255,8 @@ public sealed class StartupCloseTests(UiThreadFixture ui)
 
         public void WindowClosed(WindowCore core) => Log.Add("closed " + (_windows.IndexOf(core) + 1));
 
+        public bool TakesKey(UiTree tree, in KeyInput input) => false;
+
         public void RunEnded() => Log.Add("ended");
     }
 
@@ -283,7 +285,7 @@ public sealed class StartupCloseTests(UiThreadFixture ui)
 
         public IPlatformSettings Settings { get; } = new HeadlessSettings(new HeadlessOptions());
 
-        public IClipboardBackend Clipboard { get; } = new NoClipboard();
+        public IClipboard Clipboard { get; } = new NoClipboard();
 
         public System.Text.Rune KeyCharacter(Key key) => default;
 
@@ -295,7 +297,10 @@ public sealed class StartupCloseTests(UiThreadFixture ui)
 
         public IGlyphRasterizer CreateRasterizer() => new HeadlessGlyphs();
 
-        public IPlatformWindow OpenWindow(WindowCore core, WindowSpec spec) => Window = new ClosingWindow(core, spec.Title, at, Log, OnWindowGone);
+        public IPlatformWindow OpenWindow(WindowCore core, WindowSpec spec, IPlatformWindow? owner = null) =>
+            Window = new ClosingWindow(core, spec.Title, at, Log, OnWindowGone);
+
+        public WindowCore? WindowAt(System.Numerics.Vector2 screenPoint) => null;
 
         public int Run()
         {
@@ -318,10 +323,22 @@ public sealed class StartupCloseTests(UiThreadFixture ui)
 
         public void Wake() { }
 
+        public ISessionEnd? SessionEnd { get; set; }
+
+        public IPlatformTrayIcon AddTrayIcon(TrayIcon icon) => throw new NotSupportedException();
+
+        public IPlatformNotifications Notifications => throw new NotSupportedException();
+
         public void Dispose() => _fonts.Dispose();
     }
 
     // A window that closes at one point of its opening.
+    // A window's dialogs that close at once without a choice.
+    private sealed class NoFileDialogs : IFileDialogHost
+    {
+        public Task<string[]?> ShowAsync(FileDialogRequest request, CancellationToken close) => Task.FromResult<string[]?>(null);
+    }
+
     private sealed class ClosingWindow(WindowCore core, string title, string at, List<string> log, Action? onGone) : IPlatformWindow
     {
         private readonly HeadlessTarget _target = new(null);
@@ -336,6 +353,8 @@ public sealed class StartupCloseTests(UiThreadFixture ui)
         public int Presents => _target.Presents;
 
         public (int Width, int Height) ClientSize => (100, 80);
+
+        public IFileDialogHost FileDialogs { get; } = new NoFileDialogs();
 
         public float ScaleFactor => 1;
 
@@ -387,7 +406,21 @@ public sealed class StartupCloseTests(UiThreadFixture ui)
 
         public void Activate() { }
 
+        public bool HearsAnnouncements => false;
+
+        public void Announce(string message, AnnouncePriority priority) { }
+
         public void SetState(WindowState state) { }
+
+        public WindowSizeLimits SizeLimits => default;
+
+        public void SetSizeLimits(WindowSizeLimits limits) { }
+
+        public System.Numerics.Vector2 ClientToScreen(System.Numerics.Vector2 clientPoint) => clientPoint;
+
+        public System.Numerics.Vector2 ScreenToClient(System.Numerics.Vector2 screenPoint) => screenPoint;
+
+        public void SetEnabled(bool enabled) { }
 
         public void RequestClose() { }
 
@@ -405,12 +438,29 @@ public sealed class StartupCloseTests(UiThreadFixture ui)
         }
     }
 
-    private sealed class NoClipboard : IClipboardBackend
+    private sealed class NoClipboard : IClipboard
     {
         public string? GetText() => null;
 
+        public string? GetHtml() => null;
+
+        public ClipboardImage? GetImage() => null;
+
+        public bool HasImage() => false;
+
         public bool HasText() => false;
 
+        public bool ClearAfter(TimeSpan delay) => false;
+
         public bool SetText(string text) => false;
+
+        public bool SetText(string text, string? html) => false;
+
+        public bool SetText(string text, ClipboardPrivacy privacy) => false;
+
+        public bool SetText(string text, string? html, ClipboardPrivacy privacy) => false;
+
+        public bool SetImage(ClipboardImage image, string? text = null, string? html = null, ClipboardPrivacy privacy = ClipboardPrivacy.Normal) =>
+            false;
     }
 }

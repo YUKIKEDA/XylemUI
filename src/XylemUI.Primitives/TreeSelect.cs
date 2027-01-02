@@ -187,7 +187,7 @@ public static partial class Primitive
             if (settings.Dress is { } dress)
             {
                 // What the box shows takes the width the trailing part leaves, as in the select's box.
-                Element content = ThemeLayout.Grow(Row(ThemeLayout.Grow(box)));
+                Element content = Row(box.FlexGrow(1).MinWidth(0)).FlexGrow(1).MinWidth(0);
                 box = settings.Trailing is { } trailing ? Row(content, trailing()) : Row(content);
                 dress(box, content, default, _open);
             }
@@ -392,7 +392,7 @@ public static partial class Primitive
             float width = _tree.Nodes.GetRef(_box).Layout.Rect.Width;
             _tree.SetStyle(
                 tree.Node,
-                _tree.Nodes.GetRef(tree.Node).Layout.Style with
+                _tree.WrittenStyleOf(tree.Node) with
                 {
                     MinWidth = Length.Px(width),
                     MaxHeight = Length.Px(settings.MaxDropDownHeight),
@@ -537,7 +537,7 @@ public static partial class Primitive
 
             if (Many || Find(Value!.Peek()) is not (true, T item) || !_state!.MoveToKey(key(item)))
             {
-                _ = _tree.Focus.FocusFirstIn(_list);
+                _ = _tree.WindowOfPart(_box).Focus.FocusFirstIn(_list);
             }
         }
 
@@ -606,7 +606,7 @@ public static partial class Primitive
         // searching select open at a press on its box).
         private void PressBox()
         {
-            _ = _tree.Focus.Focus(_field);
+            _ = _tree.WindowOfPart(_box).Focus.Focus(_field);
             if (!IsOpen)
             {
                 Open();
@@ -616,7 +616,7 @@ public static partial class Primitive
         // A user's edit of the search opens the tree while the field holds the focus.
         private void SearchEdited()
         {
-            if (!IsOpen && _tree.Focus.Focused == _field)
+            if (!IsOpen && _tree.WindowOfPart(_box).Focus.Focused == _field)
             {
                 Open();
             }
@@ -635,7 +635,7 @@ public static partial class Primitive
             {
                 _block.Dismiss();
                 IAction move = step == SelectStep.CloseAndFocusNext ? new FocusActions.Next() : new FocusActions.Previous();
-                _ = _tree.Actions.Dispatch(_tree.Focus.KeyTarget, move);
+                _ = _tree.WindowOfPart(_box).Actions.Dispatch(_tree.WindowOfPart(_box).Focus.KeyTarget, move);
             }
             else if (!IsOpen && e.TargetNode == (Searches ? _field : _box) && step is SelectStep.Open or SelectStep.Previous or SelectStep.Next)
             {

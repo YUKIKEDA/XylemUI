@@ -419,6 +419,117 @@ public sealed class FluentDialogTests
     }
 
     /// <summary>
+    /// The box that scrolls an awaited dialog's content in Fluent's surface leaves the focus where it is when it can no longer scroll: on
+    /// itself, until the focus leaves it, and on a part of the content (Issue #2271).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app of 800 × 600, light, that takes the window's dialog host; a dialog of a button "More", a box 2,000 high, and "OK",
+    ///   the default.
+    ///
+    /// Steps:
+    /// - Focus the box that scrolls; make the content 20 high; settle; press Tab; settle. Make it 2,000 high, focus "More", make it 20
+    ///   high; settle.
+    ///
+    /// Expected:
+    /// - The box has the focus and takes it; after Tab it does neither. "More" has the focus, and the box takes none.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Presenter_ContentStopsScrolling_LeavesTheFocusWhereItIs()
+    {
+        DialogHost? host = null;
+        Signal<float> height = Signal.Create(2_000f);
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+            {
+                host = Dialogs.Use();
+                return Box();
+            },
+            Options(Light)
+        );
+        Element Content()
+        {
+            Element tall = Box().Width(100);
+            _ = Effect.Create(() => tall.Height(height.Get()));
+            return Column(Primitive.Button(Elements.Text("More"), static () => { }), tall);
+        }
+
+        _ = host!.ShowAsync(new DialogRequest<int>("T", [new("OK", 1) { IsDefault = true }]) { Content = Content });
+        _ = app.PumpAndSettle();
+        Element box = Assert.Single(app.FindByRole(SemanticsRole.ScrollViewer));
+        Element more = Assert.Single(app.FindByRole(SemanticsRole.Button, "More"));
+
+        _ = box.Focus();
+        SetHeight(20);
+        (bool Has, bool Takes) held = Now();
+        _ = app.Keyboard.Press(Key.Tab);
+        _ = app.PumpAndSettle();
+        (bool Has, bool Takes) left = Now();
+        SetHeight(2_000);
+        _ = more.Focus();
+        SetHeight(20);
+
+        Assert.Equal((true, true), held);
+        Assert.Equal((false, false), left);
+        Assert.Equal((false, false), Now());
+        Assert.Equal(more.Node, app.Tree.MainWindow.Focus.Focused);
+
+        void SetHeight(float next)
+        {
+            height.Set(next);
+            _ = app.PumpAndSettle();
+        }
+
+        (bool Has, bool Takes) Now() => (app.Tree.MainWindow.Focus.Focused == box.Node, app.AccessibilityOf(box).IsFocusable);
+    }
+
+    /// <summary>
+    /// The parts of an awaited dialog's Fluent surface are 8 apart, as Fluent v9's DialogBody has them: the title, the message, the
+    /// app's content, and the buttons (Issue #2109).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app, light, that takes the window's dialog host.
+    ///
+    /// Steps:
+    /// - Show a dialog of a title, a message, a content of a box of 100 × 40, and the buttons "Save" and "Cancel"; settle; read the
+    ///   rectangles of the parts.
+    ///
+    /// Expected:
+    /// - The message is 8 under the title, the content 8 under the message, and the buttons 8 under the content.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Presenter_PartsAreEightApart()
+    {
+        DialogHost? host = null;
+        Element content = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+            {
+                host = Dialogs.Use();
+                return Box();
+            },
+            Options(Light)
+        );
+        var request = new DialogRequest<int>("Title", Buttons) { Message = "Message", Content = () => content = Box().Width(100).Height(40) };
+        Task<int> shown = host!.ShowAsync(request);
+        _ = app.PumpAndSettle();
+        NodeHandle root = app.FindByRole(SemanticsRole.Dialog).Single().Node;
+        NodeHandle surface = app.Tree.Nodes.GetRef(app.Tree.Nodes.GetRef(root).FirstChild).FirstChild;
+        NodeHandle title = app.Tree.Nodes.GetRef(app.Tree.Nodes.GetRef(surface).FirstChild).FirstChild;
+        NodeHandle message = app.Tree.Nodes.GetRef(Parent(app, content.Node)).FirstChild;
+        NodeHandle buttons = Parent(app, app.FindByRole(SemanticsRole.Button, "Save").Single().Node);
+        Rect[] parts = [WindowRect(app, title), WindowRect(app, message), WindowRect(app, content.Node), WindowRect(app, buttons)];
+        app.Keyboard.Press(Key.Escape);
+        _ = app.PumpAndSettle();
+        _ = await shown;
+
+        Assert.Equal([8f, 8f, 8f], parts.Zip(parts.Skip(1), static (above, below) => below.Y - above.Y - above.Height));
+    }
+
+    /// <summary>
     /// A Fluent drawer takes the size's length across its edge and the whole window along it, at most the window: 320, 592, 940,
     /// and the window at the start; 320 high at the bottom, and the window's height for a size taller than it. Its surface is colorNeutralBackground1 with colorNeutralForeground1 and
     /// shadow64, with a border of 1 of colorTransparentStroke on its inner edge only, over the theme's backdrop.

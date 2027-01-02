@@ -121,7 +121,7 @@ public static partial class Primitive
             {
                 _ = buttons.Remove(_node);
                 Holding = false;
-                _tree.Animations.Remove(this);
+                LeaveClock();
             });
             Element = box.On(PointerEventKind.Down, EventPhase.Bubble, PointerDown)
                 .On(PointerEventKind.Up, EventPhase.Bubble, PointerUp)
@@ -250,13 +250,13 @@ public static partial class Primitive
         {
             Holding = true;
             _activated = false;
-            _start = _tree.Time.GetElapsedTime(0);
+            _start = _tree.WindowOfPart(_node).Time.GetElapsedTime(0);
             _progress?.Set(0);
             HideTooltipOf(_tree, _node);
-            _tree.Animations.Add(this);
+            _tree.WindowOfPart(_node).Animations.Add(this);
         }
 
-        private bool Pressed() => _tree.Nodes.IsAlive(_node) && (_tree.Nodes.GetRef(_node).Pseudo & PseudoState.Pressed) != 0;
+        private bool Pressed() => _tree.Nodes.IsAlive(_node) && (_tree.WrittenStatesOf(_node) & PseudoState.Pressed) != 0;
 
         // Ends the hold, by a release or anything that stands for one: the progress goes back to 0.
         private void Stop()
@@ -265,7 +265,7 @@ public static partial class Primitive
             Holding = false;
             _activated = false;
             _byPointer = false;
-            _tree.Animations.Remove(this);
+            LeaveClock();
             if (_spaceDown)
             {
                 _spaceDown = false;

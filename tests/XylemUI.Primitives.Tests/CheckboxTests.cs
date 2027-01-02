@@ -372,7 +372,7 @@ public sealed class CheckboxTests
         _ = app.PumpAndSettle();
 
         Assert.False(value.Get());
-        Assert.Equal(inner.Node, app.Tree.Focus.Focused);
+        Assert.Equal(inner.Node, app.Tree.MainWindow.Focus.Focused);
     }
 
     /// <summary>
@@ -408,7 +408,7 @@ public sealed class CheckboxTests
         _ = app.PumpAndSettle();
 
         Assert.False(value.Get());
-        Assert.NotEqual(box.Node, app.Tree.Focus.Focused);
+        Assert.NotEqual(box.Node, app.Tree.MainWindow.Focus.Focused);
     }
 
     /// <summary>

@@ -33,7 +33,6 @@ public sealed unsafe partial class Win32Window : IDisposable
     private const uint WmDwmColorizationColorChanged = WM.WM_DWMCOLORIZATIONCOLORCHANGED;
     private const uint WmDpiChanged = WM.WM_DPICHANGED;
     private const uint WmWindowPosChanged = WM.WM_WINDOWPOSCHANGED;
-    private const uint Style = WS.WS_OVERLAPPEDWINDOW;
     private const float BaseDpi = 96;
     private const nuint SizeMinimized = SIZE_MINIMIZED;
     private const nuint SizeMaximized = SIZE_MAXIMIZED;
@@ -42,7 +41,14 @@ public sealed unsafe partial class Win32Window : IDisposable
     private static bool _classRegistered;
 
     private readonly nint _id;
+    private readonly Win32Window? _owner;
     private HWND _hwnd;
+
+    // The windows this one owns that wait for their file dialog before they are destroyed, whether this one waits for them to be
+    // destroyed itself, and whether its own owner counts it among those that wait.
+    private int _ownedWaiting;
+    private bool _destroyAfterOwned;
+    private bool _waitsForDialog;
     private Action? _renderPendingResize;
     private bool _resizePending;
 
@@ -89,6 +95,9 @@ public sealed unsafe partial class Win32Window : IDisposable
     /// <param name="position">The window's corner on the virtual screen, in physical pixels; <see langword="null"/> where Windows
     /// puts it.</param>
     /// <param name="state">How <see cref="Show"/> shows the window; the size and the position are the ones it returns to.</param>
+    /// <param name="owner">The window that owns this one: Windows keeps this one above it and hides it when the owner is minimized. With
+    /// no position, the window is centered on it.</param>
+    /// <param name="sizeLimits">The smallest and the largest size of the client area, which the size is inside.</param>
     /// <exception cref="InvalidOperationException">The calling thread is not the UI thread.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="titleBar"/> is neither of the values of
     /// <see cref="TitleBarKind"/>.</exception>
@@ -104,7 +113,9 @@ public sealed unsafe partial class Win32Window : IDisposable
         TitleBarKind titleBar,
         bool mica = false,
         XylemUI.ScreenPoint? position = null,
-        WindowState state = WindowState.Normal
+        WindowState state = WindowState.Normal,
+        Win32Window? owner = null,
+        WindowSizeLimits sizeLimits = default
     )
     {
         ArgumentNullException.ThrowIfNull(title);
@@ -116,10 +127,14 @@ public sealed unsafe partial class Win32Window : IDisposable
 
         // Before the window exists: its WM_NCCALCSIZE and WM_CREATE come from inside CreateWindowExW.
         _titleBar = titleBar;
+        SizeLimits = sizeLimits;
         _mica = mica;
+        _owner = owner;
         _openState = state;
         EnsureClassRegistered();
 
+        // Made on the owner's monitor, so that it is sized for that monitor's scale before it is centered.
+        XylemUI.ScreenPoint? corner = position ?? owner?.WorkAreaCorner();
         _id = NativeHandleTable.Register(this);
         HWND hwnd;
         fixed (char* className = ClassName)
@@ -133,11 +148,11 @@ public sealed unsafe partial class Win32Window : IDisposable
                     className,
                     windowName,
                     Style,
-                    position?.X ?? CW_USEDEFAULT,
-                    position?.Y ?? CW_USEDEFAULT,
+                    corner?.X ?? CW_USEDEFAULT,
+                    corner?.Y ?? CW_USEDEFAULT,
                     CW_USEDEFAULT,
                     CW_USEDEFAULT,
-                    HWND.NULL,
+                    owner?._hwnd ?? HWND.NULL,
                     HMENU.NULL,
                     GetModuleHandleW(null),
                     (void*)_id
@@ -161,9 +176,9 @@ public sealed unsafe partial class Win32Window : IDisposable
         {
             ScaleFactor = GetDpiForWindow(hwnd) / BaseDpi;
             ResizeClient(hwnd, width, height);
-            if (position is { } corner)
+            if ((position ?? CenterOn(owner)) is { } place)
             {
-                PlaceAt(corner, width, height);
+                PlaceAt(place, width, height);
             }
 
             _monitor = MonitorFromWindow(hwnd, MONITOR.MONITOR_DEFAULTTONEAREST);
@@ -377,6 +392,42 @@ public sealed unsafe partial class Win32Window : IDisposable
     }
 
     /// <summary>
+    /// Puts the window over the others and activates none; a minimized window is restored first.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The calling thread is not the UI thread.</exception>
+    [UiThreadOnly]
+    internal void BringToFront()
+    {
+        UiThread.VerifyAccess();
+        if (!_shown)
+        {
+            return;
+        }
+
+        if (IsIconic(_hwnd) != BOOL.FALSE)
+        {
+            _ = ShowWindow(_hwnd, SW.SW_SHOWNOACTIVATE);
+        }
+
+        _ = SetWindowPos(_hwnd, HWND.HWND_TOP, 0, 0, 0, 0, SWP.SWP_NOMOVE | SWP.SWP_NOSIZE | SWP.SWP_NOACTIVATE | SWP.SWP_NOOWNERZORDER);
+    }
+
+    /// <summary>
+    /// Sets whether the window takes the pointer and the keyboard (<c>EnableWindow</c>): not while a modal window that it owns is open.
+    /// </summary>
+    /// <param name="enabled">Whether it does.</param>
+    /// <exception cref="InvalidOperationException">The calling thread is not the UI thread.</exception>
+    [UiThreadOnly]
+    internal void SetEnabled(bool enabled)
+    {
+        UiThread.VerifyAccess();
+        if (IsAlive)
+        {
+            _ = EnableWindow(_hwnd, enabled);
+        }
+    }
+
+    /// <summary>
     /// Asks the window to close, as the close button does. The window is destroyed when the message loop handles the request.
     /// </summary>
     /// <exception cref="InvalidOperationException">The calling thread is not the UI thread.</exception>
@@ -415,10 +466,53 @@ public sealed unsafe partial class Win32Window : IDisposable
     public void Dispose()
     {
         UiThread.VerifyAccess();
-        if (IsAlive)
+        if (!IsAlive || DeferDestroy())
         {
-            _ = DestroyWindow(_hwnd);
+            return;
         }
+
+        _ = DestroyWindow(_hwnd);
+        if (!_waitsForDialog || _owner is not { } owner)
+        {
+            return;
+        }
+
+        _waitsForDialog = false;
+        if (--owner._ownedWaiting == 0 && owner._destroyAfterOwned)
+        {
+            owner.Dispose();
+        }
+    }
+
+    /// <summary>
+    /// Gets or sets what keeps the window from being destroyed while it owns an open file dialog: it returns
+    /// <see langword="true"/> when one is open, and then destroys the window with <see cref="Dispose"/> once the dialog has closed
+    /// (design §6.0.3, "持ち主の窓が閉じる時").
+    /// </summary>
+    internal Func<bool>? DestroyDeferral { get; set; }
+
+    // Hides the window instead of destroying it while a dialog it owns is open, or a window it owns waits for one: Windows destroys the
+    // windows a window owns with it. The last of those windows to go destroys this one (Dispose).
+    private bool DeferDestroy()
+    {
+        bool dialog = DestroyDeferral?.Invoke() == true;
+        if (!dialog && _ownedWaiting == 0)
+        {
+            return false;
+        }
+
+        _destroyAfterOwned = !dialog;
+        if (!_waitsForDialog)
+        {
+            _waitsForDialog = true;
+            if (_owner is { } owner)
+            {
+                owner._ownedWaiting++;
+            }
+        }
+
+        _ = ShowWindow(_hwnd, SW.SW_HIDE);
+        return true;
     }
 
     // A command of the system menu, posted: a click's handler runs inside the input's dispatch, where ShowWindow would run the
@@ -437,9 +531,15 @@ public sealed unsafe partial class Win32Window : IDisposable
 
     // WmToggleMaximize, handled: the state is read now, so that the requests posted before it have already run. The command goes
     // through WM_SYSCOMMAND, as the system menu's does, in the window procedure and not inside the input's dispatch. A minimized
-    // window has no IsZoomed state; its placement keeps whether it returns maximized, and the toggle sets the other one.
+    // window has no IsZoomed state; its placement keeps whether it returns maximized, and the toggle sets the other one. A window whose
+    // size the user cannot change is only restored.
     private void ToggleMaximizeNow()
     {
+        if (SizeLimits.IsFixed && !_wasMaximized)
+        {
+            return;
+        }
+
         if (IsIconic(_hwnd) == BOOL.FALSE)
         {
             _ = SendMessageW(_hwnd, WmSysCommand, (nuint)(IsZoomed(_hwnd) != BOOL.FALSE ? SC.SC_RESTORE : SC.SC_MAXIMIZE), default);
@@ -564,7 +664,7 @@ public sealed unsafe partial class Win32Window : IDisposable
     // WM_CLOSE for a window with an owner that decides. One that has none left by now closes as a plain window does.
     private void AskToClose()
     {
-        if (IsAlive && CloseRequested?.Invoke() != true)
+        if (IsAlive && CloseRequested?.Invoke() != true && !DeferDestroy())
         {
             _ = DestroyWindow(_hwnd);
         }
@@ -756,6 +856,8 @@ public sealed unsafe partial class Win32Window : IDisposable
     [UnmanagedCallersOnly]
     private static LRESULT WindowProcedure(HWND hwnd, uint message, WPARAM wParam, LPARAM lParam)
     {
+        // DefWindowProc, whose loops wait for the user, is outside the run.
+        bool timed = UiWork.Begin(WorkKindOf(message));
         try
         {
             if (message == WmNcCreate)
@@ -767,22 +869,47 @@ public sealed unsafe partial class Win32Window : IDisposable
 
             nint id = GetWindowLongPtrW(hwnd, GWLP.GWLP_USERDATA);
             LRESULT result = 0;
-            if (
-                id != 0
-                && NativeHandleTable.TryResolve(id, out Win32Window? window)
-                && window.HandleMessage(hwnd, message, wParam, lParam, ref result)
-            )
+            if (id != 0 && NativeHandleTable.TryResolve(id, out Win32Window? window))
             {
-                return result;
+                UiWork.LeaveOut(window.IsTool);
+                if (window.HandleMessage(hwnd, message, wParam, lParam, ref result))
+                {
+                    return result;
+                }
             }
         }
         catch (Exception exception)
         {
             ErrorReporting.Report(exception, ExceptionSource.Window);
         }
+        finally
+        {
+            if (timed)
+            {
+                UiWork.End();
+            }
+        }
 
         return DefWindowProcW(hwnd, message, wParam, lParam);
     }
+
+    /// <summary>
+    /// Returns what a message brings, for the developer tools' times (design §12.6).
+    /// </summary>
+    /// <param name="message">The message.</param>
+    /// <returns>The kind; <see cref="WorkKind.Window"/> for all but the input and the requests of assistive technology.</returns>
+    internal static WorkKind WorkKindOf(uint message) =>
+        message switch
+        {
+            WM.WM_GETOBJECT or WmAccessKitAction => WorkKind.Accessibility,
+            WM.WM_CHAR => WorkKind.Text,
+            >= WM.WM_KEYFIRST and <= WM.WM_KEYLAST => WorkKind.Key,
+            >= WM.WM_NCMOUSEMOVE and <= WM.WM_NCXBUTTONDBLCLK => WorkKind.Pointer,
+            >= WM.WM_MOUSEFIRST and <= WM.WM_MOUSELAST => WorkKind.Pointer,
+            >= WM.WM_NCPOINTERUPDATE and <= WM.WM_POINTERROUTEDRELEASED => WorkKind.Pointer,
+            WM.WM_NCHITTEST or WM.WM_SETCURSOR or WM.WM_CAPTURECHANGED or WM.WM_MOUSELEAVE or WM.WM_NCMOUSELEAVE => WorkKind.Pointer,
+            _ => WorkKind.Window,
+        };
 
     // Returns whether the message was handled; a handled message returns result, 0 unless the handler sets another. A handler that
     // answers 0 does not set it: result comes in as 0, and only WM_GETOBJECT's handler sets it before, to 0 when it does not handle
@@ -801,7 +928,7 @@ public sealed unsafe partial class Win32Window : IDisposable
             || HandleTitleBarMessage(hwnd, message, wParam, lParam, ref result)
             || HandlePointerMessage(hwnd, message, wParam, lParam, ref result)
             || HandleKeyMessage(message, wParam, lParam, ref result)
-            || HandlePlacementMessage(hwnd, message, wParam)
+            || HandlePlacementMessage(hwnd, message, wParam, lParam)
         )
         {
             return true;
@@ -812,7 +939,10 @@ public sealed unsafe partial class Win32Window : IDisposable
             case WmClose:
                 if (CloseRequested is null)
                 {
-                    _ = DestroyWindow(hwnd);
+                    if (!DeferDestroy())
+                    {
+                        _ = DestroyWindow(hwnd);
+                    }
                 }
                 else
                 {
@@ -821,6 +951,10 @@ public sealed unsafe partial class Win32Window : IDisposable
                 }
 
                 return true;
+            case WM.WM_QUERYENDSESSION:
+            case WM.WM_ENDSESSION:
+                // One answer for every window of the app, whichever receives the query first (design §6.0.3, "受ける窓").
+                return Win32SessionWindow.HandleMessage(message, wParam, lParam, out result);
             case WmToggleMaximize:
                 ToggleMaximizeNow();
                 return true;
@@ -855,6 +989,7 @@ public sealed unsafe partial class Win32Window : IDisposable
                 MoveMonitor(hwnd);
                 return false;
             case WmDestroy:
+                Win32SessionWindow.WindowDestroyed(hwnd);
                 KeepLastPlacement();
                 DestroyTouchpad();
                 DestroyDropTarget(hwnd);

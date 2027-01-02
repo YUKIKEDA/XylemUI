@@ -166,7 +166,7 @@ internal sealed class ForSpliceBlock<T, TKey> : IListSpliceListener
         {
             foreach (Row row in _gone.Values)
             {
-                _tree.Focus.Lose(row.Node);
+                _tree.WindowOf(row.Node).Focus.Lose(row.Node);
             }
 
             foreach (Row row in _gone.Values)
@@ -175,6 +175,10 @@ internal sealed class ForSpliceBlock<T, TKey> : IListSpliceListener
             }
 
             _gone.Clear();
+            if (TriedStyles.IsActive)
+            {
+                _tree.TellItemsChanged(_container, key => key is TKey wanted && _list.IndexOf(wanted) >= 0);
+            }
         }
         finally
         {
@@ -228,6 +232,12 @@ internal sealed class ForSpliceBlock<T, TKey> : IListSpliceListener
             ReactiveRuntime.Current = running;
             UiTree.Current = previousTree;
             Scope.Exit(previousScope);
+        }
+
+        // The row's node is found by its item's key when a hot reload puts the focus and the scroll back (design §2.13, "フォーカス、キャレット、スクロール").
+        if (HotReloadPlaces.KeepsRows)
+        {
+            HotReloadPlaces.MarkRow(_tree, element.Node, _list.Key(item), 0);
         }
 
         return new Row(element.Node, scope, value, index, item);

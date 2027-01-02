@@ -18,8 +18,10 @@ public static partial class Primitive
     /// a day period also takes the character that tells am from pm. Enter and the focus leaving the field read the segments: a
     /// date and time in the range and not on a disabled day becomes the value. Segments that make no value stay as they are, the
     /// value does not change, and the problem is written to <see cref="DateTimeFieldOptions.Problem"/> and marks the field invalid.
-    /// Control+V reads the text of a date and a time into the segments; Control+C writes the segments' value as text. The field has
-    /// no look of its own.
+    /// Control+V reads the text of a date and a time into the segments; Control+C writes the segments' value as text. A press beside
+    /// the segments gives the first one the focus. A button after the segments, and Alt+Down, Alt+Up, and F4, open a calendar of one
+    /// day (<see cref="DateTimeFieldOptions.ShowCalendarButton"/>): the day chosen writes the date's segments and keeps the time's, an
+    /// empty time then takes the focus, and a field whose segments are all filled is read. The field has no look of its own.
     /// </summary>
     /// <param name="value">The date and time, with the Kind Unspecified, <see langword="null"/> for none, written both ways.</param>
     /// <param name="options">The dates it takes, the seconds and the hours, and the looks; the defaults when <see langword="null"/>.</param>
@@ -27,7 +29,8 @@ public static partial class Primitive
     /// <exception cref="ArgumentNullException"><paramref name="value"/> is <see langword="null"/>.</exception>
     /// <exception cref="InvalidOperationException">No window's root function is running, or there is no current scope.</exception>
     /// <exception cref="ArgumentException"><see cref="DateTimeFieldOptions.Min"/> is after
-    /// <see cref="DateTimeFieldOptions.Max"/>.</exception>
+    /// <see cref="DateTimeFieldOptions.Max"/>, or <see cref="DateTimeFieldOptions.Calendar"/> gives a Min, a Max, or a DayDisabled of
+    /// its own.</exception>
     public static Element DateTimeField(Signal<DateTime?> value, DateTimeFieldOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(value);
@@ -50,7 +53,8 @@ public static partial class Primitive
     /// <exception cref="ArgumentNullException"><paramref name="start"/> or <paramref name="end"/> is <see langword="null"/>.</exception>
     /// <exception cref="InvalidOperationException">No window's root function is running, or there is no current scope.</exception>
     /// <exception cref="ArgumentException"><see cref="DateTimeFieldOptions.Min"/> is after
-    /// <see cref="DateTimeFieldOptions.Max"/>.</exception>
+    /// <see cref="DateTimeFieldOptions.Max"/>, or <see cref="DateTimeFieldOptions.Calendar"/> gives a Min, a Max, or a DayDisabled of
+    /// its own.</exception>
     public static Element DateTimeRangeField(Signal<DateTime?> start, Signal<DateTime?> end, DateTimeFieldOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(start);
@@ -68,7 +72,7 @@ public static partial class Primitive
     }
 
     // One segmented field, or the two of a range: their segments, their nodes, and what they read last.
-    private sealed class SegmentedFieldState
+    private sealed partial class SegmentedFieldState
     {
         // The hint of an empty segment of the time (design §13.1, "区切られた欄"; Issue #1002, PR 3's question 7).
         private const string TimeHint = "--";
@@ -77,6 +81,7 @@ public static partial class Primitive
         private readonly DateTimeFieldOptions _options;
         private readonly Signal<DateInputProblem?> _problem;
         private UiTree _tree = null!;
+        private IClipboard? _clipboard;
         private IReadOnlySignal<LocaleData> _locale = null!;
         private IReadOnlySignal<PrimitiveStrings> _strings = null!;
         private IReadOnlySignal<bool>? _use24;
@@ -87,6 +92,9 @@ public static partial class Primitive
         private FieldContext? _field;
         private DateFormatter? _fourDigits;
         private LocaleData? _fourDigitsLocale;
+
+        // The start the length of the range counts from, where the end moves along (DateTimeFieldOptions.MovesEnd).
+        private DateTime? _movedFrom;
 
         // Whether the values were written by a reading, whose report the reaction that shows them then keeps.
         private bool _keepReport;
@@ -107,6 +115,12 @@ public static partial class Primitive
         /// </summary>
         public Action? Collapse { get; set; }
 
+        /// <summary>
+        /// Gets or sets what makes a time picker's button that opens its popup, after the segments: at the end of a theme's box
+        /// (<see cref="DateTimeFieldOptions.SideDress"/>), or beside the segments with none. It is made again with the segments.
+        /// </summary>
+        public Func<Element>? Button { get; set; }
+
         public SegmentedFieldState(SegmentedFieldMode mode, DateTimeFieldOptions? options)
         {
             _mode = mode;
@@ -116,6 +130,7 @@ public static partial class Primitive
                 throw new ArgumentException("The Min of a date and time field is not after its Max.", nameof(options));
             }
 
+            VerifyCalendar(_options);
             _problem = _options.Problem ?? Signal.Create<DateInputProblem?>(null);
         }
 
@@ -129,7 +144,7 @@ public static partial class Primitive
                 _use24 = use24;
             }
 
-            _sides = second is null ? [new Side(first, time)] : [new Side(first, null), new Side(second, null)];
+            _sides = second is null ? [new Side(first, time)] : [new Side(first, null) { KeepsDay = _options.KeepsStartDay }, new Side(second, null)];
 
             // The segments are made again when the locale or the hours change, so that they follow the new pattern.
             IReadOnlySignal<IReadOnlyList<FormatKey>> key = Computed.Create<IReadOnlyList<FormatKey>>(() =>
@@ -137,8 +152,13 @@ public static partial class Primitive
             );
             Element row = Row();
             _tree = row.Tree!;
+            _ = Clipboard.Current.TryUseInside(out _clipboard);
             _root = row.Node;
             row = row.For(key, static k => k, k => Fields(k.Get()));
+            if (HasCalendar)
+            {
+                MakeCalendar();
+            }
 
             // A time picker's popup opens and closes from the node that holds the segments: the group that reads expanded.
             if (Expand is { } expand && Collapse is { } collapse)
@@ -165,7 +185,7 @@ public static partial class Primitive
             // The read is on the node the form field relates to, added before the form field's own handler of the focus leaving, also
             // when the app's look wraps the row: it reads the segments first, so that a validation that runs when the focus leaves
             // runs once, on the value read (design §13.1, "フォーカスが離れた時と Enter の順").
-            _ = row.On(FocusEventKind.FocusOut, EventPhase.Bubble, FocusOut);
+            _ = row.On(FocusEventKind.FocusOut, EventPhase.Bubble, FocusOut).OnAction<EditorActions.ReadInput>(ReadNow);
 
             // A form field relates to the node that holds the segments, which stays when they are made again (design §13.1, "行 B9 の
             // `Field` との結び方"): the group of one field, or of a range's two when a form field names them (question 4 of the hookup).
@@ -181,10 +201,16 @@ public static partial class Primitive
             }
 
             Element field = _options.Field?.Invoke(row) ?? row;
+            if (_options.SideDress is null)
+            {
+                TakeBlankPresses(field);
+            }
+
             return field
                 .PartKeyContext(PrimitiveKeyBindings.DateTimeFieldContext)
                 .OnActionsOf<TextAction>(TextAct)
                 .OnActionsOf<SliderAction>(SliderAct)
+                .OnActionsOf<SelectAction>(FieldSelectAct)
                 .OnTextInput(EventPhase.Bubble, TextInput)
                 .On(FocusEventKind.FocusIn, EventPhase.Bubble, FocusIn);
         }
@@ -199,7 +225,7 @@ public static partial class Primitive
             }
 
             SyncTabStops();
-
+            KeepStart();
             return fields.Length == 1 ? fields[0] : Row(fields);
         }
 
@@ -209,7 +235,7 @@ public static partial class Primitive
             LocaleData locale = key.Locale;
             string time = _options.ShowSeconds ? "jms" : "jm";
             DateFormatter format =
-                _mode == SegmentedFieldMode.Time
+                _mode == SegmentedFieldMode.Time || side.KeepsDay
                     ? DateFormatter.FromSkeleton(locale, time, key.Use24HourFormat)
                     : DateFormatter.FromSkeletons(locale, "yMd", time, key.Use24HourFormat);
             var segments = new DateTimeSegments(format, locale.Names);
@@ -227,7 +253,11 @@ public static partial class Primitive
                 int segment = segments.SegmentOfItem(i);
                 if (segment < 0)
                 {
-                    pieces[i] = Elements.Text(Unbroken(items[i].Literal));
+                    // Not read, as React Aria's literal segments (useDateSegment.ts): NVDA reads the texts of a dialog as it opens,
+                    // where each would be a "/" or a ":" alone.
+                    Element literal = Elements.Text(Unbroken(items[i].Literal));
+                    _tree.SetPartAccessibility(literal.Node, Roles.Excluded);
+                    pieces[i] = literal;
                     continue;
                 }
 
@@ -259,7 +289,20 @@ public static partial class Primitive
 
             Element field = Row(pieces);
             side.Root = field.Node;
-            Element boxed = _options.SideDress?.Invoke(index, field) ?? field;
+
+            // A side that keeps its day shows the time alone, so it has no calendar to open (Issue #2289, with #2300's editor).
+            Element? button = HasCalendar ? (side.KeepsDay ? null : CalendarButton(side)) : Button?.Invoke();
+            side.Button = button?.Node ?? default;
+            Element boxed =
+                _options.SideDress is { } box ? box(index, field, button)
+                : button is { } beside ? Row(field, beside)
+                : field;
+            if (_options.SideDress is not null)
+            {
+                TakeBlankPresses(boxed);
+            }
+
+            side.Box = boxed.Node;
             side.Active = 0;
 
             side.Index = index;
@@ -300,6 +343,7 @@ public static partial class Primitive
                 }
             }
 
+            KeepStart();
             if (_keepReport)
             {
                 _keepReport = false;
@@ -307,6 +351,34 @@ public static partial class Primitive
             }
 
             Report(null, false, false);
+        }
+
+        // Takes the start shown as the one the length counts from.
+        private void KeepStart() =>
+            _movedFrom =
+                _options.MovesEnd && _sides[0] is { Segments: not null } side && side.Read(out DateTime start) == SegmentsRead.Value ? start : null;
+
+        // Moves the end by as much as the start was changed since the last time, so that the length stays (design §13.1, "予定表",
+        // "入力の画面"). A side that is empty or incomplete moves nothing; the next start that is a time counts from the same one.
+        private void MoveEnd()
+        {
+            if (!_options.MovesEnd || !_sides[0].Edited || _sides[0].Read(out DateTime start) != SegmentsRead.Value)
+            {
+                return;
+            }
+
+            DateTime? from = _movedFrom;
+            _movedFrom = start;
+            Side side = _sides[1];
+            if (from is not { } before || start == before || side.Read(out DateTime end) != SegmentsRead.Value)
+            {
+                return;
+            }
+
+            long moved = Math.Clamp(end.Ticks + (start - before).Ticks, 0, DateTime.MaxValue.Ticks);
+            side.Segments!.Load(new DateTime(moved));
+            side.Edited = true;
+            Render(side);
         }
 
         // Writes each segment's text, or its hint while empty, and marks what assistive technology reads of it. The field's own
@@ -381,6 +453,10 @@ public static partial class Primitive
                 {
                     Role = SemanticsRole.Group,
                     Name = name,
+                    Description =
+                        side.KeepsDay && side.Peek() is { } kept
+                            ? DateFormatter.FromSkeleton(Untracked(_locale), "yMd", use24HourFormat: false).Format(kept)
+                            : null,
                     States = states,
                 }
             );
@@ -440,6 +516,7 @@ public static partial class Primitive
                     // The form field's validation runs after the reading, on the value read (question 5 of the hookup).
                     Read();
                     _field?.Submitted();
+                    _options.Submitted?.Invoke();
                     break;
                 default:
                     e.Propagate();
@@ -461,7 +538,7 @@ public static partial class Primitive
 
         private void StepSegment(Side side, int segment, bool up)
         {
-            side.Segments!.Step(segment, up, _tree.Time.GetLocalNow().DateTime);
+            side.Segments!.Step(segment, up, _tree.WindowOfPart(_root).Time.GetLocalNow().DateTime);
             Changed(side, segment);
         }
 
@@ -514,7 +591,7 @@ public static partial class Primitive
             }
 
             Activate(side, to);
-            _ = _tree.Focus.Focus(side.Nodes[to]);
+            _ = _tree.WindowOfPart(_root).Focus.Focus(side.Nodes[to]);
         }
 
         private static void Activate(Side side, int segment)
@@ -527,13 +604,13 @@ public static partial class Primitive
         // is Unreadable (design §13.1, "文字の解析の使い所").
         private void Paste(Side side)
         {
-            if (_tree.Clipboard?.GetText() is not { Length: > 0 } text)
+            if (_clipboard?.GetText() is not { Length: > 0 } text)
             {
                 return;
             }
 
             DateTime? read = null;
-            if (_mode == SegmentedFieldMode.Time)
+            if (_mode == SegmentedFieldMode.Time || side.KeepsDay)
             {
                 if (side.Format!.TryParse(text, out TimeOnly time))
                 {
@@ -560,13 +637,16 @@ public static partial class Primitive
         // nothing.
         private void Copy(Side side)
         {
-            if (side.Segments!.Read(out DateTime value) != SegmentsRead.Value)
+            if (side.Read(out DateTime value) != SegmentsRead.Value)
             {
                 return;
             }
 
-            string text = _mode == SegmentedFieldMode.Time ? side.Format!.Of(TimeOnly.FromDateTime(value)).ToString() : side.Format!.Format(value);
-            _ = _tree.Clipboard?.SetText(text);
+            string text =
+                _mode == SegmentedFieldMode.Time || side.KeepsDay
+                    ? side.Format!.Of(TimeOnly.FromDateTime(value)).ToString()
+                    : side.Format!.Format(value);
+            _ = _clipboard?.SetText(text);
         }
 
         /// <summary>
@@ -576,6 +656,7 @@ public static partial class Primitive
         /// </summary>
         internal void Read()
         {
+            MoveEnd();
             bool range = _sides.Length == 2;
             DateInputProblem? first = Check(_sides[0], out DateTime? start, out bool startEmpty);
             bool startWrong = first is not null;
@@ -631,7 +712,7 @@ public static partial class Primitive
         {
             value = null;
             empty = false;
-            switch (side.Segments!.Read(out DateTime read))
+            switch (side.Read(out DateTime read))
             {
                 case SegmentsRead.Empty:
                     empty = true;
@@ -659,13 +740,20 @@ public static partial class Primitive
         // The first and the last date the field takes: the options', or 100 years around today.
         private (DateOnly Min, DateOnly Max) Range()
         {
-            DateOnly today = DateOnly.FromDateTime(_tree.Time.GetLocalNow().DateTime);
+            DateOnly today = DateOnly.FromDateTime(_tree.WindowOfPart(_root).Time.GetLocalNow().DateTime);
             return (_options.Min ?? YearsAway(today, -100), _options.Max ?? YearsAway(today, 100));
         }
 
         // The text of the problem found, which the form field shows: the app's, or the strings of the window's locale with the dates
         // in the locale's short date with a year of four digits (design §13.1, "誤り"). It is written when the problem or the locale
         // changes, not in a frame.
+        // A data grid reads the segments before it commits its editing, as the focus leaving would (design §13.1, "確定の前に読む").
+        private void ReadNow(in ActionEvent<EditorActions.ReadInput> e)
+        {
+            Read();
+            e.Propagate();
+        }
+
         private string? ProblemText()
         {
             if (_problem.Get() is not { } problem)
@@ -705,6 +793,10 @@ public static partial class Primitive
         private void Report(DateInputProblem? problem, bool start, bool end)
         {
             _problem.Set(problem);
+
+            // A data grid's editor refuses to commit with the reason, at once, before the grid's commit that follows the read in the
+            // same dispatch (design §13.1, "編集の公開の形").
+            _options.InputError?.Set(problem is null ? null : ProblemText());
             for (int i = 0; i < _sides.Length; i++)
             {
                 bool invalid = i == 0 ? start : end;
@@ -739,19 +831,80 @@ public static partial class Primitive
             SyncTabStops();
         }
 
+        // The presses on the blank part are a theme's box's, or the whole field's with no theme, the app's look included.
+        private void TakeBlankPresses(Element box)
+        {
+            NodeHandle node = box.Node;
+            _ = box.KeepsFocusOnPress().On(PointerEventKind.Down, EventPhase.Bubble, (in PointerEvent e) => BlankPressed(e, node));
+        }
+
+        // A left press on a field's blank part, which is its box and the pattern's text between the segments, gives its first segment
+        // the focus and starts its typing again (design §13.1, "区切られた欄", "余白の押下"), as a press on a text field's box gives the
+        // text the focus (TextField.cs, FramePressed). A press on a segment or another focusable node is that node's, and one on a
+        // time picker's button leaves the focus where it is.
+        private void BlankPressed(in PointerEvent e, NodeHandle box)
+        {
+            if (e.Button != PointerButton.Left)
+            {
+                return;
+            }
+
+            for (NodeHandle node = e.TargetNode; !node.IsNone && node != box; node = _tree.Nodes.GetRef(node).Parent)
+            {
+                if (IsButton(node) || _tree.WindowOfPart(_root).Focus.CanFocus(node))
+                {
+                    return;
+                }
+            }
+
+            // The field of a range the press is in: the end's in its own box, or with no theme from where its segments start.
+            Side side = _sides[0];
+            if (_sides.Length == 2 && Within(_sides[1].Root, box) && (!Within(side.Root, box) || e.Position.X >= _tree.WindowBoxOf(_sides[1].Root).X))
+            {
+                side = _sides[1];
+            }
+
+            if (_tree.WindowOfPart(_root).Focus.Focused == side.Nodes[0])
+            {
+                Activate(side, 0);
+                return;
+            }
+
+            _ = _tree.WindowOfPart(_root).Focus.Focus(side.Nodes[0]);
+        }
+
         // The focus leaving the fields for a node outside them reads them.
         private void FocusOut(in FocusEvent e)
         {
-            if (!Within(_tree.Focus.Focused, _root))
+            // The focus going into the open calendar reads nothing, so that an empty time is not found wrong before a day is chosen;
+            // the focus leaving the calendar for a node outside the fields reads them (PopupFocusOut).
+            NodeHandle focused = _tree.WindowOfPart(_root).Focus.Focused;
+            if (InPopup(focused))
             {
-                Read();
-                foreach (Side side in _sides)
-                {
-                    side.Active = 0;
-                }
-
-                SyncTabStops();
+                return;
             }
+
+            if (_options.MovesEnd && !Within(focused, _sides[0].Root))
+            {
+                MoveEnd();
+            }
+
+            if (!Within(focused, _root))
+            {
+                Left();
+            }
+        }
+
+        // The focus left the fields: they are read, and Tab comes back at their first or last segment.
+        private void Left()
+        {
+            Read();
+            foreach (Side side in _sides)
+            {
+                side.Active = 0;
+            }
+
+            SyncTabStops();
         }
 
         // The stops of Tab (Issue #1002, PR 3's question 3, as Qt's QDateTimeEdit::focusInEvent, qdatetimeedit.cpp lines 1312 to
@@ -759,7 +912,7 @@ public static partial class Primitive
         // outside, the first and the last segment, so that Tab comes in at the first and Shift+Tab at the last.
         private void SyncTabStops()
         {
-            NodeHandle focused = _tree.Focus.Focused;
+            NodeHandle focused = _tree.WindowOfPart(_root).Focus.Focused;
             foreach (Side side in _sides)
             {
                 if (side.Segments is null)
@@ -869,6 +1022,12 @@ public static partial class Primitive
 
             public NodeHandle Root { get; set; }
 
+            // A time picker's button or the calendar's, or none.
+            public NodeHandle Button { get; set; }
+
+            // The field's box, which the calendar opens against.
+            public NodeHandle Box { get; set; }
+
             public int Index { get; set; }
 
             public int Active { get; set; }
@@ -878,6 +1037,21 @@ public static partial class Primitive
             // Whether a segment was edited since the segments last showed the value: a reading writes only an edited field, so that
             // the focus passing through keeps the value the app wrote, though the segments show less of it.
             public bool Edited { get; set; }
+
+            // Whether the segments are of the time alone, and the day is the value's (DateTimeFieldOptions.KeepsStartDay).
+            public bool KeepsDay { get; init; }
+
+            // Reads the segments, with the day of the value where they have none.
+            public SegmentsRead Read(out DateTime value)
+            {
+                SegmentsRead read = Segments!.Read(out value);
+                if (KeepsDay && read == SegmentsRead.Value && Peek() is { } kept)
+                {
+                    value = kept.Date + value.TimeOfDay;
+                }
+
+                return read;
+            }
 
             public DateTime? Get() => dateTime is not null ? dateTime.Get() : ToClock(time!.Get());
 

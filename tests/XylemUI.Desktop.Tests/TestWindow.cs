@@ -21,7 +21,7 @@ internal sealed class TestWindow : IDisposable
             _text = new TextContext(Host.Fonts);
             try
             {
-                Core = XylemApp.OpenWindow(Host, _text, root, options, show);
+                Core = XylemApp.OpenWindow(Host, _text, Host.Atlas, root, options, show);
             }
             catch
             {
@@ -94,6 +94,10 @@ internal sealed class TestHost(
     private readonly Win32PlatformSettings _settings = new();
     private readonly DirectWriteFontProvider _fonts = new();
     private readonly Win32Graphics _graphics = new(useWarp, time);
+    private GlyphAtlas? _atlas;
+
+    // The atlas its windows share, as an app's do (design §6.0.1, "グリフアトラス"); the windows go before the host.
+    public GlyphAtlas Atlas => _atlas ??= new GlyphAtlas(CreateRasterizer);
 
     public List<int> Quits { get; } = [];
 
@@ -113,7 +117,7 @@ internal sealed class TestHost(
 
     public IPlatformSettings Settings => _settings;
 
-    public IClipboardBackend Clipboard { get; } = new Win32Clipboard();
+    public IClipboard Clipboard { get; } = new Win32Clipboard();
 
     public System.Text.Rune KeyCharacter(Key key) => Win32Keys.Character(key);
 
@@ -144,6 +148,8 @@ internal sealed class TestHost(
 
     public Task<bool> RevealPathAsync(string path) => Record(path, RevealedPaths);
 
+    public WindowCore? WindowAt(System.Numerics.Vector2 screenPoint) => null;
+
     public IGlyphRasterizer CreateRasterizer() => new DirectWriteGlyphRasterizer();
 
     private static Task<bool> Record(string path, List<string> list)
@@ -159,7 +165,7 @@ internal sealed class TestHost(
         return Task.FromResult(true);
     }
 
-    public IPlatformWindow OpenWindow(WindowCore core, WindowSpec spec)
+    public IPlatformWindow OpenWindow(WindowCore core, WindowSpec spec, IPlatformWindow? owner = null)
     {
         Window = new Win32PlatformWindow(
             core,
@@ -186,10 +192,17 @@ internal sealed class TestHost(
 
     public void Wake() => Win32MessageLoop.Wake();
 
-    // In Win32PlatformApp.Dispose's order: the device, then the settings, which remove their AutoHideScrollBarsChanged handler, then
+    public ISessionEnd? SessionEnd { get; set; }
+
+    public IPlatformTrayIcon AddTrayIcon(TrayIcon icon) => throw new NotSupportedException();
+
+    public IPlatformNotifications Notifications => throw new NotSupportedException();
+
+    // The atlas, then in Win32PlatformApp.Dispose's order: the device, then the settings, which remove their AutoHideScrollBarsChanged handler, then
     // the fonts.
     public void Dispose()
     {
+        _atlas?.Dispose();
         _graphics.Dispose();
         _settings.Dispose();
         _fonts.Dispose();

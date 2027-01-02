@@ -233,7 +233,7 @@ public sealed partial class AnimationTests(UiThreadFixture ui)
         ui.Invoke(() =>
         {
             using var scene = new Scene();
-            scene.Tree.Animations.ReduceMotion = true;
+            scene.Tree.MainWindow.Animations.ReduceMotion = true;
             Animation animation = null!;
             scene.Mount(() =>
             {
@@ -506,6 +506,50 @@ public sealed partial class AnimationTests(UiThreadFixture ui)
         });
 
     /// <summary>
+    /// A look's opacity of none, which a style keeps as the bits of a NaN, keeps the node's own: the transition runs from the node's
+    /// 1 to the hovered look's 0.5 and back, and no NaN reaches the interpolation.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A box of 40 x 40 with a red background, a hovered look of opacity 0.5, and a transition of the opacity, 100 ms, linear.
+    ///
+    /// Steps:
+    /// - Move the pointer onto it; frames at +0, +50, and +100. Move the pointer off; frames at +0 and +50.
+    ///
+    /// Expected:
+    /// - At +50 a group of 0.75, at +100 one of 0.5; off it, at +50 a group of 0.75 again.
+    /// </remarks>
+    [Fact]
+    public void Transition_OfTheOpacity_RunsFromALookOfNone() =>
+        ui.Invoke(() =>
+        {
+            using var scene = new Scene();
+            scene.Mount(() =>
+                Box()
+                    .Width(40)
+                    .Height(40)
+                    .Background(new Paint(Red))
+                    .Hovered(new PaintStyle { Opacity = 0.5f })
+                    .Transition(NodeProperties.Opacity, TimeSpan.FromMilliseconds(100))
+            );
+            scene.Frame(0);
+
+            scene.Move(20, 20);
+            scene.Frame(0);
+            scene.Frame(50);
+            List<float> half = scene.Opacities();
+            scene.Frame(50);
+            List<float> ended = scene.Opacities();
+            scene.Move(150, 90);
+            scene.Frame(0);
+            scene.Frame(50);
+
+            Assert.Equal(0.75f, Assert.Single(half), 0.001f);
+            Assert.Equal(0.5f, Assert.Single(ended), 0.001f);
+            Assert.Equal(0.75f, Assert.Single(scene.Opacities()), 0.001f);
+        });
+
+    /// <summary>
     /// Only paint values transition: a value that changes the layout or no look throws.
     /// </summary>
     /// <remarks>
@@ -549,7 +593,7 @@ public sealed partial class AnimationTests(UiThreadFixture ui)
         ui.Invoke(() =>
         {
             using var scene = new Scene();
-            scene.Tree.Animations.ReduceMotion = true;
+            scene.Tree.MainWindow.Animations.ReduceMotion = true;
             var paint = Signal.Create<Paint>(Red);
             scene.Mount(() => Box().Width(10).Height(10).Background(paint).Transition(NodeProperties.Background, TimeSpan.FromMilliseconds(100)));
 
@@ -654,21 +698,20 @@ public sealed partial class AnimationTests(UiThreadFixture ui)
         });
 
     /// <summary>
-    /// The values a transition cannot mix change halfway (row AN1, design §2.14, "Properties that move"): a gradient on either side
-    /// of a paint, and shadows when one is missing or one is inset and the other not. A missing paint mixes as the other's color
-    /// with no alpha; a missing text color changes halfway.
+    /// The values a transition cannot mix change halfway (row AN1, design §2.14, "Properties that move"): shadows when one is
+    /// missing or one is inset and the other not, and a missing text color. A missing paint mixes as the other's color with no alpha.
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A node's transitions of the background, the border's paint, the text color, and the shadow, 100 ms, linear, each given its
-    ///   first value at 0 ms: background none, border red, text color none, shadow outer.
+    /// - A node's transitions of the background, the text color, and the shadow, 100 ms, linear, each given its first value at 0 ms:
+    ///   background none, text color none, shadow outer.
     ///
     /// Steps:
-    /// - At 0 ms give the targets: background red, border a gradient, text color blue, shadow inset. Read the values at 40 and 60 ms.
+    /// - At 0 ms give the targets: background red, text color blue, shadow inset. Read the values at 40 and 60 ms.
     ///
     /// Expected:
-    /// - The background is red with alpha 0x66 at 40 ms and 0x99 at 60 ms. The border, the text color, and the shadow are the first
-    ///   values at 40 ms and the targets at 60 ms.
+    /// - The background is red with alpha 0x66 at 40 ms and 0x99 at 60 ms. The text color and the shadow are the first values
+    ///   at 40 ms and the targets at 60 ms.
     /// </remarks>
     [Fact]
     public void Transition_ValuesThatDoNotMix_ChangeHalfway() =>
@@ -678,50 +721,35 @@ public sealed partial class AnimationTests(UiThreadFixture ui)
             NodeHandle node = tree.CreateNode(new LayoutStyle());
             var transitions = new NodeTransitions(tree, node);
             foreach (
-                NodeTransitions.Kind kind in new[]
-                {
-                    NodeTransitions.Kind.Background,
-                    NodeTransitions.Kind.BorderPaint,
-                    NodeTransitions.Kind.Foreground,
-                    NodeTransitions.Kind.Shadow,
-                }
+                NodeTransitions.Kind kind in new[] { NodeTransitions.Kind.Background, NodeTransitions.Kind.Foreground, NodeTransitions.Kind.Shadow }
             )
             {
                 transitions.Set(kind, TimeSpan.FromMilliseconds(100), Curve.Linear);
             }
 
-            GradientBrush gradient = GradientBrush.Linear(90, [new GradientStop(0, Red), new GradientStop(1, Blue)]);
             var outer = new BoxShadow(Gray, new System.Numerics.Vector2(0, 2), 4);
             BoxShadow inset = outer with { Inset = true };
-            _ = Read(0, null, new Paint(Red), null, outer);
+            _ = Read(0, null, null, outer);
 
-            (Paint? Background, Paint? Border, Color? Text, BoxShadow? Shadow) early = Read(40, new Paint(Red), gradient, Blue, inset, 0);
-            (Paint? Background, Paint? Border, Color? Text, BoxShadow? Shadow) late = Read(60, new Paint(Red), gradient, Blue, inset);
+            (Paint? Background, Color? Text, BoxShadow? Shadow) early = Read(40, new Paint(Red), Blue, inset, 0);
+            (Paint? Background, Color? Text, BoxShadow? Shadow) late = Read(60, new Paint(Red), Blue, inset);
 
             Assert.Equal(new Paint(Red with { A = 0x66 }), early.Background);
             Assert.Equal(new Paint(Red with { A = 0x99 }), late.Background);
-            Assert.Equal(new Paint(Red), early.Border);
-            Assert.Equal(new Paint(default, gradient), late.Border);
             Assert.Null(early.Text);
             Assert.Equal(Blue, late.Text);
             Assert.Equal(outer, early.Shadow);
             Assert.Equal(inset, late.Shadow);
 
             // Gives the targets at a time (the first call at `given` starts the moves) and returns the values to draw.
-            (Paint?, Paint?, Color?, BoxShadow?) Read(
-                int milliseconds,
-                Paint? background,
-                Paint? border,
-                Color? text,
-                BoxShadow? shadow,
-                int given = -1
-            )
+            (Paint?, Color?, BoxShadow?) Read(int milliseconds, Paint? background, Color? text, BoxShadow? shadow, int given = -1)
             {
                 if (given >= 0)
                 {
-                    _ = Read(given, background, border, text, shadow);
+                    _ = Read(given, background, text, shadow);
                 }
 
+                Paint? border = null;
                 float opacity = 1;
                 System.Numerics.Matrix3x2? transform = null;
                 CornerRadii radii = default;
@@ -735,7 +763,7 @@ public sealed partial class AnimationTests(UiThreadFixture ui)
                     ref radii,
                     ref shadow
                 );
-                return (background, border, text, shadow);
+                return (background, text, shadow);
             }
         });
 
@@ -780,7 +808,7 @@ public sealed partial class AnimationTests(UiThreadFixture ui)
 
             _ = PerformanceAssert.DoesNotAllocate(1_000, _ => scene.Frame(16));
             Assert.True(animation.IsAnimating);
-            Assert.Equal(1, scene.Tree.Animations.Count - 1);
+            Assert.Equal(1, scene.Tree.MainWindow.Animations.Count - 1);
         });
 
     /// <summary>
@@ -920,7 +948,7 @@ public sealed partial class AnimationTests(UiThreadFixture ui)
         ui.Invoke(() =>
         {
             using var scene = new Scene();
-            scene.Tree.Animations.ReduceMotion = true;
+            scene.Tree.MainWindow.Animations.ReduceMotion = true;
             var shown = Signal.Create(true);
             scene.Mount(() =>
                 Column(

@@ -222,7 +222,7 @@ internal static class MaskedOtpCost
                 return;
             }
 
-            if (!_tree.Focus.Focus(_field))
+            if (!_tree.MainWindow.Focus.Focus(_field))
             {
                 throw new InvalidOperationException("The field did not take the focus.");
             }
@@ -330,7 +330,7 @@ internal static class MaskedOtpCost
     {
         public void Draw(ReadOnlySpan<DisplayList> lists, Color clearColor, GlyphAtlas atlas, TextureCache images) { }
 
-        public void Present() { }
+        public PresentResult Present() => PresentResult.Shown;
     }
 
     private sealed class NoPlatform : IPointerPlatform

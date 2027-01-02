@@ -103,7 +103,7 @@ public static partial class Fluent
             Element marker = options.Icon is { } glyph
                 ? Primitive.Icon(glyph, TimelineIcon)
                 : Elements.Box().Width(TimelineDot).Height(TimelineDot).CornerRadius(TimelineDot / 2);
-            Element gutter = Elements.Column(marker).Width(TimelineIcon).AlignItems(AlignItems.Center).Draw(_one);
+            Element gutter = Elements.Column(marker).Width(TimelineIcon).FlexShrink(0).AlignItems(AlignItems.Center).Draw(_one);
 
             var lines = new List<Element>(3);
             if (time is { } above && !opposite)
@@ -121,7 +121,7 @@ public static partial class Fluent
             Element? timeColumn = opposite && time is { } aside ? Elements.Column(aside).AlignItems(AlignItems.FlexEnd) : null;
             _root = opposite
                 ? Elements.Grid([Track.Fr(1), Track.Px(TimelineIcon), Track.Fr(1)], [Track.Auto], timeColumn ?? Elements.Box(), gutter, body)
-                : Elements.Row(gutter, ThemeLayout.Grow(body));
+                : Elements.Row(gutter, body.FlexGrow(1).MinWidth(0));
             _ = _root.Accessible(new AccessibilityInfo { Role = SemanticsRole.ListItem });
 
             // Compared with the values the part wrote last, not with the nodes': the item is the element the app receives and the
@@ -184,13 +184,13 @@ public static partial class Fluent
             float top = box.Y + _markerTop;
             if (before)
             {
-                context.FillRect(x, box.Y - _gap, _rail, _gap + top - box.Y, _railColor);
+                context.FillLine(x, box.Y - _gap, _rail, _gap + top - box.Y, LineAxis.Width, _railColor);
             }
 
             if (after)
             {
                 float bottom = top + _markerSize;
-                context.FillRect(x, bottom, _rail, box.Y + box.Height - bottom, _railColor);
+                context.FillLine(x, bottom, _rail, box.Y + box.Height - bottom, LineAxis.Width, _railColor);
             }
         }
     }

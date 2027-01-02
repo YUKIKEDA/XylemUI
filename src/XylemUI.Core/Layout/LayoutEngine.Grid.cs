@@ -90,7 +90,7 @@ internal static partial class LayoutEngine
         baselineItem = default;
         measuredBaseline = BaselineNotMeasured;
         hasSubgridItem = false;
-        GridConstants c = GridConstantsOf(in style, props, in input);
+        GridConstants c = GridConstantsOf(tree, in style, props, in input);
 
         // A subgrid reads the tracks its parent shares from its frame (design §3.3, "P02f2 で入れる形"). Without one, its parent
         // is not a grid or it is out of the flow: the axis has no explicit tracks (CSS Grid 2 §7.2).
@@ -101,7 +101,9 @@ internal static partial class LayoutEngine
         if (TKind.Subgrids && (props.SubgridColumns || props.SubgridRows))
         {
             subgrids = _subgrids ??= new SubgridStack();
-            int frame = subgrids.Find(tree.Nodes.GetRef(firstChild).Parent);
+
+            // No child: a grid with size containment measured as if it had no items (ComputeContained) reads no frame.
+            int frame = firstChild.IsNone ? -1 : subgrids.Find(tree.Nodes.GetRef(firstChild).Parent);
             if (frame >= 0)
             {
                 ref SubgridFrame f = ref subgrids.Frames[frame];
@@ -168,12 +170,17 @@ internal static partial class LayoutEngine
         float rowGap = !TKind.Subgrids ? 0 : EffectiveGap(props.RowGap, in sharedRows, gapBasis.Height);
 
         // Where no child is hidden or absolutely positioned, the usual case, every child is an item and no child's style is read
-        // to find them (LayoutState.OutOfFlowChildren).
-        bool anyOutOfFlow = tree.Nodes.GetRef(tree.Nodes.GetRef(firstChild).Parent).Layout.OutOfFlowChildren > 0;
+        // to find them (LayoutState.OutOfFlowChildren). A grid measured with no child (ComputeContained) skips the count, whose
+        // test of the child then stays outside the loop.
+        bool anyOutOfFlow = false;
         int count = 0;
-        for (NodeHandle child = firstChild; !child.IsNone; child = tree.Nodes.GetRef(child).NextSibling)
+        if (!firstChild.IsNone)
         {
-            count += !anyOutOfFlow || tree.Nodes.GetRef(child).Layout.Style.IsInFlow ? 1 : 0;
+            anyOutOfFlow = tree.Nodes.GetRef(tree.Nodes.GetRef(firstChild).Parent).Layout.OutOfFlowChildren > 0;
+            for (NodeHandle child = firstChild; !child.IsNone; child = tree.Nodes.GetRef(child).NextSibling)
+            {
+                count += !anyOutOfFlow || tree.Nodes.GetRef(child).Layout.Style.IsInFlow ? 1 : 0;
+            }
         }
 
         ScratchStack<GridItemState> itemScratch = _gridItemScratch ??= new ScratchStack<GridItemState>();
@@ -517,7 +524,7 @@ internal static partial class LayoutEngine
                 }
             }
 
-            if (tree.Nodes.GetRef(tree.Nodes.GetRef(firstChild).Parent).Layout.OutOfFlowChildren > 0)
+            if (!firstChild.IsNone && tree.Nodes.GetRef(tree.Nodes.GetRef(firstChild).Parent).Layout.OutOfFlowChildren > 0)
             {
                 var columnLines = new GridAxisLines(columns, columnCounts, columnNames);
                 var rowLines = new GridAxisLines(rows, rowCounts, rowNames);
@@ -574,15 +581,15 @@ internal static partial class LayoutEngine
     }
 
     // Step 1 of Taffy's compute_grid_layout: the container's box, its limits, and the space its tracks are sized in.
-    private static GridConstants GridConstantsOf(in LayoutStyle style, GridProps props, in LayoutInput input)
+    private static GridConstants GridConstantsOf(UiTree tree, in LayoutStyle style, GridProps props, in LayoutInput input)
     {
         OptionalSize parent = input.ParentSize;
         Edges padding = EdgeInsets.ResolveOrZero(style.Padding, parent.Width);
-        Edges border = EdgeInsets.ResolveOrZero(style.Border, parent.Width);
+        Edges border = BorderOf(tree, in style, parent.Width);
         Size paddingBorder = (padding + border).Sum();
         OptionalSize min = MinSize(in style, parent);
         OptionalSize max = MaxSize(in style, parent);
-        OptionalSize preferred = input.SizingMode == SizingMode.InherentSize ? StyleSize(in style, parent) : OptionalSize.None;
+        OptionalSize preferred = input.SizingMode == SizingMode.InherentSize ? StyleSize(tree, in style, parent) : OptionalSize.None;
 
         // The scrollbars take room at the end of a row and at the bottom, inside the padding box.
         Size gutter = style.ScrollbarGutter;

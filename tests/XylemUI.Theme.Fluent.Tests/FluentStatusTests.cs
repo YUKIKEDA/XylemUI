@@ -165,7 +165,7 @@ public sealed class FluentStatusTests
             [Shape(0, 0, 200, 2, track, 1), Shape(0, 0, 200, 2, LightColors.ColorPaletteDarkOrangeBackground3, 1)],
             Draw(app, Look(app, bars[2].Node))
         );
-        Assert.Equal(0, app.Tree.Animations.Count);
+        Assert.Equal(0, app.Tree.MainWindow.Animations.Count);
     }
 
     /// <summary>
@@ -242,7 +242,7 @@ public sealed class FluentStatusTests
         );
         Assert.Equal(0.2f, drawn[2].Alpha, 0.001f);
         Assert.Equal(Shape(0, 0, 200, 2, LightColors.ColorCompoundBrandBackground, 1), drawn[3]);
-        Assert.Equal(0, app.Tree.Animations.Count);
+        Assert.Equal(0, app.Tree.MainWindow.Animations.Count);
     }
 
     /// <summary>
@@ -970,7 +970,7 @@ public sealed class FluentStatusTests
         AccessibilityNodeInfo read = app.AccessibilityOf(skeleton);
         (float, float) circleSize = Size(app, circle.Node);
         (float, float) lineSize = Size(app, line.Node);
-        int running = app.Tree.Animations.Count;
+        int running = app.Tree.MainWindow.Animations.Count;
         app.Pump(1_500 * Ms);
         List<Drawn> round = Draw(app, circle.Node);
         List<Drawn> flat = Draw(app, line.Node);
@@ -987,7 +987,7 @@ public sealed class FluentStatusTests
         Assert.Equal(flat[2].X / 200 * 32, round[2].X, 1f);
         Assert.InRange(flat[2].X / 200, 0f, 0.05f);
         Assert.True(round[2].Brush >= 0 && flat[2].Brush >= 0);
-        Assert.Equal(0, app.Tree.Animations.Count);
+        Assert.Equal(0, app.Tree.MainWindow.Animations.Count);
     }
 
     /// <summary>
@@ -1048,7 +1048,7 @@ public sealed class FluentStatusTests
         Assert.Equal((0.4f, LightColors.ColorNeutralStencil1Alpha), (MathF.Round(faded[0].Alpha, 2), faded[1].Color));
         Assert.Equal([Shape(0, 0, 100, 16, LightColors.ColorNeutralStencil1, 4)], stillWave);
         Assert.Equal([Shape(0, 0, 100, 16, LightColors.ColorNeutralStencil1, 4)], stillPulse);
-        Assert.Equal(0, still.Tree.Animations.Count);
+        Assert.Equal(0, still.Tree.MainWindow.Animations.Count);
     }
 
     /// <summary>
