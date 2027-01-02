@@ -39,10 +39,13 @@ internal sealed partial class UiTree
     /// The text tools of the UI thread, which its text leaves are measured with (design §3.2, "Text leaves"); <see langword="null"/>
     /// for a tree without text leaves.
     /// </param>
-    public UiTree(TextContext? text = null)
+    /// <param name="images">The app's cache of decoded images (<see cref="AppCore.Images"/>); <see langword="null"/> for a tree of no
+    /// app, which has one of its own.</param>
+    public UiTree(TextContext? text = null, AppImageCache? images = null)
     {
         _shallowestFirst = CompareDepth;
         Text = text;
+        CachedImages = images ?? new AppImageCache();
         if (text is not null)
         {
             AppFonts.Track(this);
@@ -120,10 +123,19 @@ internal sealed partial class UiTree
     internal List<ExternalSurfaceBlock> Surfaces => MainWindow.Rows.Surfaces;
 
     /// <summary>
-    /// Gets or sets a value indicating whether animated images play; <see langword="true"/> unless a test's host turns it off, where
-    /// an animated image shows its first frame and keeps no timer (design §5.0.4, "Headless").
+    /// Gets the cache of the images the tree's image elements decoded, which is the app's (design §5.0.4, "Cache").
     /// </summary>
-    internal bool AnimatesImages { get; set; } = true;
+    internal AppImageCache CachedImages { get; }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether the cache's animated images play; <see langword="true"/> unless a test's host turns it
+    /// off, where an animated image shows its first frame and keeps no timer (design §5.0.4, "Headless").
+    /// </summary>
+    internal bool AnimatesImages
+    {
+        get => CachedImages.Animates;
+        set => CachedImages.Animates = value;
+    }
 
     /// <summary>
     /// Gets or sets what measures the layout and the drawing of each node, while a frame of a window that the developer tools measure
@@ -3640,6 +3652,7 @@ internal sealed partial class UiTree
 
         p.LastChild = child;
         p.Versions.Children++;
+        LayoutCacheKey.ForgetHeightReads(this, parent);
         if (!c.Layout.Style.IsInFlow)
         {
             p.Layout.OutOfFlowChildren++;
@@ -3719,6 +3732,7 @@ internal sealed partial class UiTree
         }
 
         p.Versions.Children++;
+        LayoutCacheKey.ForgetHeightReads(this, parent);
         if (!c.Layout.Style.IsInFlow)
         {
             p.Layout.OutOfFlowChildren++;
@@ -3845,6 +3859,7 @@ internal sealed partial class UiTree
         p.LastChild = default;
         p.Layout.OutOfFlowChildren = 0;
         p.Versions.Children++;
+        LayoutCacheKey.ForgetHeightReads(this, parent);
         Invalidation.MarkChildrenChanged(this, parent);
 
         // The route of an action from a focused node of a subtree ends at its child now, and the order of Tab is without them.
@@ -4006,6 +4021,7 @@ internal sealed partial class UiTree
         changed.Layout.IsPlainGridItem = style.IsPlainGridItem;
         changed.Layout.IsSubgrid = style.IsSubgrid;
         changed.Versions.LayoutStyle++;
+        LayoutCacheKey.ForgetHeightReads(this, node);
         NodeHandle parent = changed.Parent;
         Invalidation.Invalidate(this, node, ChangeKind.Size);
 
@@ -4327,6 +4343,7 @@ internal sealed partial class UiTree
         }
 
         p.Versions.Children++;
+        LayoutCacheKey.ForgetHeightReads(this, parent);
         if (!inFlow)
         {
             p.Layout.OutOfFlowChildren--;

@@ -1,7 +1,7 @@
 namespace XylemUI;
 
 /// <summary>
-/// Where an entry of a window's image cache stands (design §5.0.4, "Cache").
+/// Where an entry of the app's image cache stands (design §5.0.4, "Cache").
 /// </summary>
 internal enum ImageEntryState : byte
 {

@@ -219,16 +219,18 @@ internal static class ImageDoubles
     // An element a test added to a scene, in a scope of its own: disposing the scope takes the element away.
     internal readonly record struct Shown(ScopeHandle Scope, Element Element);
 
-    // A window of 200 logical pixels by `height` with no text, whose root lines its children up at the start.
+    // A window of 200 logical pixels by `height` with no text, whose root lines its children up at the start; with the app's `images`
+    // when several windows share them.
     internal sealed class ImageScene : IDisposable
     {
         private readonly List<ScopeHandle> _scopes = [];
         private readonly NodeHandle _root;
         private readonly float _height;
 
-        public ImageScene(float height = 100)
+        public ImageScene(float height = 100, AppImageCache? images = null)
         {
             _height = height;
+            Tree = new UiTree(images: images);
             _root = Tree.CreateNode(
                 new LayoutStyle { Algorithm = new LayoutAlgorithm.Flex(new FlexProps { AlignItems = new ItemAlignment(AlignItemsKeyword.Start) }) }
             );
@@ -236,7 +238,7 @@ internal static class ImageDoubles
             Input = new WindowInput(Tree, Frames, new NoPlatform());
         }
 
-        public UiTree Tree { get; } = new();
+        public UiTree Tree { get; }
 
         public GlyphAtlas Atlas { get; } = new(new NoGlyphs());
 
@@ -251,7 +253,7 @@ internal static class ImageDoubles
 
         public WindowInput Input { get; }
 
-        public WindowImageCache Cache => Tree.MainWindow.CachedImages;
+        public AppImageCache Cache => Tree.MainWindow.CachedImages;
 
         public ScopeHandle RootScope { get; private set; }
 
@@ -330,7 +332,7 @@ internal static class ImageDoubles
                 )
             );
 
-        public void Dispose()
+        public void DisposeElements()
         {
             foreach (ScopeHandle scope in _scopes)
             {
@@ -339,7 +341,11 @@ internal static class ImageDoubles
                     Scope.Dispose(scope);
                 }
             }
+        }
 
+        public void Dispose()
+        {
+            DisposeElements();
             Atlas.Dispose();
         }
     }
