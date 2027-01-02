@@ -57,12 +57,13 @@ internal interface ITextRunLines
     bool Advance();
 
     /// <summary>
-    /// Writes where characters of a line on the screen start, from the line's left, and how wide they are: each reaches to the next.
+    /// Writes where characters of a line on the screen start, from the line's left, and how wide they are: each reaches to the next,
+    /// but in a line with something right to left.
     /// </summary>
     /// <param name="line">The line.</param>
     /// <param name="offsets">The characters' places from the line's start, in order.</param>
     /// <param name="end">Where the last character ends.</param>
-    /// <param name="positions">Where each character's left goes.</param>
+    /// <param name="positions">Where each character's left goes: NaN for one with no glyph in a line with something right to left.</param>
     /// <param name="widths">Where each character's width goes.</param>
     void PlaceCharacters(int line, ReadOnlySpan<int> offsets, int end, Span<float> positions, Span<float> widths);
 

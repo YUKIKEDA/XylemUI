@@ -13,6 +13,8 @@ namespace XylemUI.E2E;
 // The tree is a hidden window's (never shown), whose UIA provider is AccessKit's adapter, made by the WM_GETOBJECT UIA sends first, as
 // in A11yCost; no UIA client listens, so AccessKit raises no event. With --a11y-tree, the tree alone, handed to no adapter, which tells
 // the tree's own work from AccessKit's.
+// With --mixed, each line has two Hebrew words and a number among the English ones (as many characters), so that it is laid and given
+// to assistive technology in parts of both directions.
 //
 // Figures:
 // - first_us: the making of the whole tree, once a process.
@@ -40,13 +42,14 @@ internal static class TextRunCost
     // UIA's object id of the provider of a window's root (UiaRootObjectId, UIAutomationCoreApi.h).
     private const int UiaRootObjectId = -25;
 
-    public static int Run(int lines, int samples, bool treeOnly, bool edits, bool characterOnly, int nativePadding)
+    public static int Run(int lines, int samples, bool treeOnly, bool edits, bool characterOnly, int nativePadding, bool mixed)
     {
         UiThread.Initialize();
         _ = Stopwatch.GetTimestamp();
         using var report = new Report("textruns");
         report.Text("accesskit", treeOnly ? "no" : "yes");
         report.Number("lines", lines);
+        report.Number("mixed", mixed ? 1 : 0);
         report.Number("samples", samples);
 
         using var fonts = new DirectWriteFontProvider();
@@ -56,7 +59,8 @@ internal static class TextRunCost
         using var atlas = new GlyphAtlas(static () => new DirectWriteGlyphRasterizer());
         var frames = new WindowFrames(tree, root, new NoTarget(), atlas, new NoScheduler(), default);
         var input = new WindowInput(tree, frames, new NoPlatform());
-        Signal<string> text = Signal.Create(string.Join('\n', Enumerable.Range(0, lines).Select(i => $"line {i:D5}: the quick brown fox jumps ok")));
+        string words = mixed ? "the \u05E9\u05D5\u05E2\u05DC brown 12 \u05DB\u05DC\u05D1\u05D9\u05DD jump" : "the quick brown fox jumps ok";
+        Signal<string> text = Signal.Create(string.Join('\n', Enumerable.Range(0, lines).Select(i => $"line {i:D5}: {words}")));
         NodeHandle field = default;
         var setup = Mark.Now();
         UiWindow.Current = tree.MainWindow;

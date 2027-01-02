@@ -20,8 +20,10 @@ namespace XylemUI.E2E;
 // - widen_: a character typed in the widest line, which makes the box of the text wider with each.
 // - down_: the caret walked on from the start by one line a sample, which scrolls the field once the caret is past the lines shown; over
 //   fewer than 420 lines it stops at the last.
+// - type_end_ (--long): a character typed at the end of a line, where type_ types near its start; then an untimed Backspace.
 //
 // With --long each line has 10,000 characters: the most a line gives to assistive technology, for the most lines given around the caret.
+// With --mixed, five of every nine lines have Hebrew words, in comments and strings, and so has each of the long lines of --long.
 // *_us is the whole of a sample; *_input_us_p50 the delivery of its input; *_bytes the bytes it allocates on this thread, the median.
 // With --a11y the tree for assistive technology is active, and each frame makes the update AccessKit takes, freed at once: no
 // adapter and no client. *_nodes is the number of nodes of the last sample's update.
@@ -45,21 +47,37 @@ internal static class CodeFieldCost
         "    }",
     ];
 
-    private static readonly string Long = string.Concat(Enumerable.Repeat("total = Add(12, name); ", 435))[..10_000];
+    // The same with Hebrew words.
+    private static readonly string[] MixedCode =
+    [
+        "    /// \u05EA\u05D7\u05D9\u05DC\u05EA \u05D4\u05E9\u05D5\u05E8\u05D4 in the text, \u05E1\u05E4\u05D9\u05E8\u05D4 \u05DE 0.",
+        "    public int LineStart(int line) // \u05DE\u05E1\u05E4\u05E8 12 \u05E9\u05DC \u05E9\u05D5\u05E8\u05D4",
+        "    {",
+        "        if (name == \"\u05E9\u05DC\u05D5\u05DD \u05E2\u05D5\u05DC\u05DD 12\") { return 0; }",
+        string.Empty,
+        "        /* \u05D4\u05D7\u05D1\u05DC keeps the number of \u05E9\u05D5\u05E8\u05D5\u05EA",
+        "           below each node. */",
+        "        return _root.Find(line, \"\u05D4\u05E9\u05D5\u05E8\u05D4\") + 1;",
+        "    }",
+    ];
 
-    public static int Run(int lines, bool a11y, bool longLines)
+    private static readonly string Long = string.Concat(Enumerable.Repeat("total = Add(12, name); ", 435))[..10_000];
+    private static readonly string MixedLong = string.Concat(Enumerable.Repeat("total = Add(12, \u05E9\u05D5\u05E8\u05D4); ", 435))[..10_000];
+
+    public static int Run(int lines, bool a11y, bool longLines, bool mixed)
     {
         UiThread.Initialize();
         using var report = new Report("code-field");
         report.Number("lines", lines);
         report.Number("a11y", a11y ? 1 : 0);
         report.Number("long", longLines ? 1 : 0);
+        report.Number("mixed", mixed ? 1 : 0);
         SynchronizationContext? previous = SynchronizationContext.Current;
         var posts = new Posts();
         SynchronizationContext.SetSynchronizationContext(posts);
         try
         {
-            using var scene = new Scene(report, lines, posts, a11y, longLines);
+            using var scene = new Scene(report, lines, posts, a11y, longLines, mixed);
             Measure(report, "type", _ => scene.Type("a"), scene.Erase);
             Measure(report, "enter", _ => scene.Press(Key.Enter), scene.Undo);
             Measure(report, "scroll3", i => scene.ScrollTo(i * 3), null);
@@ -77,6 +95,18 @@ internal static class CodeFieldCost
             scene.Press(Key.Home, KeyModifiers.Control);
             scene.Settle();
             Measure(report, "down", _ => scene.Press(Key.Down), null);
+            if (longLines)
+            {
+                // A line gives its first 10,000 characters to assistive technology: the one typed is to be among them.
+                scene.Press(Key.End);
+                for (int i = 0; i < 20; i++)
+                {
+                    scene.Press(Key.Back);
+                }
+
+                scene.Settle();
+                Measure(report, "type_end", _ => scene.Type("a"), () => scene.Press(Key.Back));
+            }
 
             void Measure(Report into, string name, Action<int> input, Action? after)
             {
@@ -161,10 +191,12 @@ internal static class CodeFieldCost
         private readonly InputClock _clock = new();
         private readonly Win32Accessibility? _accessibility;
 
-        public Scene(Report report, int lines, Posts posts, bool a11y, bool longLines)
+        public Scene(Report report, int lines, Posts posts, bool a11y, bool longLines, bool mixed)
         {
             _posts = posts;
-            _buffer = new TextBuffer(string.Join('\n', Enumerable.Range(0, lines).Select(i => longLines ? Long : Code[i % Code.Length])));
+            string[] code = mixed ? MixedCode : Code;
+            string wide = mixed ? MixedLong : Long;
+            _buffer = new TextBuffer(string.Join('\n', Enumerable.Range(0, lines).Select(i => longLines ? wide : code[i % code.Length])));
             _length = _buffer.Length;
             long start = Stopwatch.GetTimestamp();
             _atlas = new GlyphAtlas(_rasterizer);

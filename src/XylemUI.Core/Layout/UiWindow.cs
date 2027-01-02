@@ -298,6 +298,12 @@ internal sealed class UiWindow
     internal Func<NodeHandle, bool>? HoldsPointer { get; set; }
 
     /// <summary>
+    /// Gets or sets what a native view calls when its own cursor (<see cref="INativeView.Cursor"/>) changes: the window's input, which shows it
+    /// at once while the pointer is over the view.
+    /// </summary>
+    internal Action? NativeCursorChanged { get; set; }
+
+    /// <summary>
     /// Gets or sets what takes back the press on a node or one of its descendants, so that its release makes no click: the window's
     /// input, which a row that takes another item asks (design §3.4, "行を使い回す列").
     /// </summary>

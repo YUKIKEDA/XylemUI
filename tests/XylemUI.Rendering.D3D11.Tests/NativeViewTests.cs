@@ -14,7 +14,7 @@ namespace XylemUI.Rendering.D3D11.Tests;
 // web view's is. What a window shows is read with PrintWindow, as in MicaWindowTests.
 [Collection(UiThreadGroup.Name)]
 [Trait("Category", "Gpu")]
-public sealed unsafe class NativeViewTests(UiThreadFixture ui)
+public sealed unsafe partial class NativeViewTests(UiThreadFixture ui)
 {
     private const uint Red = 0x0000FF;
     private const uint Green = 0x00FF00;
