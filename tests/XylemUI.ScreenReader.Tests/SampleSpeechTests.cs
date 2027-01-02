@@ -442,26 +442,25 @@ public sealed class SampleSpeechTests
     }
 
     /// <summary>
-    /// Row B6's progress dialog (the check of PR #1492) is read with its title, its message, and Cancel when it opens, and with a
-    /// percentage after the work's first report; Cancel stops the work, and the dialog closes at once.
+    /// Row B6's progress dialog (the check of PR #1492) is read with its title, its message, and Cancel when it opens, and with the
+    /// percentage the work reported; Cancel stops the work, and the dialog closes at once. The work does not end by itself, so a slow
+    /// run cannot find the dialog closed before it presses Cancel (Issue #2340).
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - samples/Status, whose "Progress dialog" runs a work that waits 1 s, then reports ten steps of 400 ms, and stops when it is
-    ///   cancelled.
+    /// - samples/Status with --hold-copy, whose "Progress dialog" runs a work that reports 10% and then stays until it is cancelled.
     /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
     ///
     /// Steps:
-    /// - Tab to "Progress dialog" and press Enter; wait past the first report, read the object before the focus (NVDA+Shift+Left),
-    ///   and come back (NVDA+Shift+Right).
+    /// - Tab to "Progress dialog" and press Enter; read the object before the focus (NVDA+Shift+Left), and come back
+    ///   (NVDA+Shift+Right).
     /// - Press Enter on Cancel, and wait.
     ///
     /// Expected:
     /// - The opener is a button; the dialog is read as "Copying files", the word dialog (ダイアログ in ja), and "10 files to the
     ///   backup folder.", with the focus on Cancel (キャンセル in ja).
-    /// - The object before Cancel is a progress bar with a percentage.
-    /// - After Cancel, the focus is back on "Progress dialog" within 1 s, well before the 5 s the work takes when it is not
-    ///   cancelled: the work stopped, and the dialog closed when it did.
+    /// - The object before Cancel is a progress bar at 10%.
+    /// - After Cancel, the focus is back on "Progress dialog" within 1 s: the work stopped, and the dialog closed when it did.
     /// </remarks>
     [Theory]
     [InlineData("ja")]
@@ -471,30 +470,19 @@ public sealed class SampleSpeechTests
         var keys = new KeySteps();
         int opener = keys.Add("tab", 13);
         int open = keys.Add("enter");
-        _ = keys.Add("wait:1600");
         int bar = keys.Add("nvda+shift+left");
         _ = keys.Add("nvda+shift+right");
         int cancel = keys.Add("enter");
         int cancelEnd = keys.Add("wait:1000");
 
-        SpeechLog log = NvdaRun.Run("Status", locale, keys.Text);
+        SpeechLog log = NvdaRun.Run("Status", locale, keys.Text, ["--hold-copy"]);
 
         log.AssertSaid(opener, "Progress dialog ボタン", "Progress dialog button");
         log.AssertSaid(open, "Copying files ダイアログ 10 files to the backup folder.", "Copying files dialog 10 files to the backup folder.");
         log.AssertSaid(open, "キャンセル ボタン", "Cancel button");
 
-        // The bar has no name; the percentage is the one the work last reported, which the runner's timing decides.
-        string barStart = log.InLocale("プログレスバー ", "progress bar ");
-        Assert.True(
-            log[bar]
-                .Any(said =>
-                    said.StartsWith(barStart, StringComparison.Ordinal)
-                    && said.EndsWith('%')
-                    && said[barStart.Length..^1] is { Length: > 0 } percent
-                    && percent.All(char.IsAsciiDigit)
-                ),
-            $"The progress bar is not read with a percentage.\n{log}"
-        );
+        // The bar has no name.
+        log.AssertSaid(bar, "プログレスバー 10%", "progress bar 10%");
         log.AssertSaid(cancel, cancelEnd, "Progress dialog ボタン", "Progress dialog button");
     }
 
@@ -2356,6 +2344,50 @@ public sealed class SampleSpeechTests
         AssertSaidWith(log, before, log.InLocale("時 スピンボタン", "Hour spin button"), "13");
         log.AssertSaid(hour, "時 スピンボタン 13", "Hour spin button 13");
         log.AssertSaid(date, "日 スピンボタン 5", "Year spin button 2000");
+    }
+
+    /// <summary>
+    /// Row B12a's calendar of a segmented field (design §13.1, "カレンダーのボタン（行 B12a）") opens from a segment on Alt+Down as a
+    /// dialog named as a calendar date picker's, at the field's day in the grid; the day chosen closes it, and the focus goes back to
+    /// the segment it came from, read with the time kept.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - samples/Calendar: its last part, a segmented field of 2000-01-05 13:05 in 24 hours. Tab has stopped nowhere yet.
+    /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
+    ///
+    /// Steps:
+    /// - Press Shift+Tab, which enters the field at the minutes; press Alt+Down; press Right, then Enter; move the navigator one
+    ///   object back (NVDA+Shift+Left).
+    ///
+    /// Expected:
+    /// - Alt+Down reads the dialog "日付の選択" ("Select date") and the 5th, a data item, selected (the field's day); Right reads the
+    ///   6th; Enter reads the
+    ///   minutes, a spin button at 05; the object before them is the hour at 13, the time kept.
+    /// </remarks>
+    /// <param name="locale">The locale.</param>
+    [Theory]
+    [InlineData("ja")]
+    [InlineData("en")]
+    public void Calendar_DateTimeFieldsCalendar_OpensAtTheDay_AndGivesTheFocusBack(string locale)
+    {
+        var day = new DateOnly(2000, 1, 5);
+        var keys = new KeySteps();
+        _ = keys.Add("shift+tab");
+        int open = keys.Add("alt+down");
+        _ = keys.Add("wait:400");
+        int next = keys.Add("right");
+        int chosen = keys.Add("enter");
+        _ = keys.Add("wait:400");
+        int read = keys.Add("nvda+shift+left");
+
+        SpeechLog log = NvdaRun.Run("Calendar", locale, keys.Text);
+
+        log.AssertSaid(open, "日付の選択 ダイアログ", "Select date dialog");
+        log.AssertSaid(open, $"5日、{JapaneseDate(day)} データ項目 選択", $"5, {EnglishDate(day)} data item selected");
+        log.AssertSaid(next, $"6日、{JapaneseDate(day.AddDays(1))} データ項目", $"6, {EnglishDate(day.AddDays(1))} data item");
+        log.AssertSaid(chosen, "分 スピンボタン 05", "Minute spin button 05");
+        AssertSaidWith(log, read, log.InLocale("時 スピンボタン", "Hour spin button"), "13");
     }
 
     /// <summary>
