@@ -36,7 +36,7 @@ public sealed class DataGridColumnMoveTests
 
         scene.Press(Key.Right, KeyModifiers.Control | KeyModifiers.Shift);
         string after = scene.Order();
-        NodeHandle focused = scene.App.Tree.Focus.Focused;
+        NodeHandle focused = scene.App.Tree.MainWindow.Focus.Focused;
         scene.Press(Key.Left, KeyModifiers.Control | KeyModifiers.Shift);
         scene.Press(Key.Left, KeyModifiers.Control | KeyModifiers.Shift);
         scene.Press(Key.Left, KeyModifiers.Control | KeyModifiers.Shift);
