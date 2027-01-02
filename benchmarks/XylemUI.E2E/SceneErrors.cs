@@ -10,6 +10,9 @@ internal static class SceneErrors
     private static int _count;
     private static ErrorReport? _first;
 
+    // The exceptions reported so far, for a scene that stops on the first it finds.
+    public static int Count => Volatile.Read(ref _count);
+
     public static void Watch() =>
         ErrorReporting.Handler = static report =>
         {

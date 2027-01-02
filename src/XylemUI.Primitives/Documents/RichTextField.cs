@@ -144,12 +144,14 @@ public static partial class Primitive
         {
             // The blocks scroll in a box of their own, which takes no other child; the field around it takes the focus and the keys.
             // It grows with its blocks, and shrinks to the field's MaxHeight (design §13.1, "欄の高さ").
-            Element scroller = Box().Overflow(XylemUI.Overflow.Visible, XylemUI.Overflow.Scroll);
+            // The plain list of the comparison is a column, which has a gap between its rows as the virtualized list has; it makes its
+            // rows as it is built, and a row sets the styles of its layers in the tree, so the tree is known first.
+            Element scroller = (_everyBlock ? Column() : Box()).Overflow(XylemUI.Overflow.Visible, XylemUI.Overflow.Scroll);
+            _tree = scroller.Tree!;
             scroller = _everyBlock
                 ? scroller.For(_document.TopBlocks, MakeRow).ScrollState(_list.Scroll)
                 : scroller.VirtualFor(_document.TopBlocks, MakeRow, _list);
             scroller = scroller.Gap(_parts.Look.BlockGap);
-            _tree = scroller.Tree!;
             _scroller = scroller.Node;
             _tree.SetStyle(_scroller, _tree.WrittenStyleOf(_scroller) with { FlexGrow = 1, FlexShrink = 1, MinHeight = Length.Px(0) });
             Element field = _options.Placeholder is { } placeholder ? Column(scroller, PlaceholderOf(placeholder)) : Column(scroller);

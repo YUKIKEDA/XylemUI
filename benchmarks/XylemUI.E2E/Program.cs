@@ -292,8 +292,12 @@
 //   document-edit              no window: an edit of one item of a list of 10,000 items, and of one of 10,000 paragraphs, in the
 //                              document view: the change, the layout, the rest of the frame, and their bytes (row RT1)
 //   rich-text-field            no window: Primitive.RichTextField over 10,000 paragraphs as high as the window, virtualized and
-//                              making every block: the mount, and a character typed through its input method's client with the
-//                              frame after it (row RT1's second part, RichTextFieldCost.cs)
+//                              making every block: the mount; a character typed at the first block's end through its input
+//                              method's client; through the window's input at the 5,000th paragraph, a character, Right, Down,
+//                              and Control+Down, the presses that make a row apart; a drag down by a paragraph a move in the
+//                              virtualized field; a frame that changes nothing; the time, the frame's bytes, and the rows made,
+//                              which stop the scene past a tenth of the blocks in the virtualized field, as an exception reported
+//                              does (row RT1's second part, RichTextFieldCost.cs)
 //   propertygrid               no window: Primitive.PropertyGrid of 1,000 items in 10 categories: a letter typed and Backspace in
 //                              its search field that keep the items and that filter them, the list's scroll, and Tab across its
 //                              editors: the input, layout, and frame stages and the bytes of each step (row B4, PropertyGridCost.cs)
