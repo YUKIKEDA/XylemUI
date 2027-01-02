@@ -59,6 +59,11 @@ namespace XylemUI.Platform.Windows;
 /// <see cref="StaleMilliseconds"/> old run at once.
 /// </para>
 /// <para>
+/// The signal of a refresh can come 0.1 to 0.3 ms before the time the statistics foretell for it. A frame as long as the last one
+/// then ends after that refresh, so the scheduler takes the one after as the next. Without this the start was found past, and the
+/// frame ran at once among late ones: about one frame in five on an Iris Plus with a margin of 8 to 10 ms (Issue #2088).
+/// </para>
+/// <para>
 /// A frame is long when its time from the callback's start to the GPU's end is over <see cref="LongCallbackMilliseconds"/>: a frame
 /// started a margin before the refresh finishes on the GPU after it otherwise. The GPU's end is read at the callback's end, from the
 /// event of the frame it presented, without waiting; a frame whose GPU has not finished by then has its end read by a thread pool
@@ -804,17 +809,19 @@ internal sealed unsafe class Win32FrameScheduler : IFrameScheduler, IDisposable
     }
 
     /// <summary>
-    /// Returns how long to wait from <paramref name="now"/> until <paramref name="margin"/> before the first refresh after it, the
-    /// refreshes coming every <paramref name="period"/> from <paramref name="refreshTime"/>. All values are in counter ticks.
+    /// Returns how long to wait from <paramref name="now"/> until <paramref name="margin"/> before the first refresh that a frame of
+    /// <paramref name="frame"/> started now can reach, the refreshes coming every <paramref name="period"/> from
+    /// <paramref name="refreshTime"/>. All values are in counter ticks.
     /// </summary>
     /// <param name="now">The counter now.</param>
     /// <param name="refreshTime">The counter at a displayed refresh.</param>
     /// <param name="period">The refresh period.</param>
     /// <param name="margin">The margin.</param>
+    /// <param name="frame">The time a frame takes: the last one's, from its callback's start to its GPU's end.</param>
     /// <returns>The wait; zero or less when that start is already past.</returns>
-    internal static double WaitUntilLateStart(long now, long refreshTime, double period, double margin)
+    internal static double WaitUntilLateStart(long now, long refreshTime, double period, double margin, long frame)
     {
-        double next = refreshTime + ((Math.Floor((now - refreshTime) / period) + 1) * period);
+        double next = refreshTime + ((Math.Floor((now + frame - refreshTime) / period) + 1) * period);
         return next - margin - now;
     }
 
@@ -886,7 +893,8 @@ internal sealed unsafe class Win32FrameScheduler : IFrameScheduler, IDisposable
         _afterAtOnce = false;
 
         // From the callback's start to the GPU's end, against half the margin (design §2.11, "待たない場合", row R2).
-        bool longFrame = FrameTicks() > LongCallbackMilliseconds * frequency / 1000;
+        long frameTicks = FrameTicks();
+        bool longFrame = frameTicks > LongCallbackMilliseconds * frequency / 1000;
         if (!afterAtOnce && longFrame)
         {
             return false;
@@ -919,7 +927,7 @@ internal sealed unsafe class Win32FrameScheduler : IFrameScheduler, IDisposable
             return false;
         }
 
-        return WaitLate(now, WaitUntilLateStart(now, refreshTime, period, LateStartMarginMilliseconds * frequency / 1000));
+        return WaitLate(now, WaitUntilLateStart(now, refreshTime, period, LateStartMarginMilliseconds * frequency / 1000, frameTicks));
     }
 
     // Arms the late start's timer to wake after wait counter ticks from now, unless that is too short to wait.

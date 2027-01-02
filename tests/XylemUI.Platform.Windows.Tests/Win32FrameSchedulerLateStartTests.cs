@@ -13,28 +13,33 @@ public sealed unsafe class Win32FrameSchedulerLateStartTests(UiThreadFixture ui)
     private static readonly double Tick = Stopwatch.Frequency / 1000.0;
 
     /// <summary>
-    /// The wait runs until the margin before the first refresh after now, also when the statistics are ahead of now, and is not
-    /// positive when that start is past.
+    /// The wait runs until the margin before the first refresh that a frame started now can reach, also when the statistics are ahead
+    /// of now, and is not positive when that start is past.
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A refresh at 1,000 ms, a period of 16 ms, and a margin of 4 ms.
+    /// - A refresh at 1,000 ms, a period of 16 ms, a margin of 4 ms, and frames of 1.5 ms.
     ///
     /// Steps:
-    /// - Compute the wait at 1,001 ms, at 1,014 ms, at 1,040 ms, and at 999 ms.
+    /// - Compute the wait at 1,001 ms, at 1,014 ms, at 1,040 ms, and at 998 ms.
+    /// - Compute it at 1,015.8 ms and at 999.8 ms, 0.2 ms before a refresh (a signal that comes early, Issue #2088).
     ///
     /// Expected:
-    /// - 11 ms (to 1,012 ms), −2 ms (that start is past), 4 ms (to 1,044 ms), and −3 ms (the refresh at 1,000 ms is the next one).
+    /// - 11 ms (to 1,012 ms), −2 ms (that start is past), 4 ms (to 1,044 ms), and −2 ms (the refresh at 1,000 ms is the next one).
+    /// - 12.2 ms both times, to the margin before the refresh after: 1,028 ms and 1,012 ms.
     /// </remarks>
     [Fact]
     public void WaitUntilLateStart_IsToTheMarginBeforeTheNextRefresh()
     {
-        static double Wait(double now) => Win32FrameScheduler.WaitUntilLateStart((long)(now * Tick), (long)(1000 * Tick), 16 * Tick, 4 * Tick) / Tick;
+        static double Wait(double now) =>
+            Win32FrameScheduler.WaitUntilLateStart((long)(now * Tick), (long)(1000 * Tick), 16 * Tick, 4 * Tick, (long)(1.5 * Tick)) / Tick;
 
         Assert.Equal(11, Wait(1001), 3);
         Assert.Equal(-2, Wait(1014), 3);
         Assert.Equal(4, Wait(1040), 3);
-        Assert.Equal(-3, Wait(999), 3);
+        Assert.Equal(-2, Wait(998), 3);
+        Assert.Equal(12.2, Wait(1015.8), 3);
+        Assert.Equal(12.2, Wait(999.8), 3);
     }
 
     /// <summary>
@@ -70,6 +75,45 @@ public sealed unsafe class Win32FrameSchedulerLateStartTests(UiThreadFixture ui)
                 scheduler.RunFrame(WAIT.WAIT_OBJECT_0);
                 Assert.Equal((2, 1L), (animation.Runs, scheduler.LateStarts));
                 Assert.Equal(clock, scheduler.WaitHandle);
+            }
+        );
+
+    /// <summary>
+    /// A signal that comes 0.2 ms before the refresh it stands for waits for the late start before the refresh after, as a signal
+    /// after the refresh does (Issue #2088).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A scheduler whose clock is an event, an animation whose frames take 1 ms, and the monitor's 60 Hz as the period. The
+    ///   animation's first two frames have run.
+    ///
+    /// Steps:
+    /// - With the last displayed refresh 16.467 ms before now, give a signal for the next frame.
+    /// - Give the late start's timer 1.5 ms after the margin before the refresh after, 0.2 + 16.667 − 4 + 1.5 ms later.
+    ///
+    /// Expected:
+    /// - The signal does not run the frame, and the loop waits on the late start.
+    /// - The timer runs it, and its wake is counted 1.5 ms late, so it was set for that start.
+    /// </remarks>
+    [Fact]
+    public void Signal_JustBeforeItsRefresh_WaitsForTheLateStartBeforeTheNextOne() =>
+        Run(
+            (scheduler, clock, refresh, animation) =>
+            {
+                animation.Body = () => refresh.Now += 1;
+                animation.Start();
+                scheduler.RunFrame(WAIT.WAIT_OBJECT_0);
+                scheduler.RunFrame(WAIT.WAIT_OBJECT_0);
+                Assert.Equal((2, false), (animation.Runs, scheduler.IsLateWaiting));
+
+                refresh.Last = refresh.Now - 16.4667;
+                scheduler.RunFrame(WAIT.WAIT_OBJECT_0);
+                Assert.Equal((2, true), (animation.Runs, scheduler.IsLateWaiting));
+
+                refresh.Now += 0.2 + 16.6667 - 4 + 1.5;
+                scheduler.RunFrame(WAIT.WAIT_OBJECT_0);
+                Assert.Equal(3, animation.Runs);
+                Assert.Equal(1.5, scheduler.LateWakes.LatestMilliseconds, 2);
             }
         );
 
