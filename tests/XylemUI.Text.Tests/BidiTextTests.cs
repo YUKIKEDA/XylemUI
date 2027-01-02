@@ -693,18 +693,11 @@ public sealed class BidiTextTests(UiThreadFixture ui) : IDisposable
                 Lay(i);
             }
 
-            PerformanceAssert.EndBackgroundGc();
-            long before = GC.GetAllocatedBytesForCurrentThread();
-            for (int i = 0; i < 100; i++)
-            {
-                Lay(i);
-            }
-
-            Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+            _ = PerformanceAssert.DoesNotAllocate(100, Lay);
 
             void Lay(int i)
             {
-                _ = leaf.SetContent(i % 2 == 0 ? one : two);
+                _ = leaf.SetContent((i & 1) == 0 ? one : two);
                 _ = LayoutEngine.LayOutText(context, leaf, 50);
                 _ = LayoutEngine.LayOutText(context, leaf, 90);
             }
@@ -800,13 +793,7 @@ public sealed class BidiTextTests(UiThreadFixture ui) : IDisposable
                 var runs = new TextRuns();
                 runs.Build(leaf, words: true);
                 runs.Build(leaf, words: true);
-                long before = GC.GetAllocatedBytesForCurrentThread();
-                for (int i = 0; i < 100; i++)
-                {
-                    runs.Build(leaf, words: true);
-                }
-
-                Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+                _ = PerformanceAssert.DoesNotAllocate(100, _ => runs.Build(leaf, words: true));
                 Assert.True(Enumerable.Range(0, runs.Count).Count(i => runs[i].RightToLeft) > 1);
             }
         });
