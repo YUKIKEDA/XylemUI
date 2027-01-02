@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using XylemUI.RecordTextSwitches.Text;
 using XylemUI.Text.Unicode;
 
@@ -42,12 +43,12 @@ internal sealed partial class ShapingResult
     )
     {
         _haltCount = 0;
-        if (!style.TrimPunctuation || end <= start || SetsTheSpacing(style.Features))
+        bool halved = haltAt >= start && haltAt < end;
+        if ((!_hasPunctuationPair && !halved) || !style.TrimPunctuation || end <= start || SetsTheSpacing(style.Features))
         {
             return default;
         }
 
-        bool halved = haltAt >= start && haltAt < end;
         if (!_hasPunctuationPair)
         {
             // No pair to walk for; a halved line end is a mark EndMarkAt found in a font that trims.
@@ -115,8 +116,10 @@ internal sealed partial class ShapingResult
         _trimUnsafeCount = 0;
     }
 
-    // The width the close mark before a break opportunity gives up when halved at a line's end; 0 when there is none.
-    private float EndSaving(int position, TextShaper shaper) => EndMarkAt(position, shaper).Saving;
+    // The width the close mark before a break opportunity gives up when halved at a line's end; 0 when there is none. Inlined, so
+    // that a text without a close mark tests one field where Wrap and Lay ask.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private float EndSaving(int position, TextShaper shaper) => _hasCloseMark ? EndMarkAt(position, shaper).Saving : 0;
 
     // The close mark before a break opportunity that halt can halve (design §4.14, "行の終わり"): a mark of the close class just
     // before the opportunity, or before a hard break and the opportunity after it, one glyph, not trimmed already, in a run that

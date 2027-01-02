@@ -431,8 +431,8 @@ internal sealed partial class ShapingResult
             bool halve =
                 !line.Hyphenated
                 && !line.Emergency
-                && EndSaving(line.End, shaper) > 0
-                && TrimmedWidth(line.Start, line.End) > lines.Width + (2 * Tolerance);
+                && TrimmedWidth(line.Start, line.End) > lines.Width + (2 * Tolerance)
+                && EndSaving(line.End, shaper) > 0;
             (float width, float withSpaces) = LayLine(line, shaper, result, halve);
 
             // Twice the tolerance: Pass1 took the line up to one tolerance over the width, and Pass2's sum can differ from Pass1's
@@ -588,8 +588,12 @@ internal sealed partial class ShapingResult
         {
             LineBreakOpportunity opportunity = _breaks[k];
             bool hyphen = !opportunity.Mandatory && EndsWithSoftHyphen(opportunity.Position);
-            var span = new LineSpan(piece, opportunity.Position, hyphen, opportunity.Mandatory, false);
-            min = MathF.Max(min, LaidWidth(span, shaper, halfEnd: true));
+
+            // A close mark at the piece's end counts halved, as a line that does not fit otherwise lays it out (design §4.14,
+            // "行の終わり"): less the saving FontPunctuation read for the mark alone. Asked only of a piece wider than the widest so
+            // far, which alone can widen it.
+            float width = LaidWidth(new LineSpan(piece, opportunity.Position, hyphen, opportunity.Mandatory, false), shaper);
+            min = MathF.Max(min, width > min && !hyphen ? width - EndSaving(opportunity.Position, shaper) : width);
             piece = opportunity.Position;
             if (opportunity.Mandatory)
             {
@@ -631,19 +635,11 @@ internal sealed partial class ShapingResult
     // Pass2's width where it shapes the line's ends again, which loses the kerning across them. A content width of Pass1's alone
     // can be narrower than the line laid out at it, which Lay then cuts inside the piece; one of Pass2's alone can be narrower
     // than Pass1's, which Wrap then cuts (Issue #2019).
-    // With `halfEnd`, a close mark at the span's end counts halved, as a line that does not fit otherwise lays it out (design
-    // §4.14, "行の終わり"): less the saving FontPunctuation read for the mark alone, with no shaping. halt is a single adjustment of
-    // that one glyph, so the mark shaped again with it in the line gives up the same, kerning beside it included.
-    private float LaidWidth(in LineSpan line, TextShaper shaper, bool halfEnd = false)
+    private float LaidWidth(in LineSpan line, TextShaper shaper)
     {
         float width = TrimmedWidth(line.Start, line.End) + (line.Hyphenated ? HyphenWidth(line.End - 1, shaper) : 0);
         bool again = line.Hyphenated || (line.Start > 0 && IsUnsafe(line.Start)) || (line.End < Length && IsUnsafe(line.End));
-        if (again)
-        {
-            width = MathF.Max(width, LayLine(line, shaper, null).Width);
-        }
-
-        return halfEnd && !line.Hyphenated ? width - EndSaving(line.End, shaper) : width;
+        return again ? MathF.Max(width, LayLine(line, shaper, null).Width) : width;
     }
 
     // One line's glyphs: the head and the tail shaped again where needed, the rest as shaped once. Returns its widths; with no
@@ -733,30 +729,25 @@ internal sealed partial class ShapingResult
         int from = Math.Max(headEnd, line.Start);
         int g = FirstGlyphAt(from);
 
-        // The halved mark, when it is in this part, ends the loops early; the glyphs after it go on after it.
-        int stop = halvedGlyph >= 0 ? halvedGlyph : _glyphCount;
+        // The halved mark, when it is in this part, is laid out with the glyphs before it apart, so that a line without one runs the
+        // loops below as they were before the mark (design §4.14, "行の終わり").
+        if (halvedGlyph >= 0)
+        {
+            g = AppendHalved<T>(g, halvedGlyph, halved, line.End, result, trimmed, ref width, ref withSpaces);
+        }
+
         if (T.Any && _lineTabs)
         {
             int lastTab = _tabs[FirstTab(line.End) - 1];
-            for (; g < stop && _glyphs[g].Cluster < tailStart && _glyphs[g].Cluster <= lastTab; g++)
+            for (; g < _glyphCount && _glyphs[g].Cluster < tailStart && _glyphs[g].Cluster <= lastTab; g++)
             {
                 AppendTab(_glyphs[g], result, trimmed, ref width, ref withSpaces);
             }
         }
 
-        for (; g < stop && _glyphs[g].Cluster < tailStart; g++)
+        for (; g < _glyphCount && _glyphs[g].Cluster < tailStart; g++)
         {
             Append(in _glyphs[g], result, trimmed, ref width, ref withSpaces);
-        }
-
-        if (g == halvedGlyph)
-        {
-            LaidGlyph glyph = _glyphs[g] with { Advance = _glyphs[g].Advance - halved.Saving, OffsetX = _glyphs[g].OffsetX + halved.Shift };
-            Append(in glyph, result, trimmed, ref width, ref withSpaces);
-            for (g++; g < _glyphCount && _glyphs[g].Cluster < tailStart; g++)
-            {
-                Append(in _glyphs[g], result, trimmed, ref width, ref withSpaces);
-            }
         }
 
         // The tail: shaped up to the line's end, with no text after it as context.
@@ -778,6 +769,40 @@ internal sealed partial class ShapingResult
         }
 
         return (width, withSpaces);
+    }
+
+    // The glyphs of a line's middle from `g` up to its halved close mark, and the mark less what halt takes off it. Returns the glyph
+    // after the mark. Kept out of LayLine, which a line without a halved mark runs.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private int AppendHalved<T>(
+        int g,
+        int halvedGlyph,
+        EndMark halved,
+        int lineEnd,
+        LineLayoutResult? result,
+        int trimmed,
+        ref float width,
+        ref float withSpaces
+    )
+        where T : struct, ITabStops
+    {
+        if (T.Any && _lineTabs)
+        {
+            int lastTab = _tabs[FirstTab(lineEnd) - 1];
+            for (; g < halvedGlyph && _glyphs[g].Cluster <= lastTab; g++)
+            {
+                AppendTab(_glyphs[g], result, trimmed, ref width, ref withSpaces);
+            }
+        }
+
+        for (; g < halvedGlyph; g++)
+        {
+            Append(in _glyphs[g], result, trimmed, ref width, ref withSpaces);
+        }
+
+        LaidGlyph glyph = _glyphs[g] with { Advance = _glyphs[g].Advance - halved.Saving, OffsetX = _glyphs[g].OffsetX + halved.Shift };
+        Append(in glyph, result, trimmed, ref width, ref withSpaces);
+        return g + 1;
     }
 
     private void ShapeAgain(
