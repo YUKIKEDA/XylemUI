@@ -31,23 +31,7 @@ public static class TableApp
     /// </summary>
     /// <param name="view">What the window shows.</param>
     /// <returns>The column.</returns>
-    public static Element Root(TableView view) =>
-        Column(
-                view switch
-                {
-                    TableView.Tree => FolderTree(),
-                    TableView.Empty => Fluent.Table(
-                        Signal.Create<IReadOnlyList<FileRow>>([]),
-                        static file => file.Name,
-                        Signal.Create<IReadOnlyList<TableColumn<FileRow, string>>>([TextColumn("Name", static file => file.Name)]),
-                        new SelectionModel<string>(SelectionMode.Single)
-                    ),
-                    _ => Files(new SelectionModel<string>(SelectionMode.Single)),
-                }
-            )
-            .Width(420)
-            .Height(200)
-            .Padding(24);
+    public static Element Root(TableView view) => Column(View(view).Width(420).Height(200)).Padding(24);
 
     /// <summary>
     /// Makes the Fluent table of the files: a header and a cell of text in each column, 140 wide.
@@ -89,6 +73,20 @@ public static class TableApp
             static file => file.Name
         );
     }
+
+    // The table the window shows.
+    private static Element View(TableView view) =>
+        view switch
+        {
+            TableView.Tree => FolderTree(),
+            TableView.Empty => Fluent.Table(
+                Signal.Create<IReadOnlyList<FileRow>>([]),
+                static file => file.Name,
+                Signal.Create<IReadOnlyList<TableColumn<FileRow, string>>>([TextColumn("Name", static file => file.Name)]),
+                new SelectionModel<string>(SelectionMode.Single)
+            ),
+            _ => Files(new SelectionModel<string>(SelectionMode.Single)),
+        };
 
     // A column of text from a file, under a header of the column's key; the Fluent table pads the cells and the headers.
     private static TableColumn<FileRow, string> TextColumn(string key, Func<FileRow, string> text) =>
