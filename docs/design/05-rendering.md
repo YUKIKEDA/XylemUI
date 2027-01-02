@@ -2027,6 +2027,16 @@ WebView のように、OS が自分で描く部品を UI の木の矩形に置�
 
 WebView の部品を、別のパッケージ `XylemUI.WebView`（決定 9）に置く。WebView2 の visual を、行 NV1 の内部の口（`INativeView`）で窓に置く。部品の型と名前は、下の決定 21 のとおりである。
 
+作りの細部は、決定にない作り手の選択である。それぞれの文に印を付ける。
+
+- 窓の手（`HWND`）は、NV1 の口の窓の側（`INativeViewSite.Window`）から受ける。WebView2 の visual の形の controller は、親の窓の手を要る（提案）。
+- 部品は、`put_RootVisualTarget` で層に visual を入れた後、`INativeViewSite.ContentChanged` で窓に知らせる。controller はフレームの外でできるので、知らせないと頁が出ない（提案。Issue #2436）。
+- 窓が層を作れなかった時（NV1 の `Refused`）、controller は `Failed` になり、箱は空のまま残る（提案）。ランタイムが無い時の文（決定 16）とは分ける。
+- 頁の準備ができる前の `Navigate` と `NavigateToString` は、最後の 1 つだけを覚え、準備ができた時に行う。ほかの呼び出し（`Reload`、`ExecuteScriptAsync` など）は、準備の前は `InvalidOperationException` を投げる（提案）。
+- 1 つの controller は、同時に 1 つの要素にだけ置く決まりとし、API の文書に書く。部品は確かめない（提案）。WebView2 の controller は visual を 1 つしか持たないので、2 つの窓に同じ頁は出せない。
+- データの置き場所（決定 15）の「アプリの名前」は、exe の名前（`Environment.ProcessPath` から拡張子を除いた物）とする（提案）。
+- ランタイムが無い時のリンク（決定 16）は、`https://developer.microsoft.com/microsoft-edge/webview2/` とする（提案）。文とリンクは `XylemUI.Primitives` の部品で出すので、パッケージは Primitives を参照する（提案）。
+
 **決定（2027-01-02 にオーナーが決定、[Issue #1810 の記録](https://github.com/YUKIKEDA/XylemUI/issues/1810#issuecomment-8296346291)）:**
 
 13. **新しい窓の求め:** 頁が新しい窓を求めた時（`window.open`、`target="_blank"` のリンク）、XylemUI は窓を開かない。アプリに知らせ、開くかどうかはアプリが決める。WebView2 は、この知らせ（`add_NewWindowRequested`）を誰も扱わなければ、自分でポップアップの窓を開く（REF `icorewebview2.md` 421 行目）。そのため、アプリが何もしなくても、XylemUI が扱ったことにして窓を出さない。
@@ -2052,7 +2062,7 @@ WebView の部品を、別のパッケージ `XylemUI.WebView`（決定 9）に�
   | page | WebView2 の頁 | controller ができた 745 ms、フレームの外 | `#292929`（出ない） |
   | page-frame | 同じ頁。その後に部分を 1 画素低くして、層が変わるフレームを起こす | | `#404040`（頁の色。出る） |
 
-  controller の `IsVisible` は真、`Bounds` は 0,0,1000,600 で、読んだ点は窓の上、窓は前にあった。頁が出なかったのは、フレームの外で変えた層の中身を、窓が `Commit` しなかったためである。行 NV1 の口で直す（[Issue #2436](https://github.com/YUKIKEDA/XylemUI/issues/2436)、§5.0.6「部品の口」）。部品は、`put_RootVisualTarget` の後に窓へ知らせる。
+  controller の `IsVisible` は真、`Bounds` は 0,0,1000,600 で、読んだ点は窓の上、窓は前にあった。頁が出なかったのは、フレームの外で変えた層の中身を、窓が `Commit` しなかったためである。行 NV1 の口で直した（[Issue #2436](https://github.com/YUKIKEDA/XylemUI/issues/2436)、§5.0.6「部品の口」）。部品は、`put_RootVisualTarget` の後に窓へ知らせる（提案。上の「作りの細部」）。直した後、Commit を起こすためだけの形 page-frame は spike から外した（PR #2449）。
 
 **決定（2027-01-02 にオーナーが決定、[Issue #1810 の第 2 回の記録](https://github.com/YUKIKEDA/XylemUI/issues/1810#issuecomment-8297744350)）:**
 
