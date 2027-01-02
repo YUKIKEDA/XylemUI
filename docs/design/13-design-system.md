@@ -2432,12 +2432,13 @@ public sealed record CheckRowOptions
     - 決定（[同じ行番号に置く](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8287837275)、2026-12-26。行 DG1b）: 同じ時、今のセルは同じ行番号と同じ列に残り、そこに来た別の行のセルへ移る。絞り込みで行が減った時は、最後の行にする。行の中のフォーカスも、同じ行番号の行へ移り、スクロールしない。選択は元の行に付いたまま動く。TableView も、並べ替えと絞り込みの後のフォーカスを同じ行番号に置く（13dc8e5 の `TableView_Keyboard.cpp` 1670 行目）。編集の途中なら、並べ替えの前に確定する（上の決定）
     - 今の動き（上の 2 つの決定の外。オーナーは決めていない）: 並べ替えの一覧が変わらない変化は、§3.4 のとおり、最初に見える行のキーで位置を持つ。確定した値で行が並べ直されて動いた時と、アプリの一覧の項目の変化がそうである。この時、今のセルは、キーで元の行に付いたまま、その行と一緒に動く
     - 作り手の選択（画面に出ない）: 表は項目の並びを変えず、並べた見方を作る。並べ替えは安定で、同じ値の行は項目の順に並ぶ。見方は、項目、並べ替え、列、確定が変わった時に作り直し、フレームでは作らない。`ListSignal` を受ける表は、並べていない間はアプリの一覧の差し替えを同じ差し替えとして写し（変わった行の数に比例）、並べている間は並べ直す（項目の数に比例。PropertyGrid の 8 と同じ形）。並べた見方を全部作り直すことと、並べている間にアプリの変化で並べ直すことは、行 DG1j で変える
-  - **画面を止めない並べ替えと絞り込み（行 DG1j、Issue #2466。決定は Issue #1822 の [1 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8302158063)、[2 巡目の 1 つ目](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8302212360)、[2 巡目の 2 つ目](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8302238371)、[3 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8302596842)、[4 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8302660535)、2027-01-02）:** 上流は WinUI.TableView `v2.0.0`（WTV）、Avalonia の DataGrid `12.1.2`（Av）、AG Grid `release-37.0.0` のクライアント側（AG）、zed `v1.25.3`（GPL なので、見える動きだけを使う）で読んだ。WTV（`CollectionView.Sorting.cs` 46 行目）、Av（`DataGridColumnHeader.cs` 231〜234 行目、`DataGridCollectionView.cs` 3974〜3997 行目）、AG（`rowNodeSorter.ts` 56〜59 行目）は UI スレッドで並べるので、その間は画面が止まる。zed は裏で並べる（`table_view.rs` 214〜239 行目）
+  - **画面を止めない並べ替えと絞り込み（行 DG1j、Issue #2466。決定は Issue #1822 の [1 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8302158063)、[2 巡目の 1 つ目](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8302212360)、[2 巡目の 2 つ目](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8302238371)、[3 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8302596842)、[4 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8302660535)、[5 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8302806711)、2027-01-02）:** 上流は WinUI.TableView `v2.0.0`（WTV）、Avalonia の DataGrid `12.1.2`（Av）、AG Grid `release-37.0.0` のクライアント側（AG）、zed `v1.25.3`（GPL なので、見える動きだけを使う）で読んだ。WTV（`CollectionView.Sorting.cs` 46 行目）、Av（`DataGridColumnHeader.cs` 231〜234 行目、`DataGridCollectionView.cs` 3974〜3997 行目）、AG（`rowNodeSorter.ts` 56〜59 行目）は UI スレッドで並べるので、その間は画面が止まる。zed は裏で並べる（`table_view.rs` 214〜239 行目）
     - 決定（[1 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8302158063)）: 並べている間は、前の順の行を見せたままにし、終わったら一度に入れ替える。その間もスクロールと選択ができる
       - 導いた（「同じ位置のまま」と「同じ行番号に置く」の決定から）: スクロールの位置、今のセル、選択は、入れ替えるその時の物に、上の 2 つの決定を当てる
       - 作り手の選択: 1 フレームに収まる並べ替えは、今のまま UI スレッドで行い、押したフレームで入れ替える。境の行の数は、実装で測って決める
     - 決定（[1 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8302158063)）: 押した見出しの矢印はすぐ変える。400 ms を超えたら、終わるまで、矢印の所に小さな回る輪を出す。400 ms は、候補の一覧の「読み込み中…」の行と同じである
-    - 決定（[3 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8302596842)）: 輪は、オーナーが見た絵（ライト、ダーク、ハイコントラスト）のとおりにする。並べている間は列名の横に出し、絞っている間は絞った列の絞り込みボタンの中に出す。アプリが `Sort` を書いて並べ替えた時は、一覧の最初の列に出す。ハイコントラストでは、並べ替えの輪が絞り込みボタンの枠とほとんど接する。輪が出ている間にほかの見出しを押した時は、400 ms を待ち直さず、輪をその列へ移す
+    - 決定（[3 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8302596842)）: 輪は、オーナーが見た絵（ライト、ダーク、ハイコントラスト）のとおりにする。並べている間は列名の横に出し、絞っている間は絞った列の絞り込みボタンの中に出す。アプリが `Sort` を書いて並べ替えた時は、一覧の最初の列に出す。ハイコントラストでは、並べ替えの輪が絞り込みボタンの枠とほとんど接する
+    - 決定（[5 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8302806711)）: 輪が出ている間にほかの見出しを押した時は、400 ms を待ち直さず、輪をすぐその列へ移す
     - 決定（[1 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8302158063)）: 並べている間に見出しをまた押すと、進行中の並べ替えをやめ、新しい押下の形で並べ直す。「並べ替えを解除」もすぐ効く。zed も、新しい変更が進行中の計算を取り消す（`table_view.rs` 214〜215 行目）
       - 導いた（上の決定から）: やめた並べ替えは失敗ではない。例外の報告も、読み上げもしない
     - 決定（[1 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8302158063)）: 並べている間に始めた編集は、途中で並び終わっても、そのまま続けられる。表は、編集が終わるまで入れ替えを待つ。見出しを押した時に編集中のセルは、今までどおり先に確定する
@@ -2452,7 +2453,8 @@ public sealed record CheckRowOptions
       - 導いた（「確定した行は、並べ替えの決まりに従って置き直す」から）: 1 つの確定でアプリがほかの行の値も変えた時は、その行も置き直す。直した行をすぐ移した後で、値を数フレームに分けて読み直し、持っている値と違う行を合わせる
       - 導いた（上の決定と、`SortRows` の決定から）: `SortRows` を渡した表は、直した行の位置を自分では決められない。`SortRows` をもう一度呼び、答えが来るまで前の順を見せる。呼び方は、下の「行が変わった時の `SortRows`」と同じである
     - 決定（[1 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8302158063)）: 並べ替えを指定した表を最初に開く時は、並んでから行を見せる。400 ms を超えたら、行の所に「並べ替え中…」を出す
-      - 決定（[3 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8302596842)）: この時も見出しに輪を出す。絞り込みだけを指定した表が 400 ms を超えた時は、「並べ替え中…」と同じ所に「絞り込み中…」を出す。並べ替えもある時は「並べ替え中…」だけを出す
+      - 決定（[3 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8302596842)）: この時も見出しに輪を出す。絞り込みだけを指定した表が 400 ms を超えた時は、「並べ替え中…」と同じ所に「絞り込み中…」を出す
+      - 導いた（1 巡目の「並べ替えを指定した表は「並べ替え中…」を出す」から）: 並べ替えと絞り込みの両方を指定した表では、「並べ替え中…」だけを出す
     - 決定（[2 巡目の 1 つ目](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8302212360)）: 並べ替えに失敗した時は、行を前の順のまま残し、矢印と `Sort` も、今見えている順の物へ戻す。最初に開く時は、アプリの順で見せる。例外は `ErrorReporting` に渡す
       - 導いた（上の決定から）: 失敗は、`Comparer` か `SortRows` が例外を投げた時と、`SortRows` の答えが受けた項目の並べ替えになっていない時（番号が範囲の外、同じ番号が 2 度、数が違う）である。アプリが自分で `SortRows` を取り消した時も前の順へ戻すが、例外は報告しない
     - 決定（[1 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8302158063)）: `DataGridOptions.SortRows` は `Func<IReadOnlyList<T>, IReadOnlyList<DataGridSort<TColumnKey>>, CancellationToken, Task<IReadOnlyList<int>>>?` にする。表は UI スレッドで呼び、答えが要らなくなったら `CancellationToken` で知らせる。答えを待つ間の動きは、表が自分で並べる時と同じである
@@ -2461,7 +2463,8 @@ public sealed record CheckRowOptions
       - 導いた（上の決定と、2 巡目の「行が次々に届く表でも並び終わる」から）: 行が変わっても、進行中の呼び出しは取り消さない。答えが来たらその順を見せ、その間に変更があれば、今の全部の行でもう 1 回だけ呼ぶ。変更が何度あっても、待つ呼び出しは多くても 1 つである。このため、行が届き続けても、答えは呼び出しのたびに画面へ出る。足した行は、遅くても、進行中の答えの次の答えで出る
       - 導いた（同じ決定から）: 進行中の呼び出しを取り消すのは、並べ替えか絞り込みの指定が変わった時、アプリが一覧の全部を入れ替えた時、表が画面から外れた時だけである
       - 導いた（2 巡目の「消した行はすぐ消える」から）: 消した行は、答えを待たずに消える。答えの番号は、渡した時の一覧の番号として読み、その間に消えた行を飛ばす
-      - 決定（[3 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8302596842)）: 呼び出しが失敗した時は、待っていた行を一番下に、アプリの順で出す。行が見えないままにしないためである
+      - 決定（[3 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8302596842)）: 呼び出しが失敗した時は、待っていた行を一番下に出す。行が見えないままにしないためである
+      - 導いた（上の決定から）: 正しい位置が分からない行どうしなので、一番下の中ではアプリの順に並べる
       - 導いた（上の決定から）: 失敗しただけでは、同じ呼び出しを繰り返さない。待つ呼び出しがあればそれを呼び、無ければ次の変更で呼ぶ
       - 導いた（2 巡目の 2 つ目の「絞り込みも同じ形にする」から）: 行 DG1c の `FilterRows` も、同じ呼び方にする。足した行は、絞り込みを通るかどうかが分からないので、次の答えまで出さない
       - 決定（[4 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8302660535)）: 行が変わったための呼び出しが 400 ms を超えた時は、輪は出すが、読み上げはしない。行が届き続ける表で、読み上げが続かないようにするためである。その時に `FilterRows` が失敗したら、待っていた行は `SortRows` の時と同じく一番下に出す

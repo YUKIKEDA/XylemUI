@@ -6679,7 +6679,7 @@ Rejected:
 
 ## 画面を止めない並べ替えと絞り込み（行 DG1j、Issue #2466）
 
-Decision（2027-01-02 にオーナーが決定。Issue #1822 の [1 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8302158063)、[2 巡目の 1 つ目](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8302212360)、[2 巡目の 2 つ目](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8302238371)、[3 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8302596842)、[4 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8302660535)。設計書 §13.1「画面を止めない並べ替えと絞り込み」）:
+Decision（2027-01-02 にオーナーが決定。Issue #1822 の [1 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8302158063)、[2 巡目の 1 つ目](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8302212360)、[2 巡目の 2 つ目](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8302238371)、[3 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8302596842)、[4 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8302660535)、[5 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8302806711)。設計書 §13.1「画面を止めない並べ替えと絞り込み」）:
   表は裏のスレッドで比べ、並べている間は前の順の行を見せて、終わったら一度に入れ替える。値を直した時は、直した行だけを移す。`SortRows` は `CancellationToken` を受け取り、`Task` で答えを返す。絞り込みも同じ形にする。
 
 Reason:
@@ -6688,6 +6688,7 @@ Reason:
 Rejected:
   - 並べている間は行を隠して「並べ替え中」を出す（古い順を見誤らないが、押すたびに表が消える）
   - 矢印をすぐ変えるだけで、輪を出さない（zed の形。行がまだ前の順なのに、並んだように見える）
+  - 輪が出ている間にほかの見出しを押した時、その列でも 0.4 秒待ってから輪を出す（押すたびに輪が消え、止まったように見える）
   - 並び終わってから矢印を変える（押しても反応が無いように見える）
   - 並び終わるまで、見出しの次の押下を受けない（押し間違えた時も、終わるまで待つことになる）
   - 編集の途中で並び終わったら、その場で確定して入れ替える（打ちかけの値が確定される）
