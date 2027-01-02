@@ -370,6 +370,59 @@ public sealed class TokenFieldTests
     }
 
     /// <summary>
+    /// Left moves the focus to the last chip from the end of the text that is beside the chips: its start, or the end of a text read
+    /// right to left, where Left goes on in the text. Right never does, and Backspace does from the start of either.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A token field holding "apple" and "banana", with the focus and the text of the case typed.
+    ///
+    /// Steps:
+    /// - Press each key of the case: H and E Home and End, L and R the left and the right arrow, B Backspace. Read the caret after each, or
+    ///   "c" while the last chip has the focus.
+    ///
+    /// Expected:
+    /// - The places of the case.
+    /// </remarks>
+    /// <param name="text">The text; an empty one has no direction of its own.</param>
+    /// <param name="keys">The keys.</param>
+    /// <param name="places">The caret or the chip after each key.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData("ab", "HRRRLLL", "012210c")]
+    [InlineData("ab", "HB", "0c")]
+    [InlineData("\u05D0\u05D1", "HRLLL", "0012c")]
+    [InlineData("\u05D0\u05D1", "ERRRL", "21001")]
+    [InlineData("\u05D0\u05D1", "HB", "0c")]
+    [InlineData("", "RL", "0c")]
+    public async Task Left_FocusesTheLastChipFromTheEndBesideIt(string text, string keys, string places)
+    {
+        await using Scene scene = await Scene.StartAsync(new TokenFieldOptions<string> { NameOf = static v => v }, ["apple", "banana"]);
+        _ = scene.App.Keyboard.Type(text);
+        _ = scene.App.PumpAndSettle();
+
+        string read = string.Empty;
+        foreach (char key in keys)
+        {
+            _ = scene.App.Keyboard.Press(
+                key switch
+                {
+                    'H' => Key.Home,
+                    'E' => Key.End,
+                    'L' => Key.Left,
+                    'R' => Key.Right,
+                    _ => Key.Back,
+                }
+            );
+            _ = scene.App.PumpAndSettle();
+            read += scene.FocusedPlace() == 1 ? "c" : scene.App.Tree.TextInputClientOf(scene.Field.Node)!.Selection.Caret;
+        }
+
+        Assert.Equal(places, read);
+        Assert.Equal(text, scene.TextOfField());
+    }
+
+    /// <summary>
     /// On a chip, Left and Up move to the chip before, stopping at the first; Right and Down to the chip after, and from the last to
     /// the text.
     /// </summary>

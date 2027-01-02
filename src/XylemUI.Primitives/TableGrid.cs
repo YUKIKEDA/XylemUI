@@ -74,6 +74,19 @@ public static partial class Primitive
         // cell is its own (DataGridState).
         public bool MarksLast { get; init; }
 
+        // What a press on a header, or Enter or Space on it, does: a data grid's sort by the column, adding it with Shift (design
+        // §13.1, "並べ替えの公開の形"); null for a table, whose headers sort nothing.
+        public Action<TColumnKey, bool>? Sorts { get; init; }
+
+        // The direction the rows are sorted by a column, for its header's look and its accessibility; null for a table.
+        public Func<TColumnKey, IReadOnlySignal<SortDirection?>>? SortOf { get; init; }
+
+        // What the column menu's "並べ替えを解除" does on a data grid's header: false when the rows were not sorted by the column.
+        public Func<TColumnKey, bool>? ClearsSort { get; init; }
+
+        // A key context the header row adds to its own: a data grid's, whose header keys sort.
+        public string? HeaderKeyContext { get; init; }
+
         private static readonly AccessibilityInfo NoColumnGridCell = new() { Role = SemanticsRole.GridCell };
 
         // The tree and the list state of the rows' box.
