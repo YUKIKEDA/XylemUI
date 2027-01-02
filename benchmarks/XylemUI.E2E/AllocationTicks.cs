@@ -9,7 +9,14 @@ internal sealed class AllocationTicks : EventListener
 
     public void Print()
     {
-        long total = _bytes.Values.Sum();
+        // The runtime hands its events to a listener about once a second, on another thread.
+        Thread.Sleep(3000);
+        long total;
+        lock (_bytes)
+        {
+            total = _bytes.Values.Sum();
+        }
+
         Console.WriteLine($"ticks total {total}");
         foreach (KeyValuePair<string, long> pair in _bytes.OrderByDescending(static p => p.Value).Take(40))
         {
