@@ -2451,7 +2451,7 @@ public sealed record CheckRowOptions
     - 決定: 値の横に行の数は出さない。WTV の既定も出さない（`TableView.Properties.cs` 319 行目の `ShowFilterItemsCount`）
     - 決定: 一覧には値を上限なしで全部出し、一覧は仮想化する。Excel は最初の 10,000 の値だけを出す（Microsoft Support「Filter data in a range or table」）。開く時間は、下の「測ること」で測る
     - 決定: 絞った後に、残った行の数を普通の重さで知らせる（`FilteredRowsAnnouncement`、「120 行中 8 行」。§4.4.1「命令で読ませる口」）。絞った列の見出しは、名前の後に「絞り込み中」（`FilteredStateLabel`）と読む。WTV も見出しの名前に「, Filtered」を足す（`AutomationPeers/TableViewColumnHeaderAutomationPeer.cs` 85〜89 行目）
-    - 決定: 列のメニューに、その列だけを解く「絞り込みを解除」（`datagrid::ClearFilter`、`ClearFilterLabel`）と、全部の列を解く「すべての絞り込みを解除」（`datagrid::ClearAllFilters`、`ClearAllFiltersLabel`）を置く。どちらも、絞っていない時は使えない。WTV も全部の列を解ける（`TableViewHeaderRow.OptionComamnds.cs` 106〜107・191〜193 行目）
+    - 決定: 列のメニューに、その列だけを解く「絞り込みを解除」（`datagrid::ClearFilter`、`ClearFilterLabel`）と、全部の列を解く「すべての絞り込みを解除」（`datagrid::ClearAllFilters`、`ClearAllFiltersLabel`）を置く。どちらも、絞っていない時はメニューに残したまま、薄くして押せなくする（[決定](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8305221431)）。列のメニューはアプリかテーマが作る（`ColumnMenu`）ので、作り手は `Filter` を読んで項目を薄くする。絞っていない時の動作は何もせず、次へ渡す。WTV も全部の列を解ける（`TableViewHeaderRow.OptionComamnds.cs` 106〜107・191〜193 行目）
     - 決定（細かい 8 点）:
       - ① 空のセルは「(空白)」（`FilterBlankLabel`）の 1 行にまとめ、一覧の最後に置く。空のセルがある時だけ出す
       - ② 値は、並べ替えと同じ比べ方（列の `Comparer`、無ければ値の型の順）の昇順で並べる。1 行にまとめた値は、その中の最も小さい値の位置に置く
@@ -2477,6 +2477,7 @@ public sealed record CheckRowOptions
         - 絞ってから並べる。表は、絞った後の項目の一覧に、並べ替え（`SortRows` か列の比べ方）を掛ける。そのため、`SortRows` が受けるのは絞った後の一覧で、返す番号もその一覧の中の番号である。絞っていない時は、今までどおり元の項目である。WTV も、1 つの見方で先に絞ってから並べる（`CollectionView.cs` 588〜611 行目）
         - `DataGridFilter` は、列のキーが等しく `Hidden` が `SetEquals` で等しい時に等しい（record の `Equals` を上書きする）。表は、OK の後に前と等しくない時だけ、新しい一覧を `Filter` に書く。そのため、何も変えずに OK を押しても、絞り直さない。隠した値が 1 つも無くなった列は、一覧から外す
       - 導いた（「解く」の決定と、上の名前から）: 一覧から外れた列の絞り込みは、`Filter` から外す。動いただけの列は残す
+    - 決定（[画面のスレッドで作る](https://github.com/YUKIKEDA/XylemUI/issues/2347#issuecomment-8308618250)）: `FilterValues` を渡さない時、表は値の一覧を、開く時に画面のスレッドで 1 回だけ作る。裏のスレッドには移さない。Intel N100 の NativeAOT で、10 万行で 16 ms、100 万行で 21 ms かかり、1 フレームを少し超える（PR #2509 の計測）。その代わり、「読み込み中…」が一瞬出ることが無い
     - 決定（[絵のとおりの見た目](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8296634910)）: ボタンは、見出しの右の端（並べ替えの矢印の後ろ、4 空ける）に、Fluent の控えめなボタンの小で置く。一覧は、見出しの下に、幅 240 の popover の面で開く。探す欄、「(すべて選択)」、高さ 240 の一覧、ダイアログのボタンを 8 ずつ空けて縦に並べ、OK とキャンセルは横に並べる。絞った列の印はブランドの色（青）にし、アイコンは、どの配色でも塗りつぶしの Filter の 16 に替える。ハイコントラストでは色が変わらないので、形で見分ける。合う行が無い時は、行の場所の真ん中に「No matching rows」を本文の文字で出す。WTV も、絞るとアイコンをじょうごの形に替える（`TableViewColumnHeader.xaml` 83〜92 行目）
     - 決定（[口の名前と型](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8296982812)）: 見た目を組み替える口は次のとおりである
       - 見出しの見た目: `TableHeaderLook` に `Filter`（表が作ったボタン。絞れない列では節が無い）と `IsFiltered`（`IReadOnlySignal<bool>`）を足す。テーマは、ボタンを見出しのどこに置くかを決める。ボタンの中身は `DataGridOptions.FilterButtonContent`（`Func<IReadOnlySignal<bool>, Element>?`）で作り、テーマはそこにアイコンを入れる。引数は、その列で絞っているかどうかで、テーマはそれで形を替える。ボタンを押しても並べ替えない。WTV は、見出しのテンプレートの終わりにボタンを置く（`TableViewColumnHeader.xaml` 120〜126 行目）
