@@ -83,6 +83,12 @@ internal sealed class AppCore : IDisposable
     public AppDrag Drag { get; }
 
     /// <summary>
+    /// Gets the app's one cache of decoded images, which its windows show (design §5.0.4, "Cache"). An image stays past the window
+    /// that showed it, until a limit takes it out or the app ends.
+    /// </summary>
+    public AppImageCache Images { get; } = new();
+
+    /// <summary>
     /// Gets a value indicating whether more than one window is open, an owned one counted.
     /// </summary>
     public bool HasSeveralWindows => _windows.Count > 1 || (_windows.Count == 1 && _windows[0].Owns.Count > 0);
@@ -687,6 +693,7 @@ internal sealed class AppCore : IDisposable
         }
 
         Try(DestroyClosed, ref errors);
+        Try(Images.ReleaseAll, ref errors);
         if (errors is [var only])
         {
             ExceptionDispatchInfo.Throw(only);

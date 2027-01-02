@@ -1,6 +1,7 @@
 using XylemUI;
 using XylemUI.Primitives;
 using XylemUI.Theme.Fluent;
+using static Gallery.Samples.SampleNames;
 using static XylemUI.Elements;
 
 namespace Gallery.Samples;
@@ -74,17 +75,19 @@ internal static class SplitSamples
         var fit = Signal.Create(ImageFit.Contain);
         return Row(
                 Column(
-                        Text("Width and height"),
+                        Words(static s => s.NameSide),
                         Box(
-                                Fluent.Slider(
-                                    side,
-                                    new SliderOptions
-                                    {
-                                        Minimum = 50,
-                                        Maximum = 200,
-                                        Step = 10,
-                                    }
-                                )
+                                Fluent
+                                    .Slider(
+                                        side,
+                                        new SliderOptions
+                                        {
+                                            Minimum = 50,
+                                            Maximum = 200,
+                                            Step = 10,
+                                        }
+                                    )
+                                    .Named(static s => s.NameSide)
                             )
                             .Width(200),
                         Text("Fit"),
