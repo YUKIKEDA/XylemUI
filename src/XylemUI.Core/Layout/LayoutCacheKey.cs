@@ -53,7 +53,252 @@ internal readonly record struct LayoutCacheKey(
         node.Text is null && (!node.FirstChild.IsNone || node.Layout.Style.Algorithm is LayoutAlgorithm.Virtual);
 
     /// <summary>
-    /// Returns the key of <paramref name="input"/> for <paramref name="node"/>. The available space of an axis whose size is
+    /// Gets or sets a value indicating whether every node is taken to read the height (<see cref="HeightReads.Yes"/>), so that every
+    /// key is exact: the tests compare the keys without the height with the exact ones on the same trees. It is read only when a
+    /// node's flag is found, not by each key. Set it before the tree's first layout.
+    /// </summary>
+    internal static bool EveryNodeReadsHeightForTests { get; set; }
+
+    /// <summary>
+    /// Returns the key of a measuring run's <paramref name="input"/> for <paramref name="node"/>. A run that asks for one axis of a
+    /// node whose width reads no height input (<see cref="HeightReads"/>) is keyed as the same run without its height input, and
+    /// a min-content available height as a max-content one, so that the runs of one width at many heights share one entry. A result is stored under this key; a lookup tries
+    /// this key first where the node is known to read no height, and otherwise the exact key first and this one after a miss
+    /// (<see cref="Lookup"/>).
+    /// </summary>
+    /// <param name="tree">The tree that holds <paramref name="node"/>.</param>
+    /// <param name="handle">The node's handle.</param>
+    /// <param name="node">The node the input is for.</param>
+    /// <param name="input">The layout input.</param>
+    /// <returns>The key of <paramref name="input"/> for <paramref name="node"/>.</returns>
+    public static LayoutCacheKey Of(UiTree tree, NodeHandle handle, in UiNode node, in LayoutInput input)
+    {
+        if (input.Axis != RequestedAxis.Both)
+        {
+            // The node's flag is read only where its key would lose something: most width-only runs ask with no height already.
+            if (Drops(in node, in input))
+            {
+                if (ReadsNoHeight(tree, handle, in node))
+                {
+                    LayoutInput same = Equivalent(in node, in input);
+                    return Of(in node, in same);
+                }
+            }
+            else if (node.Layout.HeightReads == HeightReads.UnknownWasNo)
+            {
+                // A node that read no height before may keep an entry under the key of this input that held for another height:
+                // finding its flag drops it if the node reads the height now.
+                _ = Find(tree, handle);
+            }
+        }
+
+        return Of(in node, in input);
+    }
+
+    /// <summary>
+    /// Returns the key a lookup of <paramref name="input"/> tries first. A node known to read no height, asked for one axis with a
+    /// height input its key drops, gets the key without the height, the one its results are stored under: the exact key would miss.
+    /// Any other node gets the exact key, and <paramref name="exact"/> tells the lookup to try the key without the height after a
+    /// miss (<see cref="TryWithoutHeight"/>); the flag is read only there, so that a lookup that hits pays nothing for it. A node
+    /// that read no height before its last change finds its flag first, which drops the entries kept under keys without the height
+    /// if it reads the height now: an exact key could match one of them.
+    /// </summary>
+    /// <param name="tree">The tree that holds <paramref name="node"/>.</param>
+    /// <param name="handle">The node's handle.</param>
+    /// <param name="node">The node the input is for.</param>
+    /// <param name="input">The layout input.</param>
+    /// <param name="exact">Whether the key is the exact key.</param>
+    /// <returns>The key to try first.</returns>
+    public static LayoutCacheKey Lookup(UiTree tree, NodeHandle handle, in UiNode node, in LayoutInput input, out bool exact)
+    {
+        switch (node.Layout.HeightReads)
+        {
+            case HeightReads.No when input.Axis != RequestedAxis.Both && Drops(in node, in input):
+                exact = false;
+                LayoutInput same = Equivalent(in node, in input);
+                return Of(in node, in same);
+            case HeightReads.UnknownWasNo:
+                _ = Find(tree, handle);
+                break;
+        }
+
+        exact = true;
+        return Of(in node, in input);
+    }
+
+    /// <summary>
+    /// Replaces <paramref name="key"/> with the key of <paramref name="input"/> without its height, when it differs from the exact
+    /// key and the node reads no height (<see cref="Of(UiTree, NodeHandle, in UiNode, in LayoutInput)"/>).
+    /// </summary>
+    /// <param name="tree">The tree that holds <paramref name="node"/>.</param>
+    /// <param name="handle">The node's handle.</param>
+    /// <param name="node">The node the input is for.</param>
+    /// <param name="input">The layout input.</param>
+    /// <param name="key">The exact key; the key without the height when the method returns <see langword="true"/>.</param>
+    /// <returns>Whether there is a key without the height to try.</returns>
+    public static bool TryWithoutHeight(UiTree tree, NodeHandle handle, in UiNode node, in LayoutInput input, ref LayoutCacheKey key)
+    {
+        if (input.Axis == RequestedAxis.Both || !Drops(in node, in input) || !ReadsNoHeight(tree, handle, in node))
+        {
+            return false;
+        }
+
+        LayoutInput same = Equivalent(in node, in input);
+        key = Of(in node, in same);
+        return true;
+    }
+
+    // Whether the key of a one-axis input without its height differs from its exact key (Equivalent).
+    private static bool Drops(in UiNode node, in LayoutInput input)
+    {
+        OptionalSize known = input.KnownDimensions;
+        return input.Axis == RequestedAxis.Horizontal && float.IsNaN(known.Width) && ReadsKnownSpace(in node)
+            ? !float.IsNaN(known.Height)
+                || input.Available.Height.Kind != AvailableSpaceKind.MaxContent
+                || (node.Layout.UsesPercentOfParentHeight && !float.IsNaN(input.ParentSize.Height))
+            : float.IsNaN(known.Height) && input.Available.Height.Kind == AvailableSpaceKind.MinContent;
+    }
+
+    // The input that answers the same as input for a node whose width reads no height input: a width-only run of a container
+    // with no known width does not read the height inputs, and no run tells a min-content available height from a max-content
+    // one.
+    private static LayoutInput Equivalent(in UiNode node, in LayoutInput input)
+    {
+        OptionalSize known = input.KnownDimensions;
+        AvailableSize available = input.Available;
+        OptionalSize parent = input.ParentSize;
+        bool heightDefinite = input.KnownHeightIsDefinite;
+        bool heightContent = input.KnownHeightIsContentSize;
+        if (input.Axis == RequestedAxis.Horizontal && float.IsNaN(known.Width) && ReadsKnownSpace(in node))
+        {
+            known = new OptionalSize(known.Width, float.NaN);
+            available = new AvailableSize(available.Width, AvailableSpace.MaxContent);
+            parent = new OptionalSize(parent.Width, float.NaN);
+            heightDefinite = false;
+            heightContent = false;
+        }
+        else if (float.IsNaN(known.Height) && available.Height.Kind == AvailableSpaceKind.MinContent)
+        {
+            available = new AvailableSize(available.Width, AvailableSpace.MaxContent);
+        }
+
+        return new LayoutInput(known, input.KnownWidthIsDefinite, heightDefinite, parent, available, input.SizingMode, input.Axis, heightContent);
+    }
+
+    // Whether the node and its subtree read no height input for a width (LayoutState.HeightReads), found once after each change
+    // from the children's values: a node that knows its value is not visited again.
+    private static bool ReadsNoHeight(UiTree tree, NodeHandle handle, in UiNode node) =>
+        node.Layout.HeightReads switch
+        {
+            HeightReads.No => true,
+            HeightReads.Yes => false,
+            _ => Find(tree, handle) == HeightReads.No,
+        };
+
+    private static HeightReads Find(UiTree tree, NodeHandle handle)
+    {
+        ref UiNode node = ref tree.Nodes.GetRef(handle);
+        HeightReads reads = ReadsHeightItself(in node) ? HeightReads.Yes : HeightReads.No;
+        for (NodeHandle child = node.FirstChild; reads == HeightReads.No && !child.IsNone; )
+        {
+            ref UiNode c = ref tree.Nodes.GetRef(child);
+            reads = c.Layout.HeightReads is HeightReads.No or HeightReads.Yes ? c.Layout.HeightReads : Find(tree, child);
+            child = c.NextSibling;
+        }
+
+        // A node that read no height before keeps measurements under keys without one, which hold no more.
+        if (reads == HeightReads.Yes && node.Layout.HeightReads == HeightReads.UnknownWasNo)
+        {
+            tree.MeasuresOf(handle).Clear();
+        }
+
+        node.Layout.HeightReads = reads;
+        return reads;
+    }
+
+    // What in a node's own style or content can turn a height input into a width: an aspect ratio; a leaf measured by a function
+    // that gives no content widths, which may read anything it is given, or whose widths once depended on the height; an algorithm
+    // that sizes rows and columns together (a grid, cells, a subgrid), places its children by the height (a virtualized list, a
+    // column that wraps, or one that hides the children that do not fit), or scales its content into its box (a viewbox).
+    private static bool ReadsHeightItself(in UiNode node)
+    {
+        if (EveryNodeReadsHeightForTests)
+        {
+            return true;
+        }
+
+        ref readonly LayoutStyle style = ref node.Layout.Style;
+        if (style.HasAspectRatio || node.Layout.IsSubgrid)
+        {
+            return true;
+        }
+
+        if (node.Text is not null)
+        {
+            return false;
+        }
+
+        if (node.Layout.Measure is not null)
+        {
+            return node.Layout.IntrinsicWidths is null || node.Layout.WidthsReadHeight;
+        }
+
+        // A wrapping column breaks its lines at its height, and a column that hides the children that do not fit
+        // (UiTree.SetOverflowRow) hides them by its height: either's width follows its height.
+        return style.Algorithm switch
+        {
+            LayoutAlgorithm.Block => false,
+            LayoutAlgorithm.Flex flex => (flex.Props.Wrap != FlexWrap.NoWrap || node.IsOverflowRow)
+                && flex.Props.Direction is FlexDirection.Column or FlexDirection.ColumnReverse,
+            _ => true,
+        };
+    }
+
+    /// <summary>
+    /// Forgets <see cref="LayoutState.HeightReads"/> of a node and its ancestors, after a change of the node's style, children, or
+    /// content widths. An ancestor that does not know its value already has ancestors that do not either.
+    /// </summary>
+    /// <param name="tree">The tree that holds <paramref name="handle"/>.</param>
+    /// <param name="handle">The node that changed.</param>
+    public static void ForgetHeightReads(UiTree tree, NodeHandle handle)
+    {
+        while (!handle.IsNone)
+        {
+            ref UiNode n = ref tree.Nodes.GetRef(handle);
+            switch (n.Layout.HeightReads)
+            {
+                case HeightReads.No:
+                    n.Layout.HeightReads = HeightReads.UnknownWasNo;
+                    break;
+                case HeightReads.Yes:
+                    n.Layout.HeightReads = HeightReads.Unknown;
+                    break;
+                default:
+                    return;
+            }
+
+            handle = n.Parent;
+        }
+    }
+
+    /// <summary>
+    /// Notes that a leaf's content widths depend on the height: its width reads the height from now on, and so do its ancestors'.
+    /// </summary>
+    /// <param name="tree">The tree that holds <paramref name="handle"/>.</param>
+    /// <param name="handle">The leaf.</param>
+    public static void NoteWidthsReadHeight(UiTree tree, NodeHandle handle)
+    {
+        ref UiNode node = ref tree.Nodes.GetRef(handle);
+        if (!node.Layout.WidthsReadHeight)
+        {
+            node.Layout.WidthsReadHeight = true;
+            ForgetHeightReads(tree, handle);
+        }
+    }
+
+    /// <summary>
+    /// Returns the key of <paramref name="input"/> for <paramref name="node"/> with every input that can change the result: the
+    /// key of a layout run, which <see cref="MatchesInput"/> compares with. The available space of an axis whose size is
     /// known and definite does not change the result (Taffy keys the same way), and neither does the parent size on an axis where
     /// the node uses no percentage of it (design §3.2). A container's known size that is not definite keeps the space: a flex
     /// container reads whether its cross space is definite then (Issue #1171). A leaf's does not, as the leaf does not read it.

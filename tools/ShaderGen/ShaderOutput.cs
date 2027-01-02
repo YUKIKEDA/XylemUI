@@ -36,7 +36,11 @@ internal static class ShaderOutput
         ("Stretched", "PSStretched", null),
         ("Painted", "PSPainted", null),
         ("Path", "PSPath", "PATH"),
+        ("Blur", "PSBlur", null),
     ];
+
+    // The kinds that draw in a state too: a shadow's layers are blurred in their own pixels, outside every state.
+    private static readonly (string Kind, string Entry, string? Macro)[] Stated = [.. Kinds.Where(static kind => kind.Kind != "Blur")];
 
     /// <summary>Gets every shader: the vertex shaders of the commands and of the paths and a pixel shader of each kind, outside a state, in one (STATED), and in one that scales unevenly (UNEVEN), and the vertex shader of stretched glyphs.</summary>
     public static IReadOnlyList<Shader> Shaders { get; } =
@@ -46,13 +50,13 @@ internal static class ShaderOutput
         .. Kinds.Select(static kind => new Shader(kind.Kind, kind.Entry, PixelTarget, kind.Macro is { } macro ? [macro] : [])),
         new("StatedVertex", "VSStated", VertexTarget, ["STATED"]),
         new("StatedPathVertex", "VSPath", VertexTarget, ["STATED"]),
-        .. Kinds.Select(static kind => new Shader(
+        .. Stated.Select(static kind => new Shader(
             "Stated" + kind.Kind,
             kind.Entry,
             PixelTarget,
             kind.Macro is { } macro ? [macro, "STATED"] : ["STATED"]
         )),
-        .. Kinds.Select(static kind => new Shader(
+        .. Stated.Select(static kind => new Shader(
             "Uneven" + kind.Kind,
             kind.Entry,
             PixelTarget,
@@ -120,7 +124,7 @@ internal static class ShaderOutput
             (string space, string prefix) in (ReadOnlySpan<(string, string)>)[("Plain", string.Empty), ("Stated", "Stated"), ("Uneven", "Uneven")]
         )
         {
-            foreach ((string kind, _, _) in Kinds)
+            foreach ((string kind, _, _) in space == "Plain" ? Kinds : Stated)
             {
                 _ = text.Append(CultureInfo.InvariantCulture, $"            (PixelKind.{kind}, PixelSpace.{space}) => {prefix}{kind},\n");
             }
