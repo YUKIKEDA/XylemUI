@@ -1,0 +1,118 @@
+using XylemUI.Text;
+
+namespace XylemUI.Primitives;
+
+/// <summary>
+/// The search of a text (design §13.1, "文書とコードの表示", "検索の欄"): a thread of the pool reads a snapshot, one search at a time. Until it is
+/// done the matches are those of the search before, moved with the edits.
+/// </summary>
+/// <param name="buffer">The text.</param>
+/// <param name="found">What runs on the UI thread after the matches of a search were taken.</param>
+internal sealed class TextFinder(TextBuffer buffer, Action found)
+{
+    // What is looked for. Each change of it or of the text is another version; the search that runs is for _running.
+    private string _query = string.Empty;
+    private bool _matchCase;
+    private bool _wholeWord;
+    private volatile int _version;
+    private bool _searching;
+
+    /// <summary>
+    /// Gets or sets what runs work on another thread; tests run it themselves.
+    /// </summary>
+    public Action<Action> Worker { get; set; } =
+        static work => ThreadPool.UnsafeQueueUserWorkItem(static state => ((Action)state!)(), work, preferLocal: false);
+
+    /// <summary>
+    /// Gets the matches.
+    /// </summary>
+    public FindMatches Matches { get; } = new();
+
+    /// <summary>
+    /// Gets a value indicating whether the matches are not yet those of the query in the text now.
+    /// </summary>
+    public bool Searching => _searching;
+
+    /// <summary>
+    /// Looks for a query.
+    /// </summary>
+    /// <param name="query">The query; an empty one has no match.</param>
+    /// <param name="matchCase">Whether an uppercase letter and its lowercase one differ.</param>
+    /// <param name="wholeWord">Whether to find whole words alone.</param>
+    public void Search(string query, bool matchCase, bool wholeWord)
+    {
+        (_query, _matchCase, _wholeWord) = (query, matchCase, wholeWord);
+        Start();
+    }
+
+    /// <summary>
+    /// Follows a change of the text, and looks for the query again.
+    /// </summary>
+    /// <param name="change">The change.</param>
+    public void Changed(in TextBufferChange change)
+    {
+        Matches.Changed(change.Start, change.OldEnd, change.NewEnd);
+        if (_query.Length > 0)
+        {
+            Start();
+        }
+    }
+
+    /// <summary>
+    /// Ends the search that runs and lets go of the matches.
+    /// </summary>
+    public void Stop()
+    {
+        _query = string.Empty;
+        _version++;
+        Matches.Take(new FoundText([], 0, 0));
+    }
+
+    private void Start()
+    {
+        _version++;
+        if (_query.Length == 0)
+        {
+            Matches.Take(new FoundText([], 0, 0));
+            found();
+        }
+        else if (!_searching && SynchronizationContext.Current is { } ui)
+        {
+            _searching = true;
+            Run(ui);
+        }
+    }
+
+    private void Run(SynchronizationContext ui)
+    {
+        (TextBufferSnapshot text, string query, bool matchCase, bool wholeWord, int room, int version) = (
+            buffer.Snapshot(),
+            _query,
+            _matchCase,
+            _wholeWord,
+            Matches.Count > 0 ? Matches.Count + 16 : 0,
+            _version
+        );
+        Worker(() =>
+        {
+            FoundText matches = TextSearch.Find(text, query, matchCase, wholeWord, room, () => _version != version);
+            ui.Post(_ => Take(matches, version, ui), null);
+        });
+    }
+
+    private void Take(FoundText matches, int version, SynchronizationContext ui)
+    {
+        if (version != _version && _query.Length > 0)
+        {
+            Run(ui);
+            return;
+        }
+
+        _searching = false;
+        if (version == _version)
+        {
+            Matches.Take(matches);
+            found();
+        }
+    }
+}

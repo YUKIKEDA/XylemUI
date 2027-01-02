@@ -23,6 +23,9 @@ namespace XylemUI.E2E;
 // - type_end_ (--long): a character typed at the end of a line, where type_ types near its start; then an untimed Backspace.
 //
 // With --long each line has 10,000 characters: the most a line gives to assistive technology, for the most lines given around the caret.
+// With --find T the bar that finds a text is open on T, and the focus is in the text: type_, scroll3_, and paint_ alone, each after the
+// search of the one before is done; and search_, one search of the whole text, which a thread of the pool makes after each edit.
+// matches is their number.
 // With --mixed, five of every nine lines have Hebrew words, in comments and strings, and so has each of the long lines of --long.
 // *_us is the whole of a sample; *_input_us_p50 the delivery of its input; *_bytes the bytes it allocates on this thread, the median.
 // With --a11y the tree for assistive technology is active, and each frame makes the update AccessKit takes, freed at once: no
@@ -64,7 +67,7 @@ internal static class CodeFieldCost
     private static readonly string Long = string.Concat(Enumerable.Repeat("total = Add(12, name); ", 435))[..10_000];
     private static readonly string MixedLong = string.Concat(Enumerable.Repeat("total = Add(12, \u05E9\u05D5\u05E8\u05D4); ", 435))[..10_000];
 
-    public static int Run(int lines, bool a11y, bool longLines, bool mixed)
+    public static int Run(int lines, bool a11y, bool longLines, bool mixed, string? find)
     {
         UiThread.Initialize();
         using var report = new Report("code-field");
@@ -77,8 +80,16 @@ internal static class CodeFieldCost
         SynchronizationContext.SetSynchronizationContext(posts);
         try
         {
-            using var scene = new Scene(report, lines, posts, a11y, longLines, mixed);
+            using var scene = new Scene(report, lines, posts, a11y, longLines, mixed, find);
             Measure(report, "type", _ => scene.Type("a"), scene.Erase);
+            if (find is not null)
+            {
+                Measure(report, "scroll3", i => scene.ScrollTo(i * 3), null);
+                Measure(report, "paint", _ => scene.Repaint(), null);
+                scene.Search(report);
+                return 0;
+            }
+
             Measure(report, "enter", _ => scene.Press(Key.Enter), scene.Undo);
             Measure(report, "scroll3", i => scene.ScrollTo(i * 3), null);
             Measure(report, "scroll_page", i => scene.ScrollTo(i * 40), null);
@@ -190,9 +201,12 @@ internal static class CodeFieldCost
         private readonly Lexer _lexer = new();
         private readonly InputClock _clock = new();
         private readonly Win32Accessibility? _accessibility;
+        private readonly string? _find;
+        private int _searches;
 
-        public Scene(Report report, int lines, Posts posts, bool a11y, bool longLines, bool mixed)
+        public Scene(Report report, int lines, Posts posts, bool a11y, bool longLines, bool mixed, string? find)
         {
+            _find = find;
             _posts = posts;
             string[] code = mixed ? MixedCode : Code;
             string wide = mixed ? MixedLong : Long;
@@ -205,6 +219,8 @@ internal static class CodeFieldCost
             NodeHandle root = _tree.CreateNode(new LayoutStyle());
             var frames = new WindowFrames(_tree, root, new NoTarget(), _atlas, _scheduler, Color.FromRgb(0xFFFFFF), time: _clock);
             NodeHandle field = default;
+            FindBarLook? look = null;
+            Func<FindBarLook, Element>? bar = find is null ? null : made => Primitive.TextField((look = made).Query).Width(200);
             UiTree.Current = _tree;
             try
             {
@@ -213,12 +229,21 @@ internal static class CodeFieldCost
                     Func<Element> view = () =>
                     {
                         Element made = Primitive
-                            .CodeField(_buffer, new CodeFieldOptions { Tokenizer = _lexer, TokenStyle = StyleOf })
+                            .CodeField(
+                                _buffer,
+                                new CodeFieldOptions
+                                {
+                                    Tokenizer = _lexer,
+                                    TokenStyle = StyleOf,
+                                    FindBar = bar,
+                                    FindWorker = RunSearch,
+                                }
+                            )
                             .Width(800)
                             .Height(800)
                             .FontSize(14)
                             .LineHeight(LineHeight);
-                        field = made.Node;
+                        field = bar is null ? made.Node : _tree.Nodes.GetRef(made.Node).FirstChild;
                         return made;
                     };
                     _tree.AppendChild(root, Localization.Provide(Signal.Create(CldrLocales.En), view).Node);
@@ -260,6 +285,34 @@ internal static class CodeFieldCost
             _input.Handle(Pointer(PointerInputKind.Down, PointerButtons.Left));
             _input.Handle(Pointer(PointerInputKind.Up, PointerButtons.None));
             Settle();
+            if (find is not null)
+            {
+                // F3 opens the bar and leaves the focus in the text; then the query is another.
+                Press(Key.F3);
+                Settle();
+                look!.Query.Set(find);
+                Settle();
+                report.Number("matches", look.Count.Get());
+                Press(Key.Home);
+                Settle();
+            }
+        }
+
+        // One search after another, on this thread.
+        public void Search(Report report)
+        {
+            List<double> total = new(100);
+            for (int i = 0; i < 110; i++)
+            {
+                long start = Stopwatch.GetTimestamp();
+                _ = TextSearch.Find(_buffer.Snapshot(), _find!, matchCase: false, wholeWord: false, room: 0, static () => false);
+                if (i >= 10)
+                {
+                    total.Add(Stopwatch.GetElapsedTime(start).TotalMicroseconds);
+                }
+            }
+
+            report.Series("search_us", total);
         }
 
         public int UpdateNodes => _accessibility?.LastUpdateNodes ?? 0;
@@ -308,8 +361,30 @@ internal static class CodeFieldCost
             while (more)
             {
                 _scheduler.Run();
+
+                // The search that runs on the pool ends, and its matches come.
+                SpinWait wait = default;
+                while (Volatile.Read(ref _searches) > 0)
+                {
+                    wait.SpinOnce();
+                }
+
                 more = _posts.Run() || _scheduler.Due;
             }
+        }
+
+        // Runs a search on the pool, as the part does alone, and counts it until its matches are posted.
+        private void RunSearch(Action work)
+        {
+            _ = Interlocked.Increment(ref _searches);
+            _ = ThreadPool.UnsafeQueueUserWorkItem(
+                _ =>
+                {
+                    work();
+                    _ = Interlocked.Decrement(ref _searches);
+                },
+                null
+            );
         }
 
         public void Dispose()

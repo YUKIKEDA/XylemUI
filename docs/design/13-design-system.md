@@ -6454,11 +6454,17 @@ public sealed record CodeFieldOptions
     public TokenizeLimit TokenizeLimit { get; init; } = new(20 * 1024 * 1024, 300_000);   // (文字の数, 行の数)
     public Func<GoToLineLook, Element>? GoToLineBar { get; init; } // null は行へ移動の欄を出さず、Ctrl+G を受けない。テーマが渡す
     public ScrollBarOptions? ScrollBars { get; init; }
-    public Func<FindBarLook, Element>? FindBar { get; init; }      // null は検索の欄を出さない。テーマが渡す。後の PR で入れる
+    public Func<FindBarLook, Element>? FindBar { get; init; }      // null は検索の欄を出さず、`FindActions` のキーを受けない。テーマが渡す
 }
 
 public readonly record struct TokenizeLimit(int Characters, int Lines);
-public readonly record struct CodeFieldColors(Color? LineNumber = null, Color? CurrentLineNumber = null, Color? CurrentLineBorder = null);
+public readonly record struct CodeFieldColors(
+    Color? LineNumber = null,
+    Color? CurrentLineNumber = null,
+    Color? CurrentLineBorder = null,
+    Color? Match = null,                                           // 検索で見つけた所の背景
+    Color? CurrentMatch = null                                     // そのうち選んでいる所
+);
 
 // 行へ移動の欄の見た目が読む物と、押した時に呼ぶ物
 public sealed record GoToLineLook(Signal<string> Line, IReadOnlySignal<int> LineCount, Action Confirm, Action Close);
@@ -6595,7 +6601,7 @@ public sealed class MarkdownDocument
   - 番号を打つたびに、その行を欄の真ん中に見せる。Esc で閉じると、元の位置へ戻る。これは決定（[https://github.com/YUKIKEDA/XylemUI/issues/1893#issuecomment-8067667990)）である
   - 最後の行より大きい番号は最後の行にする（[決定](https://github.com/YUKIKEDA/XylemUI/pull/1919#issuecomment-8111387223)）。見せている行には、キャレットのある行と同じ枠を付ける。番号でない文字では、元の位置を見せ、Enter は何もしない。欄の外の文字を押すと、位置を戻さずに閉じる（この 3 つは提案）
 
-**キーと動作（提案。名前と文脈も。「行へ移動」の 3 つの名前 `code::GoToLine`・`code::ConfirmLine`・`code::CloseGoToLine` と、文脈の `CodeField`・`GoToLineBar` は、オーナーの[決定](https://github.com/YUKIKEDA/XylemUI/pull/2081#issuecomment-8112290765)。行 DV3・DV4 が、入れた行を §7「ショートカットと動作」の表へ写す）:** 文脈 `CodeField` と `DocumentView` は部品の箱に付け、`FindBar` と `GoToLineBar` は開いた欄に付ける。コードの欄の文字の編集は、今の `TextField && multiline` の行をそのまま使う。
+**キーと動作（提案。名前と文脈も。検索の動作（`FindActions`、2 つの部品で共通）の名前と Windows・Linux のキー、文脈の `FindBar`、`FindBarLook` の中の名前は[決定](https://github.com/YUKIKEDA/XylemUI/issues/1893#issuecomment-8303341000)で、macOS のキーは同じ上流から導いた。「行へ移動」の 3 つの名前 `code::GoToLine`・`code::ConfirmLine`・`code::CloseGoToLine` と、文脈の `CodeField`・`GoToLineBar` は、オーナーの[決定](https://github.com/YUKIKEDA/XylemUI/pull/2081#issuecomment-8112290765)。行 DV3・DV4 が、入れた行を §7「ショートカットと動作」の表へ写す）:** 文脈 `CodeField` と `DocumentView` は部品の箱に付け、`FindBar` と `GoToLineBar` は開いた欄に付ける。コードの欄の文字の編集は、今の `TextField && multiline` の行をそのまま使う。
 
 | 文脈 | Windows・Linux | macOS | 動作 | 読んだ所 |
 | --- | --- | --- | --- | --- |
@@ -6626,9 +6632,16 @@ public sealed class MarkdownDocument
 **検索の欄（決定（[1 巡目の 3](https://github.com/YUKIKEDA/XylemUI/issues/1841#issuecomment-8014121254)））:** 部品が持つ。アプリは、消すことも（`FindBar = null`）、自分の要素に替えることもできる。コードの欄と文書の表示で同じ物を使う。
 
 - Ctrl+F で右上に開き、選んだ文字（1 行の中の時）を検索の語にする。Enter と F3 で次、Shift+Enter と Shift+F3 で前、Esc で閉じて元の欄へフォーカスを戻す。zed も Ctrl+F・F3・Shift+F3 である（`default-windows.json` 137・522・523 行目）
+  - 文字を選んでいない時は、カーソルのある単語を入れて、全部選んでおく（[決定](https://github.com/YUKIKEDA/XylemUI/issues/1893#issuecomment-8303114549)。VS Code と zed の既定と同じ）。カーソルの前後に単語が無ければ、前の語が残る（導いた）。選んだ文字が 1,000 文字を超える時は入れない（内部の選択）
+  - 語を打つたびに、検索を始めた所（欄を開いた時の選択の始めかカーソル。その後に本文で動かせば、そこ）から後の最初の所を選び、見えていなければ真ん中に見せる（導いた。VS Code の `cursorMoveOnType: true`、`editorOptions.ts` 1863 行目）
+  - Esc で閉じた後も、最後に見つけた所が選ばれたまま残る（[決定](https://github.com/YUKIKEDA/XylemUI/issues/1893#issuecomment-8303114549)）
+  - 閉じた後の F3 は、欄をもう一度出して次の所へ移る。フォーカスは本文のままである（[決定](https://github.com/YUKIKEDA/XylemUI/issues/1893#issuecomment-8303114549)）
+  - 本文を押しても、検索の欄は開いたままである（導いた。VS Code・zed と同じ。行へ移動の欄は閉じる）
 - 端まで行ったら、反対の端から続ける（[決定](https://github.com/YUKIKEDA/XylemUI/pull/1919#issuecomment-8111387223)。VS Code `editorOptions.ts` 1869 行目の `loop: true`）。件数は「3/12」の形で出し、語を変えた時と移った時に読み上げる
 - 大文字と小文字の区別、単語の単位の 2 つの切り替えを持つ。正規表現と置き換えは行 CE1b で足す（下の「本格的なコードエディタ」）
-- 検索は写しの上で背景のスレッドが行う。計算の間も打てる。見つけた所は薄い印、今の所は濃い印にする
+- 検索は写しの上で背景のスレッドが行う。計算の間も打てる。見つけた所は薄い印、今の所は濃い印にする。色は `CodeFieldColors` の `Match` と `CurrentMatch`（名前は[決定](https://github.com/YUKIKEDA/XylemUI/issues/1893#issuecomment-8303341000)）で、無ければ文字の色を薄くした色である
+  - 結果が届く前に、利用者が本文でキャレットを動かすか字を打った時は、届いた結果で選択を動かさず、印と件数だけを出す（導いた。動かすと、続けて打つ字が、見つけた所を置き換える）
+  - 前の文字から見つけた結果は使わない（内部の選択）。編集した後は、新しい結果が届くまで、残っている印を編集の分だけ動かす。編集が触れた印は、その場で消え、件数からも引く。新しく増えた所だけが、結果の届いた時に加わる（`FindMatches`・`TextFinder`）
 - 文書の表示では、見えている文字（Markdown の記号を除いた文字）を探す
 
 **本格的なコードエディタ（行 CE1、Issue #2494）:** コードの欄（行 DV3）に、言語ごとの設定、検索の正規表現と置き換え、複数のカーソル、折りたたみ、文法の全体を読む色分けの口を足す。DV3 の部品、検索の欄、動作の名前は変えず、足すだけにする。上流は、VS Code 1.151.1（`src/vs/editor/` から）、AvaloniaEdit 9eeba9bd、Scintilla（ScintillaDoc.html）、tree-sitter v0.27.3、Neovim v0.13.0、Helix 25.07.1、.NET の runtime v10.0.16 で読んだ。Flutter の re_editor（7426377f）と flutter_code_editor（57cb04c7）、WinUI の WinUIEdit（d9f60dbc）と TextControlBox（eb921359）も読んだ。Flutter の `TextField` と、この 4 つのうち 3 つは、複数のカーソルを持たない。zed のコードは読んでいない。印の無い文と名前は、すべて提案（オーナーの確認待ち）である。答えは [1 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2494#issuecomment-8303482766) と [2 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2494#issuecomment-8303578825) のコメントにある。2 巡目の名前とキーの問いでオーナーに見せたのは、下の型のうち `CodeLanguage` の `AutoClose`・`Brackets`・`CLike`、`AutoClosePair`、`BracketPair`、`TokenPlaces.String`、`CodeFieldOptions.Language`・`Folding`、`FoldRanges.Indent`（`Folding` が null なら畳まない）と、動作の名前と Windows のキーである。これらは決定である。3 巡目（[3 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2494#issuecomment-8304132581)）で、残りの公開の名前（`Surround`・`EnterRules`・`AutoCloseBefore`、`EnterRule`・`EnterAction`、`FindBarLook` に足す物、`ReplaceLook`、`FoldRanges.Find`・`FoldRangeWriter`、`CodeFieldColors.FoldPlaceholder`）と、時間の上限の文も決まった。4 巡目（[4 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2494#issuecomment-8304542566)）で macOS と Linux のキー、Enter の規則の順、複数のカーソルでの変換と写しが、5 巡目（[5 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2494#issuecomment-8304548116)）で細かい動き 7 つ（閉じる方の上書き、対の削除、全部の置き換えと全部のカーソルの編集を 1 回の「元に戻す」にすること、重なったカーソルをまとめること、Esc、畳んだ所が文字に付いて動くこと）が決まった。6 巡目（[6 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2494#issuecomment-8304898353)）で、自動で閉じない所と上書きしない所の 3 つが、7 巡目（[7 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2494#issuecomment-8305042928)）で `CLike` の中身、`NotIn` の見方、自動で足した閉じる方を覚える範囲が決まった。

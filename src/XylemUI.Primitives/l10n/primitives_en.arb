@@ -407,6 +407,8 @@
   "@codeFieldTabLeaves": {"description": "What assistive technology reads when the user makes Tab move the focus out of a code field (design §13.1, \"コードの欄\"); English and Japanese only."},
   "codeFieldTabIndents": "Tab indents",
   "@codeFieldTabIndents": {"description": "What assistive technology reads when the user makes Tab indent in a code field again (design §13.1, \"コードの欄\"); English and Japanese only."},
+  "findCount": "{current}/{count}",
+  "@findCount": {"description": "The number of the match that is selected and the number of matches, which assistive technology reads when the text to find changes or another match is selected (design §13.1, \"検索の欄\"); the same in every language.", "placeholders": {"current": {"type": "int"}, "count": {"type": "int"}}},
   "scheduleAllDayLabel": "All day",
   "@scheduleAllDayLabel": {"description": "The label of the row of the all-day appointments of a schedule, shown and read by assistive technology (design §13.1, \"予定表\"); English and Japanese only."},
   "scheduleNoTitleLabel": "(No title)",

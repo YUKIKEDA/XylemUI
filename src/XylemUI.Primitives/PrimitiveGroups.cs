@@ -61,6 +61,7 @@ internal static class PrimitiveGroups
     private const int ScheduleRows = 41;
     private const int CodeFieldRows = 42;
     private const int DockRows = 43;
+    private const int FindRows = 44;
 
     private static readonly Lock Gate = new();
 
@@ -103,6 +104,7 @@ internal static class PrimitiveGroups
     private static bool _dataGrid;
     private static bool _schedule;
     private static bool _codeField;
+    private static bool _find;
     private static bool _dock;
 
     private static bool _breadcrumbBarActions;
@@ -114,6 +116,7 @@ internal static class PrimitiveGroups
     private static bool _commandBarFlyoutActions;
     private static bool _dataGridActions;
     private static bool _codeFieldActions;
+    private static bool _findActions;
     private static bool _dialogActions;
     private static bool _dockActions;
     private static bool _dropDownButtonActions;
@@ -192,6 +195,7 @@ internal static class PrimitiveGroups
         Schedule();
         CodeField();
         Dock();
+        Find();
     }
 
     /// <summary>
@@ -247,6 +251,7 @@ internal static class PrimitiveGroups
             (ScheduleRows, PrimitiveKeyBindings.AddSchedule),
             (CodeFieldRows, PrimitiveKeyBindings.AddCodeField),
             (DockRows, PrimitiveKeyBindings.AddDock),
+            (FindRows, PrimitiveKeyBindings.AddFind),
         ];
         if (reverse)
         {
@@ -725,6 +730,21 @@ internal static class PrimitiveGroups
     }
 
     /// <summary>
+    /// Registers the group of the actions of the bar that finds a text once a process.
+    /// </summary>
+    internal static void Find()
+    {
+        if (!Volatile.Read(ref _find))
+        {
+            Register(ref _find, static () =>
+            {
+                FindActions();
+                Rows(FindRows, PrimitiveKeyBindings.AddFind);
+            });
+        }
+    }
+
+    /// <summary>
     /// Registers the group of the actions of <c>TabStrip</c> once a process.
     /// </summary>
     internal static void TabStrip()
@@ -931,6 +951,8 @@ internal static class PrimitiveGroups
     private static void ColorAreaActions() => Table(ref _colorAreaActions, XylemUI_PrimitivesActions.RegisterColorAreaActions);
 
     private static void CodeFieldActions() => Table(ref _codeFieldActions, XylemUI_PrimitivesActions.RegisterCodeFieldActions);
+
+    private static void FindActions() => Table(ref _findActions, XylemUI_PrimitivesActions.RegisterFindActions);
 
     private static void DataGridActions() => Table(ref _dataGridActions, XylemUI_PrimitivesActions.RegisterDataGridActions);
 
