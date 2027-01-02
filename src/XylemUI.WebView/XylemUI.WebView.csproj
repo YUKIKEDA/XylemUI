@@ -1,0 +1,38 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>XylemUI.WebView</RootNamespace>
+    <Description>The web view of XylemUI on Windows, with WebView2 (design §5.0.6, row WV1).</Description>
+    <!-- Interop project (.cursor/rules/interop.mdc). -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- WebView2 is on Windows alone; the attribute is the oldest Windows XylemUI runs on (design §1), as in XylemUI.Platform.Windows. -->
+    <AssemblyAttribute Include="System.Runtime.Versioning.SupportedOSPlatformAttribute">
+      <_Parameter1>windows10.0.22000</_Parameter1>
+    </AssemblyAttribute>
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\XylemUI.Core\XylemUI.Core.csproj" />
+  </ItemGroup>
+  <!-- Under the JIT the loader is the package's DLL next to the app; a NativeAOT app links the static loader (XylemUI.WebView.targets). -->
+  <ItemGroup Condition="Exists('$(MSBuildThisFileDirectory)..\..\vendor\out\win-x64\shared\WebView2Loader.dll')">
+    <None
+      Include="$(MSBuildThisFileDirectory)..\..\vendor\out\win-x64\shared\WebView2Loader.dll"
+      Link="%(Filename)%(Extension)"
+      CopyToOutputDirectory="PreserveNewest"
+    />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The spike of row WV1 shows a page through the internal seam of row NV1 (benchmarks/WebViewSpike). -->
+    <InternalsVisibleTo Include="WebViewSpike" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The WebView2 SDK's license (the text of BSD-3-Clause), which asks that its notice come with every copy in binary form: an app
+         that ships the static loader carries it. The text is LICENSE.txt of Microsoft.Web.WebView2 1.0.4402.50, unchanged. -->
+    <None Include="LICENSE-WebView2.txt" Pack="true" PackagePath="\" />
+  </ItemGroup>
+  <!-- A pack without the notice would ship the loader without it, so it fails, as XylemUI.Markdown's does without Markdig's. -->
+  <Target Name="XylemCheckLicenseInPackage" BeforeTargets="GenerateNuspec">
+    <Error Condition="!Exists('LICENSE-WebView2.txt')" Text="LICENSE-WebView2.txt was not found where XylemUI.WebView packs it from." />
+  </Target>
+</Project>
