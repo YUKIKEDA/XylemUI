@@ -27,6 +27,9 @@ namespace XylemUI.E2E;
 //   cards-1, -10, -100       cards of ten boxes, each cut to a ticket with a round bite on two sides (a layer each)
 //   nested-10, scrolled-10   ten cards cut to a star inside the ticket too; ten whose boxes move in each frame
 //   plain-1, -10, -100       the cards of cards-N, not cut
+//   shade-10, -100           cards that are one ticket filled, over its shadow of a blur of 16 (three layers each)
+//   shade-wide               one ticket of 1,440 x 880 over its shadow of a blur of 64
+//   bare-10, -100, -wide     the cards of shade-N, without a shadow
 //   curves, curves-turned    500 cells with a dashed line, an ellipse, an arc, and a sector, and no path; each cell turned
 //   boxes, boxes-turned      500 rounded boxes with a border and a shadow, and no path; each turned (Issue #1886)
 // With -gradient after the name, the paths and the curves of the scene are painted with a gradient of two colors.
@@ -480,6 +483,7 @@ internal static unsafe class PathCost
         private readonly PathBuilder _builder = new();
         private readonly PathGeometry[] _paths;
         private readonly int _cards;
+        private readonly int _shaded;
         private readonly int _size;
         private readonly Font? _font;
         private readonly ShapedGlyph[] _glyphs = [];
@@ -505,6 +509,13 @@ internal static unsafe class PathCost
             _cards = scene is "cards-1" or "cards-10" or "cards-100" or "plain-1" or "plain-10" or "plain-100" or "nested-10" or "scrolled-10"
                 ? int.Parse(scene.AsSpan(scene.IndexOf('-') + 1), CultureInfo.InvariantCulture)
                 : 0;
+            _shaded = scene switch
+            {
+                "shade-10" or "bare-10" => 10,
+                "shade-100" or "bare-100" => 100,
+                "shade-wide" or "bare-wide" => 1,
+                _ => 0,
+            };
             if (scene == "glyphs")
             {
                 _font = Font.FromFile(@"C:\Windows\Fonts\segmdl2.ttf");
@@ -521,6 +532,7 @@ internal static unsafe class PathCost
                 "links" => [.. Enumerable.Range(0, _size > 0 ? _size : Links).Select(static _ => new PathGeometry())],
                 "icons" or "icons-moving" => [.. Enumerable.Range(0, _size > 0 ? FewIcons : Icons).Select(Icon)],
                 "none" or "glyphs" or "curves" or "curves-turned" or "boxes" or "boxes-turned" => [],
+                _ when _shaded > 0 => [Ticket()],
                 _ => throw new ArgumentException($"There is no scene {scene}.", nameof(scene)),
             };
         }
@@ -566,6 +578,13 @@ internal static unsafe class PathCost
                     for (int i = 0; i < _cards; i++)
                     {
                         Card(list, i, frame);
+                    }
+
+                    break;
+                case { } when _shaded > 0:
+                    for (int i = 0; i < _shaded; i++)
+                    {
+                        Shaded(list, i);
                     }
 
                     break;
@@ -649,6 +668,23 @@ internal static unsafe class PathCost
             {
                 list.Pop();
             }
+        }
+
+        private void Shaded(DisplayList list, int index)
+        {
+            bool isWide = _shaded == 1;
+            list.PushTransform(
+                isWide
+                    ? Matrix3x2.CreateScale(8) * Matrix3x2.CreateTranslation(200.3f, 120.6f)
+                    : Matrix3x2.CreateTranslation(8.3f + ((index % 10) * 190), 6.6f + ((index / 10) * 118))
+            );
+            if (_scene[0] == 's')
+            {
+                list.DrawShadow(_paths[0], new PathShadow(new Color(0, 0, 0, 0x80), new Vector2(0, isWide ? 2 : 4), isWide ? 8 : 16));
+            }
+
+            list.FillPath(_paths[0], Fill);
+            list.Pop();
         }
 
         // A box, or a line and three curves, in a cell of 74 by 56, turned about the cell's middle in the turned scenes.
