@@ -47,7 +47,7 @@ public sealed class CandidateListTests
         _ = list.App.PumpAndSettle();
         (int, bool, bool, bool?) opened = (
             list.App.Popups.Count,
-            list.App.Tree.Focus.Focused == list.Field.Node,
+            list.App.Tree.MainWindow.Focus.Focused == list.Field.Node,
             list.Has(list.Field.Node, PseudoState.Open),
             list.App.AccessibilityOf(list.Field).IsExpanded
         );
@@ -148,7 +148,7 @@ public sealed class CandidateListTests
         Assert.Empty(list.App.Popups);
         Assert.Equal(("apricot", "apricot"), (list.Text.Get(), chosen));
         Assert.Equal(TextSelection.Collapsed(7), list.Client.Selection);
-        Assert.Equal(list.Field.Node, list.App.Tree.Focus.Focused);
+        Assert.Equal(list.Field.Node, list.App.Tree.MainWindow.Focus.Focused);
     }
 
     /// <summary>
@@ -224,7 +224,7 @@ public sealed class CandidateListTests
 
         _ = list.App.Keyboard.Press(Key.Escape);
         _ = list.App.PumpAndSettle();
-        (int, bool, bool) first = (list.App.Popups.Count, outer.Get(), list.App.Tree.Focus.Focused == list.Field.Node);
+        (int, bool, bool) first = (list.App.Popups.Count, outer.Get(), list.App.Tree.MainWindow.Focus.Focused == list.Field.Node);
         _ = list.App.Keyboard.Press(Key.Escape);
         _ = list.App.PumpAndSettle();
 
@@ -262,7 +262,7 @@ public sealed class CandidateListTests
         int afterField = list.App.Popups.Count;
         list.App.Pointer.Click(new Element(list.App.Tree, list.Rows()[1]));
         _ = list.App.PumpAndSettle();
-        (string?, int, bool) afterRow = (chosen, list.App.Popups.Count, list.App.Tree.Focus.Focused == list.Field.Node);
+        (string?, int, bool) afterRow = (chosen, list.App.Popups.Count, list.App.Tree.MainWindow.Focus.Focused == list.Field.Node);
         _ = list.App.Keyboard.Type("c");
         _ = list.App.PumpAndSettle();
         _ = Assert.Single(list.App.Popups);
@@ -272,7 +272,7 @@ public sealed class CandidateListTests
         Assert.Equal(1, afterField);
         Assert.Equal(("blueberry", 0, true), afterRow);
         Assert.Empty(list.App.Popups);
-        Assert.Equal(list.Other.Node, list.App.Tree.Focus.Focused);
+        Assert.Equal(list.Other.Node, list.App.Tree.MainWindow.Focus.Focused);
     }
 
     /// <summary>
@@ -297,10 +297,10 @@ public sealed class CandidateListTests
         _ = list.App.Keyboard.Type("a");
         _ = list.App.PumpAndSettle();
 
-        bool rowTook = list.App.Tree.Focus.Focus(list.Rows()[0]);
+        bool rowTook = list.App.Tree.MainWindow.Focus.Focus(list.Rows()[0]);
         _ = list.App.Keyboard.Press(Key.Tab);
         _ = list.App.PumpAndSettle();
-        (int, bool) afterTab = (list.App.Popups.Count, list.App.Tree.Focus.Focused == list.Other.Node);
+        (int, bool) afterTab = (list.App.Popups.Count, list.App.Tree.MainWindow.Focus.Focused == list.Other.Node);
         Assert.True(list.App.Focus(list.Field));
         _ = list.App.Keyboard.Type("p");
         _ = list.App.PumpAndSettle();
@@ -488,7 +488,7 @@ public sealed class CandidateListTests
         _ = list.App.PumpAndSettle();
 
         Assert.Equal(160, list.App.Tree.ScrollOffsetOf(box.Node).Y);
-        Assert.Equal(list.Field.Node, list.App.Tree.Focus.Focused);
+        Assert.Equal(list.Field.Node, list.App.Tree.MainWindow.Focus.Focused);
         Assert.Single(list.App.Popups);
     }
 
@@ -991,10 +991,15 @@ public sealed class CandidateListTests
 
         sibling.Set(true);
         _ = list.App.PumpAndSettle();
-        (int, bool, bool) standardOpened = (list.App.Popups.Count, isOpen.Get(), list.App.Tree.Focus.Focused == list.Field.Node);
+        (int, bool, bool) standardOpened = (list.App.Popups.Count, isOpen.Get(), list.App.Tree.MainWindow.Focus.Focused == list.Field.Node);
         _ = list.App.Keyboard.Type("p");
         _ = list.App.PumpAndSettle();
-        (int, bool, bool, bool) listOpened = (list.App.Popups.Count, sibling.Get(), isOpen.Get(), list.App.Tree.Focus.Focused == list.Field.Node);
+        (int, bool, bool, bool) listOpened = (
+            list.App.Popups.Count,
+            sibling.Get(),
+            isOpen.Get(),
+            list.App.Tree.MainWindow.Focus.Focused == list.Field.Node
+        );
 
         Assert.Equal((1, false, true), standardOpened);
         Assert.Equal((1, false, true, true), listOpened);
@@ -1205,7 +1210,7 @@ public sealed class CandidateListTests
 
         public async ValueTask DisposeAsync()
         {
-            App.Tree.Focus.Lose(Field.Node);
+            App.Tree.MainWindow.Focus.Lose(Field.Node);
             _ = App.PumpAndSettle();
             await App.DisposeAsync();
         }

@@ -723,7 +723,7 @@ public sealed class FluentNavigationTests
         _ = app.PumpAndSettle();
 
         theme.Set(dark);
-        int queued = app.Tree.LayoutRoots.Count;
+        int queued = app.Tree.MainWindow.LayoutRoots.Count;
         _ = app.PumpAndSettle();
         _ = PerformanceAssert.DoesNotAllocate(50, _ =>
         {

@@ -138,7 +138,7 @@ public sealed class CheckRowTests
         for (int i = 0; i < 3; i++)
         {
             _ = app.Keyboard.Press(Key.Tab);
-            seen.Add(app.Tree.Focus.Focused);
+            seen.Add(app.Tree.MainWindow.Focus.Focused);
         }
 
         _ = app.PumpAndSettle();

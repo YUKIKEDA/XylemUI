@@ -218,23 +218,23 @@ internal static class FontClosingCost
         {
             _shown.Set(true);
             _frames.RunFrame();
-            if (!_tree.Focus.Focus(_box))
+            if (!_tree.MainWindow.Focus.Focus(_box))
             {
                 throw new InvalidOperationException("The picker does not take the focus.");
             }
 
             Press(Key.Enter);
-            if (_tree.Popups.Count != 1)
+            if (_tree.MainWindow.Popups.Count != 1)
             {
                 throw new InvalidOperationException("Enter did not open the list.");
             }
 
             while (true)
             {
-                NodeHandle focused = _tree.Focus.Focused;
+                NodeHandle focused = _tree.MainWindow.Focus.Focused;
                 Press(Key.PageDown);
                 TakeTurns();
-                if (_tree.Focus.Focused == focused)
+                if (_tree.MainWindow.Focus.Focused == focused)
                 {
                     break;
                 }

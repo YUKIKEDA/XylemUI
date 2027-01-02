@@ -143,7 +143,7 @@ internal static class TeachingTipCost
             _frames.RunFrame();
             long end = Stopwatch.GetTimestamp();
             long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
-            if (_tree.Popups.Count != (open ? 1 : 0))
+            if (_tree.MainWindow.Popups.Count != (open ? 1 : 0))
             {
                 throw new InvalidOperationException(open ? "The teaching tip did not open." : "The teaching tip did not close.");
             }

@@ -119,7 +119,7 @@ public sealed class ButtonAccessKeyTests
 
         _ = app.Keyboard.Press(Key.M, KeyModifiers.Alt);
         _ = app.PumpAndSettle();
-        (int Popups, bool Inside) opened = (app.Popups.Count, app.Tree.Focus.Focused == inside.Node);
+        (int Popups, bool Inside) opened = (app.Popups.Count, app.Tree.MainWindow.Focus.Focused == inside.Node);
         _ = app.Keyboard.Press(Key.Escape);
         _ = app.PumpAndSettle();
         int closed = app.Popups.Count;
@@ -127,10 +127,10 @@ public sealed class ButtonAccessKeyTests
         _ = app.Keyboard.Press(Key.B, KeyModifiers.Alt);
         _ = app.Keyboard.Press(Key.W, KeyModifiers.Alt);
         _ = app.PumpAndSettle();
-        (string, bool) weekState = (string.Join(",", span.Get()), app.Tree.Focus.Focused == Parent(week));
+        (string, bool) weekState = (string.Join(",", span.Get()), app.Tree.MainWindow.Focus.Focused == Parent(week));
         _ = app.Keyboard.Press(Key.R, KeyModifiers.Alt);
         _ = app.PumpAndSettle();
-        (string, bool) rightState = (string.Join(",", sides.Get()), app.Tree.Focus.Focused == Parent(right));
+        (string, bool) rightState = (string.Join(",", sides.Get()), app.Tree.MainWindow.Focus.Focused == Parent(right));
 
         Assert.Equal((1, true), opened);
         Assert.Equal(0, closed);

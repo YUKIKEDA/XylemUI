@@ -42,7 +42,7 @@ public sealed partial class WindowCoreTests
                     made[i] = Column(Box().Focusable());
                     _ = Effect.Create(() =>
                     {
-                        core.Tree.Actions.TrackOrder();
+                        core.Tree.MainWindow.Actions.TrackOrder();
                         runs++;
                     });
                 }
@@ -146,7 +146,7 @@ public sealed partial class WindowCoreTests
             Assert.Equal(ExceptionSource.Build, report.Source);
             Assert.Same(thrown, report.Exception);
             Assert.True(Scope.IsAlive(core.RootScope));
-            Assert.True(core.Tree.Nodes.GetRef(core.Tree.KeyRoot).Layout.Style.Hidden);
+            Assert.True(core.Tree.Nodes.GetRef(core.Tree.MainWindow.KeyRoot).Layout.Style.Hidden);
             core.DisposeRoot();
         });
 

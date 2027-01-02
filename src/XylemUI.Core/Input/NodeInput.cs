@@ -174,6 +174,12 @@ internal sealed class NodeInput
     public bool TabStop { get; internal set; } = true;
 
     /// <summary>
+    /// Gets or sets a value indicating whether Tab and Shift+Tab pass the nodes below the node without stopping at them
+    /// (<see cref="UiTree.SetTabSkipsInside"/>); the node itself is not changed. <see langword="false"/> by default.
+    /// </summary>
+    internal bool TabSkipsInside { get; set; }
+
+    /// <summary>
     /// Gets or sets a value indicating whether the node takes the focus while it is disabled by its own mark (design §13.1, "Focusable
     /// while disabled"): a press and Tab give it the focus, and its handlers are still not called. A node disabled by an ancestor
     /// takes no focus.

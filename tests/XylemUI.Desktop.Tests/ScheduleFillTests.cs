@@ -238,7 +238,7 @@ public sealed class ScheduleFillTests
 
         public Rect BoxOf(string title) => App.AccessibilityOf(Box(title)).Bounds;
 
-        public string? Focused() => App.AccessibilityOf(new Element(App.Tree, App.Tree.Focus.Focused)).Name?.Split(", ")[0];
+        public string? Focused() => App.AccessibilityOf(new Element(App.Tree, App.Tree.MainWindow.Focus.Focused)).Name?.Split(", ")[0];
 
         public AccessibilityInfo[] Days() =>
             [

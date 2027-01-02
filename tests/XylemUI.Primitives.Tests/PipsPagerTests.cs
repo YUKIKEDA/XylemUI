@@ -641,7 +641,7 @@ public sealed class PipsPagerTests
 
         public string FocusedName()
         {
-            NodeHandle focused = App.Tree.Focus.Focused;
+            NodeHandle focused = App.Tree.MainWindow.Focus.Focused;
             if (focused == Editor.Node)
             {
                 return "editor";
