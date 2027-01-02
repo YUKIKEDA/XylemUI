@@ -371,7 +371,7 @@ internal sealed partial class ShapingResult
             float saving = hyphen ? 0 : EndSaving(opportunity.Position, shaper);
             if (saving > 0 && lineWidth - saving <= width + Tolerance)
             {
-                result.Add(new LineSpan(lineStart, opportunity.Position, false, opportunity.Mandatory, false));
+                lines.Add(new LineSpan(lineStart, opportunity.Position, false, opportunity.Mandatory, false));
                 lineStart = opportunity.Position;
                 lastFit = -1;
                 k++;
