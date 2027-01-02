@@ -19,6 +19,19 @@ internal static class Words
     // What AsciiStarts reads an ASCII character as.
     private static readonly AsciiKind[] AsciiKinds = MakeAsciiKinds();
 
+    // The last run of a dictionary's characters that RunBreaks cut on this thread, and its breaks.
+    [ThreadStatic]
+    private static char[]? _runText;
+
+    [ThreadStatic]
+    private static int _runLength;
+
+    [ThreadStatic]
+    private static int[]? _runBreaks;
+
+    [ThreadStatic]
+    private static int _runBreakCount;
+
 #if DEBUG
     // The code points the rules have read on this thread: tests count the work of a walk with it. Only a debug build counts, so
     // that the shipped build has none of it.
@@ -105,6 +118,29 @@ internal static class Words
     {
         ArgumentOutOfRangeException.ThrowIfNegative(start);
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(start, text.Length);
+        WordDictionary dictionary = WordDictionaries.Of(text[start]);
+        if (dictionary == WordDictionary.None)
+        {
+            return RulesNextBoundary(text, start);
+        }
+
+        // In a run of Thai, Lao, Khmer, or Burmese, the words are the dictionary's (design §4.15). After the run's last break the
+        // rules decide where the word that ends the run ends: at the run's end, or after the marks that follow it.
+        ReadOnlySpan<int> breaks = RunBreaks(text, start, dictionary, out int runStart, out int runEnd);
+        foreach (int relative in breaks)
+        {
+            if (runStart + relative > start)
+            {
+                return runStart + relative;
+            }
+        }
+
+        return RulesNextBoundary(text, RulesAtOrBefore(text, runEnd - 1));
+    }
+
+    // NextBoundary by the rules of UAX #29 alone.
+    private static int RulesNextBoundary(ReadOnlySpan<char> text, int start)
+    {
         uint first = At(text, start, out int length);
         int position = start + length;
 
@@ -177,6 +213,22 @@ internal static class Words
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(index, 1);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(index, text.Length);
+        WordDictionary dictionary = WordDictionaries.Of(text[index - 1]);
+        if (dictionary != WordDictionary.None)
+        {
+            // The last of the run's start and its dictionary breaks before the position.
+            ReadOnlySpan<int> breaks = RunBreaks(text, index - 1, dictionary, out int runStart, out _);
+            for (int i = breaks.Length - 1; i >= 0; i--)
+            {
+                if (runStart + breaks[i] < index)
+                {
+                    return runStart + breaks[i];
+                }
+            }
+
+            return RulesAtOrBefore(text, runStart);
+        }
+
         int previous = AtOrBefore(text, index - 1);
         for (int position = previous; position < index; )
         {
@@ -227,6 +279,32 @@ internal static class Words
             return true; // WB1, WB2
         }
 
+        // Inside a run of Thai, Lao, Khmer, or Burmese, a boundary is one of the dictionary's breaks (design §4.15).
+        WordDictionary dictionary = WordDictionaries.Of(text[index]);
+        if (dictionary != WordDictionary.None && WordDictionaries.Of(text[index - 1]) == dictionary)
+        {
+            ReadOnlySpan<int> breaks = RunBreaks(text, index, dictionary, out int runStart, out _);
+            return breaks.Contains(index - runStart);
+        }
+
+        return RulesIsBoundary(text, index);
+    }
+
+    // AtOrBefore by the rules of UAX #29 alone.
+    private static int RulesAtOrBefore(ReadOnlySpan<char> text, int index)
+    {
+        int position = index;
+        while (position > 0 && position < text.Length && !RulesIsBoundary(text, position))
+        {
+            position--;
+        }
+
+        return position;
+    }
+
+    // IsBoundary by the rules of UAX #29 alone, at a position inside the text.
+    private static bool RulesIsBoundary(ReadOnlySpan<char> text, int index)
+    {
         if (char.IsLowSurrogate(text[index]) && char.IsHighSurrogate(text[index - 1]))
         {
             return false;
@@ -275,6 +353,39 @@ internal static class Words
     /// </summary>
     internal static long CodePointsRead => _read;
 #endif
+
+    // The dictionary breaks of the run of a dictionary's characters around a position, relative to the run's start, and the run.
+    // The last run cut on this thread is kept with its characters, so that a held Control+Right, or the word starts of a line,
+    // cut a run once; a run of the same characters reuses its breaks (design §4.15, "単語の移動と選択").
+    private static ReadOnlySpan<int> RunBreaks(ReadOnlySpan<char> text, int index, WordDictionary dictionary, out int runStart, out int runEnd)
+    {
+        runStart = index;
+        while (runStart > 0 && WordDictionaries.Of(text[runStart - 1]) == dictionary)
+        {
+            runStart--;
+        }
+
+        runEnd = DictionaryBreaks.RunEnd(text, index, dictionary);
+        ReadOnlySpan<char> run = text[runStart..runEnd];
+        char[] kept = _runText ??= new char[64];
+        int[] breaks = _runBreaks ??= new int[16];
+        if (!run.SequenceEqual(kept.AsSpan(0, _runLength)))
+        {
+            if (kept.Length < run.Length)
+            {
+                kept = _runText = new char[Math.Max(run.Length, kept.Length * 2)];
+            }
+
+            run.CopyTo(kept);
+            _runLength = run.Length;
+            int count = 0;
+            DictionaryBreaks.Find(dictionary, run, 0, run.Length, ref breaks, ref count);
+            _runBreaks = breaks;
+            _runBreakCount = count;
+        }
+
+        return breaks.AsSpan(0, _runBreakCount);
+    }
 
     // The properties of the code point at a position, counted in a debug build.
     private static uint At(ReadOnlySpan<char> text, int index, out int length)

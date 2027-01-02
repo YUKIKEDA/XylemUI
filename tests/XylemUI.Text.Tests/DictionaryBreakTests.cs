@@ -182,4 +182,86 @@ public sealed class DictionaryBreakTests
         PerformanceAssert.DoesNotAllocate(1_000, Run);
         Assert.True(sum > 0);
     }
+
+    /// <summary>
+    /// Moving by word in a run of Thai goes from one of the dictionary's words to the next, both ways, and the rules of UAX #29 decide
+    /// around the run (design §4.15, "単語の移動と選択").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - "abc หนึ่งคำไทย": an English word, a space, and the words หนึ่ง, คำ, and ไทย of ICU's case at line 1318.
+    ///
+    /// Steps:
+    /// - Walk the boundaries with Words.NextBoundary from 0, and with Words.PreviousBoundary from the end; ask Words.IsBoundary
+    ///   at each position.
+    ///
+    /// Expected:
+    /// - Forward: 3, 4, 9, 11, 14. Backward: 11, 9, 4, 3, 0. IsBoundary is true at exactly 0, 3, 4, 9, 11, and 14.
+    /// </remarks>
+    [Fact]
+    public void Words_ThaiRun_MovesByTheDictionarysWords()
+    {
+        const string Text = "abc \u0E2B\u0E19\u0E36\u0E48\u0E07\u0E04\u0E33\u0E44\u0E17\u0E22";
+        var forward = new List<int>();
+        var backward = new List<int>();
+        var boundaries = new List<int>();
+
+        for (int position = 0; position < Text.Length; )
+        {
+            position = Words.NextBoundary(Text, position);
+            forward.Add(position);
+        }
+
+        for (int position = Text.Length; position > 0; )
+        {
+            position = Words.PreviousBoundary(Text, position);
+            backward.Add(position);
+        }
+
+        for (int position = 0; position <= Text.Length; position++)
+        {
+            if (Words.IsBoundary(Text, position))
+            {
+                boundaries.Add(position);
+            }
+        }
+
+        Assert.Equal([3, 4, 9, 11, 14], forward);
+        Assert.Equal([11, 9, 4, 3, 0], backward);
+        Assert.Equal([0, 3, 4, 9, 11, 14], boundaries);
+    }
+
+    /// <summary>
+    /// Walking the words of a run again cuts the run once: the breaks of the last run are kept, and a walk that finds them
+    /// allocates nothing.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A Thai sentence whose words have been walked once.
+    ///
+    /// Steps:
+    /// - 1,000 times, in the windows of <c>PerformanceAssert.DoesNotAllocate</c>: walk its boundaries with Words.NextBoundary.
+    ///
+    /// Expected:
+    /// - 0 bytes on this thread in every window.
+    /// </remarks>
+    [Fact]
+    public void SteadyState_WordsInARun_AllocatesNothing()
+    {
+        const string Text = "\u0E2B\u0E19\u0E36\u0E48\u0E07\u0E04\u0E33\u0E44\u0E17\u0E22\u0E2A\u0E32\u0E21\u0E32\u0E23\u0E16";
+        int sum = 0;
+
+        void Run(int index)
+        {
+            for (int position = 0; position < Text.Length; )
+            {
+                position = Words.NextBoundary(Text, position);
+                sum += position;
+            }
+        }
+
+        Run(0);
+        PerformanceAssert.DoesNotAllocate(1_000, Run);
+        Assert.True(sum > 0);
+    }
 }
