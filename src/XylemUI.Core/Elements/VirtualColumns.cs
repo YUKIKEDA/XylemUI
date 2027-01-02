@@ -65,7 +65,7 @@ public sealed class VirtualColumns
         _list = list;
         list.Columns = this;
         _ = Effect.Create(FindRange);
-        _ = Effect.Create(MarkFrozen);
+        _ = Effect.Create(MarkMoved);
         Scope.OnCleanup(Detach);
     }
 
@@ -284,6 +284,11 @@ public sealed class VirtualColumns
     internal float FrozenShift => _frozenNow.Peek() > 0 ? _list.Scroll.OffsetValue.X : 0;
 
     /// <summary>
+    /// Gets where the viewport starts across, from where the list's rows start, read by the draw, which tracks no signal.
+    /// </summary>
+    internal float VisibleStart => _list.Scroll.OffsetValue.X - _list.Scroll.RowsStartX;
+
+    /// <summary>
     /// Takes in the cells of a row, whose layout reads the widths and whose cells' content the columns measure.
     /// </summary>
     /// <param name="host">The row's cells.</param>
@@ -293,14 +298,41 @@ public sealed class VirtualColumns
         if (_tree is null)
         {
             _tree = host.Tree;
-            _tree.AddColumns(this);
+            Rows = _tree.MarkRows(host.Node);
+            Rows.Columns.Add(this);
         }
         else if (_tree != host.Tree)
         {
             throw new InvalidOperationException("The cells of the columns are in the tree of their first row.");
         }
 
+        // Marked, for a table that moves to another window to take the columns with it.
+        _ = _tree.MarkRows(host.Node);
         _hosts.Add(host);
+    }
+
+    /// <summary>
+    /// Gets or sets the rows of the window the cells are in, whose frames write the columns' widths; <see langword="null"/> before the first
+    /// row and after the columns end.
+    /// </summary>
+    internal WindowRows? Rows { get; set; }
+
+    /// <summary>
+    /// Returns whether a node is a row whose cells are the columns'.
+    /// </summary>
+    /// <param name="node">The node.</param>
+    /// <returns>Whether it is.</returns>
+    internal bool HasCellsIn(NodeHandle node)
+    {
+        foreach (CellsHost host in _hosts)
+        {
+            if (host.Node == node)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>
@@ -447,10 +479,33 @@ public sealed class VirtualColumns
     }
 
     // The frozen cells move with each scroll across, and their nodes of the accessibility tree take their boxes again where they are
-    // drawn (design §3.4, "先頭の列の固定"); so do the cells that were frozen, when the columns stop freezing.
-    private void MarkFrozen()
+    // drawn (design §3.4, "先頭の列の固定"); so do the cells that were frozen, when the columns stop freezing. The children of cells
+    // that stay at the visible start of their column move with the scroll too, and with the frozen columns' end ("項目の中の子を、見え
+    // ている始まりの端に留める").
+    private void MarkMoved()
     {
         _ = _list.Scroll.Offset.Get();
+        _ = _rowsStart.Get();
+        _ = FrozenWidth();
+        if (_tree is { SpanPins: > 0 } tree)
+        {
+            foreach (CellsHost host in _hosts)
+            {
+                if (!tree.Nodes.IsAlive(host.Node))
+                {
+                    continue;
+                }
+
+                // The rows are all in one window: while nobody reads it, none is looked at.
+                if (!tree.IsAccessibilityRead(host.Node))
+                {
+                    break;
+                }
+
+                SpanPin.MarkIn(tree, host.Node);
+            }
+        }
+
         int frozen = _frozenNow.Get();
         int marked = Math.Max(frozen, _frozenMarked);
         _frozenMarked = frozen;
@@ -514,7 +569,8 @@ public sealed class VirtualColumns
 
     private void Detach()
     {
-        _tree?.RemoveColumns(this);
+        _ = Rows?.Columns.Remove(this);
+        Rows = null;
         _tree = null;
     }
 

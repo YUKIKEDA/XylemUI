@@ -167,6 +167,7 @@ internal sealed unsafe class SwapChain : IDisposable
     private readonly Gpu _gpu;
     private IDXGISwapChain1* _swapChain;
     private ID3D11RenderTargetView* _view;
+    private HANDLE _waitable;
 
     private SwapChain(Gpu gpu, IDXGISwapChain1* swapChain)
     {
@@ -194,16 +195,30 @@ internal sealed unsafe class SwapChain : IDisposable
         return new SwapChain(gpu, swapChain);
     }
 
-    public static SwapChain ForComposition(Gpu gpu, int width, int height)
+    public static SwapChain ForComposition(Gpu gpu, int width, int height, bool waitable = false)
     {
         var description = Description(width, height, DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL, DXGI_ALPHA_MODE_PREMULTIPLIED);
+        description.Flags = waitable ? (uint)DXGI_SWAP_CHAIN_FLAG.DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT : 0;
         IDXGISwapChain1* swapChain;
         Native.Check(
             gpu.Factory->CreateSwapChainForComposition((IUnknown*)gpu.Device, &description, null, &swapChain),
             "CreateSwapChainForComposition"
         );
-        return new SwapChain(gpu, swapChain);
+        var made = new SwapChain(gpu, swapChain);
+        if (waitable)
+        {
+            IDXGISwapChain2* second;
+            Native.Check(swapChain->QueryInterface(__uuidof<IDXGISwapChain2>(), (void**)&second), "IDXGISwapChain2");
+            Native.Check(second->SetMaximumFrameLatency(1), "SetMaximumFrameLatency");
+            made._waitable = second->GetFrameLatencyWaitableObject();
+            second->Release();
+        }
+
+        return made;
     }
+
+    /// <summary>Waits until the compositor is ready for a frame, for a swap chain made waitable.</summary>
+    public void WaitForFrame() => _ = WaitForSingleObjectEx(_waitable, 1_000, BOOL.TRUE);
 
     /// <summary>Fills the whole buffer with a color, premultiplied (r, g, b already times a).</summary>
     public void Clear(float r, float g, float b, float a)
@@ -238,6 +253,12 @@ internal sealed unsafe class SwapChain : IDisposable
         if (_swapChain == null)
         {
             return;
+        }
+
+        if (_waitable != HANDLE.NULL)
+        {
+            CloseHandle(_waitable);
+            _waitable = HANDLE.NULL;
         }
 
         _gpu.Context->OMSetRenderTargets(0, null, null);

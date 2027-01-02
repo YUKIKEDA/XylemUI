@@ -2,6 +2,7 @@ using XylemUI.Testing;
 using XylemUI.Testing.XUnit;
 using static XylemUI.Elements;
 using static XylemUI.Primitives.Primitive;
+using Scene = XylemUI.Primitives.Tests.DockScene;
 
 namespace XylemUI.Primitives.Tests;
 
@@ -11,7 +12,7 @@ namespace XylemUI.Primitives.Tests;
 // focusable boxes of 50 × 20, "x" over "y". The panels: "d…" are documents, "t…" tools (left by default), "b…" tools that go only to the
 // bottom and the documents' area, "l…" tools locked to the left (no close, no move, no fold), and "n…" documents that cannot be
 // closed or moved.
-public sealed class DockTests
+public sealed partial class DockTests
 {
     private static readonly string[] PanelsOfTheAreas = ["t1", "t2", "t3", "t4", "d1"];
 
@@ -583,6 +584,62 @@ public sealed class DockTests
         Assert.Equal(new Rect(0, 420, 50, 20), scene.App.Tree.WindowBoxOf(content.Node));
         Assert.True(gone);
         Assert.Equal(2, scene.Made["d2"]);
+    }
+
+    /// <summary>
+    /// A split takes a third group of its direction on each side of each of its groups, and gives it up again; the groups it had keep
+    /// their panels' content.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - "d1" and "d2" side by side, or "d2" under "d1".
+    ///
+    /// Steps:
+    /// - Open "d3" at a side of "d1" or of "d2", in the direction of the split; close it.
+    ///
+    /// Expected:
+    /// - The three groups fill the dock one after the other, in the order of the case; then "d1" and "d2" do. Each panel's content
+    ///   was made once.
+    /// </remarks>
+    /// <param name="beside">The panel "d3" opens beside.</param>
+    /// <param name="side">The side.</param>
+    /// <param name="order">The panels from the left, or from the top.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData("d1", DockSide.Left, "d3,d1,d2")]
+    [InlineData("d1", DockSide.Right, "d1,d3,d2")]
+    [InlineData("d2", DockSide.Left, "d1,d3,d2")]
+    [InlineData("d2", DockSide.Right, "d1,d2,d3")]
+    [InlineData("d1", DockSide.Top, "d3,d1,d2")]
+    [InlineData("d1", DockSide.Bottom, "d1,d3,d2")]
+    [InlineData("d2", DockSide.Top, "d1,d3,d2")]
+    [InlineData("d2", DockSide.Bottom, "d1,d2,d3")]
+    public async Task Split_TakesAThirdGroup_AndGivesItUp(string beside, DockSide side, string order)
+    {
+        bool across = side is DockSide.Left or DockSide.Right;
+        await using Scene scene = await Scene.StartAsync(l =>
+            l.Open("d1").Open("d2", DockTarget.Split("d1", across ? DockSide.Right : DockSide.Bottom))
+        );
+
+        scene.Change(l => l.Open("d3", DockTarget.Split(beside, side)));
+        Rect[] three = [.. order.Split(',').Select(scene.GroupBox)];
+        scene.Change(l => l.Close("d3"));
+        Rect[] two = [scene.GroupBox("d1"), scene.GroupBox("d2")];
+
+        foreach (Rect[] boxes in (Rect[][])[three, two])
+        {
+            float end = 0;
+            foreach (Rect box in boxes)
+            {
+                Assert.Equal(end, across ? box.X : box.Y, 0.5f);
+                Assert.True((across ? box.Width : box.Height) > 0);
+                end += across ? box.Width : box.Height;
+            }
+
+            Assert.Equal(across ? 800 : 600, end, 0.5f);
+        }
+
+        Assert.Equal((1, 1, 1), (scene.Made["d1"], scene.Made["d2"], scene.Made["d3"]));
     }
 
     /// <summary>
@@ -1214,214 +1271,43 @@ public sealed class DockTests
         Assert.Equal(1, scene.Made["d2"]);
     }
 
-    // A dock of 800 × 600 at (0, 0) in a box that counts the actions the dock leaves, with the looks and the contents kept by panel.
-    private sealed class Scene : IAsyncDisposable
+    /// <summary>
+    /// A document the app kept after the user asked to close it, and that the user went on with, is closed later by the app's code: that
+    /// is not the close they asked for, and it is not read.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - "d1" and "d2" in one group; an app that is asked to close and does not.
+    ///
+    /// Steps:
+    /// - Control+W in "d2"; press a key in it, or press its content with the pointer; then the app closes it.
+    ///
+    /// Expected:
+    /// - Nothing is read.
+    /// </remarks>
+    /// <param name="pointer">Whether the user presses the content with the pointer.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task CloseTheAppRefused_IsNotReadLater(bool pointer)
     {
-        private Element _box;
+        await using Scene scene = await Scene.StartAsync(static l => l.Open("d1").Open("d2"), new DockOptions { CloseRequested = static _ => { } });
+        scene.FocusIn("d2");
 
-        public HeadlessApp App { get; private set; } = null!;
-
-        public Signal<DockLayout> Layout { get; private set; } = null!;
-
-        public DockLayout Now => Layout.Peek();
-
-        public int PassedOn { get; private set; }
-
-        public HashSet<string> Forgotten { get; } = [];
-
-        public Dictionary<string, int> Made { get; } = [];
-
-        public Dictionary<string, Element> Tabs { get; } = [];
-
-        public Dictionary<string, Element> Folded { get; } = [];
-
-        public Dictionary<string, Element> X { get; } = [];
-
-        public Dictionary<string, Element> Y { get; } = [];
-
-        private Dictionary<string, IReadOnlySignal<string>> Titles { get; } = [];
-
-        public static async Task<Scene> StartAsync(
-            Func<DockLayout, DockLayout> layout,
-            DockOptions? options = null,
-            Func<Element, Element>? around = null
-        )
+        _ = scene.Press(Key.W, KeyModifiers.Control);
+        if (pointer)
         {
-            var scene = new Scene();
-            scene.Layout = Signal.Create(layout(DockLayout.Create(scene.Define)));
-            string NameOf(DockPanelLook look) => look.Title.Get();
-            var dress = new DockDress(
-                (panel, _) => scene.Tabs[NameOf(panel)] = Box().Width(40).Height(20),
-                (panel, _, _) => scene.Folded[NameOf(panel)] = Box().Width(30).Height(20)
-            );
-            scene.App = await HeadlessApp.StartAsync(
-                () =>
-                {
-                    Element dock = ThemedDock(scene.Layout, options, dress).FlexGrow(1).MinWidth(0);
-                    scene._box = Row(around?.Invoke(dock) ?? dock)
-                        .Width(800)
-                        .Height(600)
-                        .OnActionsOf<DockAction>(
-                            (in ActionEvent<DockAction> e) =>
-                            {
-                                scene.PassedOn++;
-                                e.Propagate();
-                            }
-                        )
-                        .OnActionsOf<TabsAction>((in ActionEvent<TabsAction> _) => scene.PassedOn++);
-                    return Column(scene._box).AlignItems(AlignItems.Start);
-                },
-                new HeadlessOptions { Width = 1000, Height = 700 }
-            );
+            scene.App.Pointer.Click(scene.X["d2"]);
             _ = scene.App.PumpAndSettle();
-            return scene;
         }
-
-        public void Change(Func<DockLayout, DockLayout> change)
+        else
         {
-            Layout.Set(change(Layout.Peek()));
-            _ = App.PumpAndSettle();
+            _ = scene.Press(Key.A);
         }
 
-        public ScopeHandle Watch(Action changed) =>
-            Scope.Create(() =>
-                Effect.Create(() =>
-                {
-                    _ = Layout.Get();
-                    changed();
-                })
-            );
+        scene.Change(static l => l.Close("d2"));
 
-        public void Resize(float width, float height)
-        {
-            _ = _box.Width(width).Height(height);
-            _ = App.PumpAndSettle();
-        }
-
-        public bool Press(Key key, KeyModifiers modifiers = default)
-        {
-            bool handled = App.Keyboard.Press(key, modifiers);
-            _ = App.PumpAndSettle();
-            return handled;
-        }
-
-        // Dispatches an action from the focused node, as a menu does.
-        public void Do(IAction action)
-        {
-            _ = App.Tree.Actions.Dispatch(App.Tree.Focus.Focused, action);
-            _ = App.PumpAndSettle();
-        }
-
-        // Selects a panel and puts the focus on its "x".
-        public void FocusIn(string id)
-        {
-            if (GroupOf(id).Selected != id)
-            {
-                Change(l => l.Select(id));
-            }
-
-            Assert.True(App.Focus(X[id]), id);
-            _ = App.PumpAndSettle();
-        }
-
-        public void Drag(int from, int to)
-        {
-            App.Pointer.Move(from, 300);
-            App.Pointer.Down();
-            _ = App.PumpAndSettle();
-            App.Pointer.Move(to, 300);
-            _ = App.PumpAndSettle();
-            App.Pointer.Up();
-            _ = App.PumpAndSettle();
-        }
-
-        // The group of the layout that holds a panel.
-        public DockGroup GroupOf(string id)
-        {
-            DockLayout now = Now;
-            return new[] { now.Documents, now.Left.Content, now.Top.Content, now.Right.Content, now.Bottom.Content }
-                .SelectMany(Groups)
-                .Single(g => g.Panels.Contains(id));
-        }
-
-        // The node of a panel's group: its tabs and its content.
-        public NodeHandle GroupNode(string id)
-        {
-            NodeHandle node = Tabs[id].Node;
-            while (App.Tree.Nodes.GetRef(node).Input?.KeyContext?.Has(PrimitiveKeyBindings.TabsContext) != true)
-            {
-                node = App.Tree.Nodes.GetRef(node).Parent;
-            }
-
-            return node;
-        }
-
-        public Rect GroupBox(string id) => App.Tree.WindowBoxOf(GroupNode(id));
-
-        // The box of the tool slid out: the named group around its content.
-        public Rect SlidBox(string id) => App.Tree.WindowBoxOf(Assert.Single(App.FindByRole(SemanticsRole.Group, id)).Node);
-
-        // Whether a panel's content can take the focus: it is made, placed, and not hidden.
-        public bool IsShown(string id) => X.TryGetValue(id, out Element x) && App.Tree.Nodes.IsAlive(x.Node) && App.Tree.Focus.CanFocus(x.Node);
-
-        public bool? IsExpanded(Element look) => App.AccessibilityOf(new Element(App.Tree, App.Tree.Nodes.GetRef(look.Node).Parent)).IsExpanded;
-
-        public string?[] Regions() => [.. App.FindByRole(SemanticsRole.Region).Select(r => App.AccessibilityOf(r).Name).Order()];
-
-        // The focused node: "d1.x", "tab d1", or "fold t1", else "other".
-        public string Focused()
-        {
-            NodeHandle focused = App.Tree.Focus.Focused;
-            if (focused.IsNone)
-            {
-                return "none";
-            }
-
-            NodeHandle child = App.Tree.Nodes.GetRef(focused).FirstChild;
-            return X.FirstOrDefault(p => p.Value.Node == focused).Key is { } x ? x + ".x"
-                : Y.FirstOrDefault(p => p.Value.Node == focused).Key is { } y ? y + ".y"
-                : Tabs.FirstOrDefault(p => p.Value.Node == focused).Key is { } tab ? "tab " + tab
-                : Folded.FirstOrDefault(p => p.Value.Node == child || p.Value.Node == focused).Key is { } fold ? "fold " + fold
-                : "other";
-        }
-
-        public ValueTask DisposeAsync() => App.DisposeAsync();
-
-        private static IEnumerable<DockGroup> Groups(DockNode? node) =>
-            node switch
-            {
-                DockGroup group => [group],
-                DockSplit split => split.Children.SelectMany(Groups),
-                _ => [],
-            };
-
-        private DockPanel? Define(string id)
-        {
-            if (Forgotten.Contains(id))
-            {
-                return null;
-            }
-
-            if (!Titles.TryGetValue(id, out IReadOnlySignal<string>? title))
-            {
-                Titles[id] = title = Signal.Create(id);
-            }
-
-            var panel = new DockPanel(title, () =>
-            {
-                Made[id] = Made.GetValueOrDefault(id) + 1;
-                X[id] = Box().Width(50).Height(20).Focusable();
-                Y[id] = Box().Width(50).Height(20).Focusable();
-                return Column(X[id], Y[id]);
-            });
-            return id[0] switch
-            {
-                't' => panel with { Kind = DockPanelKind.Tool, DefaultPlace = DockSide.Left },
-                'b' => panel with { Kind = DockPanelKind.Tool, Places = DockPlaces.Bottom | DockPlaces.Documents },
-                'l' => panel with { Kind = DockPanelKind.Tool, DefaultPlace = DockSide.Left, CanClose = false, CanMove = false, CanAutoHide = false },
-                'n' => panel with { CanClose = false, CanMove = false },
-                _ => panel,
-            };
-        }
+        Assert.Empty(scene.Said());
     }
 }

@@ -32,6 +32,11 @@ internal interface IVirtualHost : IVirtualizedFocusHost
     void InvalidateExtents();
 
     /// <summary>
+    /// Keeps the place through the next change of the items (<see cref="VirtualListState.KeepPlace"/>).
+    /// </summary>
+    void KeepPlace();
+
+    /// <summary>
     /// Gets a value indicating whether the list's box scrolls along the horizontal axis; along the vertical one otherwise.
     /// </summary>
     bool Horizontal { get; }

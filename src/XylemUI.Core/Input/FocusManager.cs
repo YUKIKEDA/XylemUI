@@ -593,9 +593,19 @@ internal sealed class FocusManager
                     size *= zoomed.ZoomValue;
                 }
 
+                // A row wider than the viewport, a table's, shows a part of itself wherever the list is across: the focus that goes
+                // from row to row leaves that position (design §7, "Bring into view").
+                bool across = x >= Overflow.Hidden;
+                bool down = y >= Overflow.Hidden;
+                if (below == node && !center && Tree.VirtualHostOf(parent) is { } list)
+                {
+                    across &= list.Horizontal || size.X <= viewport.Width;
+                    down &= !list.Horizontal || size.Y <= viewport.Height;
+                }
+
                 var next = new Vector2(
-                    x >= Overflow.Hidden ? Reveal(start.X, size.X, offset.X, edge.X, viewport.Width, center) : offset.X,
-                    y >= Overflow.Hidden ? Reveal(start.Y, size.Y, offset.Y, edge.Y, viewport.Height, center) : offset.Y
+                    across ? Reveal(start.X, size.X, offset.X, edge.X, viewport.Width, center) : offset.X,
+                    down ? Reveal(start.Y, size.Y, offset.Y, edge.Y, viewport.Height, center) : offset.Y
                 );
                 next = Vector2.Clamp(next, Vector2.Zero, Tree.ScrollRangeOf(parent));
                 if (next != offset)
@@ -661,6 +671,19 @@ internal sealed class FocusManager
                 _revealCenter = false;
                 return;
             }
+        }
+    }
+
+    /// <summary>
+    /// Forgets the scroll into view that the last move of the focus asked for, for a move that keeps the place: a virtualized list's
+    /// focus that goes to the row at its index after a change that keeps the place (<see cref="VirtualListState.KeepPlace"/>). A node
+    /// asked for by <see cref="BringIntoView"/> stays asked for.
+    /// </summary>
+    internal void ForgetReveal()
+    {
+        if (!_revealAny)
+        {
+            _reveal = default;
         }
     }
 
@@ -800,7 +823,7 @@ internal sealed class FocusManager
     // Tells the lists that keep to their bottom which of their rows a node that took the focus is in.
     private void NoteInLists(NodeHandle node)
     {
-        if (!Tree.HasVirtualHosts || !Tree.Nodes.IsAlive(node))
+        if (_window.Rows.VirtualHosts.Count == 0 || !Tree.Nodes.IsAlive(node))
         {
             return;
         }

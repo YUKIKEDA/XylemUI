@@ -55,8 +55,11 @@ public sealed class MovableContent : IDisposable
     /// <summary>Gets or sets a value indicating whether the content has yet to take what its new ancestors give.</summary>
     internal bool Arriving { get; set; }
 
-    /// <summary>Gets or sets a value indicating whether the content waits for the frame's end (<see cref="Settle"/>).</summary>
-    internal bool IsNoted { get; set; }
+    /// <summary>
+    /// Gets or sets the rows of the window whose frame's end the content waits for (<see cref="Settle"/>); <see langword="null"/> when it
+    /// waits for none.
+    /// </summary>
+    internal WindowRows? NotedIn { get; set; }
 
     /// <summary>Gets or sets a value indicating whether the last move disabled or enabled the content.</summary>
     internal bool DisabledChanged { get; set; }

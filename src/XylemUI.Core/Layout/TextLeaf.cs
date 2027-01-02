@@ -24,7 +24,12 @@ internal sealed class TextLeaf
     private const int TrimmingBits = 0b11 << TrimmingShift;
     private const int OwnTrimmingBit = 1 << 7;
 
-    // The spacing of punctuation in the low bits, and whether the leaf set it itself (design §4.14), in the byte after _placement.
+    // The spacing of punctuation in the low bits, and whether the leaf set it itself (design §4.14), in the byte after _placement. Above
+    // the spacing, whether the text is code, which runs left to right, whether the paragraphs follow the layout's direction, and
+    // whether the leaf set that itself (design §4.2).
+    private const int CodeBit = 1 << 4;
+    private const int LayoutOrderBit = 1 << 5;
+    private const int OwnReadingOrderBit = 1 << 6;
     private const int OwnSpacingBit = 1 << 7;
     private byte _placement;
     private byte _spacing = (byte)TextSpacing.Default;
@@ -121,9 +126,17 @@ internal sealed class TextLeaf
     /// <returns><see langword="true"/> when either changed.</returns>
     public bool SetPlacement(TextAlignment alignment, bool rightToLeft)
     {
+        rightToLeft &= (_spacing & CodeBit) == 0;
         if (alignment == Alignment && rightToLeft == RightToLeft)
         {
             return false;
+        }
+
+        // The direction is that of the paragraphs with no strong character, and so part of what the text is shaped with (design §4.2).
+        // The lines stay until the text is shaped again: a draw function sets it between the layout and the drawing.
+        if (rightToLeft != RightToLeft)
+        {
+            Shaped?.Drop();
         }
 
         _placement = (byte)(
@@ -137,6 +150,11 @@ internal sealed class TextLeaf
     /// (<see cref="InheritedTextStyle.ResolveTrimming"/>). It is no part of <see cref="Style"/>.
     /// </summary>
     public TextTrimming Trimming => (TextTrimming)((_placement & TrimmingBits) >> TrimmingShift);
+
+    /// <summary>
+    /// Gets a value indicating whether the text is shown joined into one line, its hard line breaks spaces (design §4.13).
+    /// </summary>
+    public bool JoinsLines => Trimming is TextTrimming.Start or TextTrimming.Middle;
 
     /// <summary>
     /// Gets the most lines a trimmed text shows: 1 or more, with <see cref="Trimming"/>.
@@ -177,7 +195,14 @@ internal sealed class TextLeaf
             return false;
         }
 
+        // A text joined into one line is one paragraph to the bidirectional algorithm (design §4.2).
+        bool joined = JoinsLines;
         _placement = (byte)((_placement & ~TrimmingBits) | ((int)trimming << TrimmingShift));
+        if (joined != JoinsLines && Shaped is { Valid: true, Result.IsBidi: true })
+        {
+            Shaped.Drop();
+        }
+
         if (lines != TrimLines)
         {
             (LineBreaks ??= new LineBreakCache()).TrimLines = lines;
@@ -190,7 +215,7 @@ internal sealed class TextLeaf
     /// <summary>
     /// Gets the spacing of punctuation the text is shaped with (design §4.14).
     /// </summary>
-    public TextSpacing Spacing => (TextSpacing)(_spacing & ~OwnSpacingBit);
+    public TextSpacing Spacing => (TextSpacing)(_spacing & ~(OwnSpacingBit | OwnReadingOrderBit | LayoutOrderBit | CodeBit));
 
     /// <summary>
     /// Gets or sets a value indicating whether the leaf set its spacing of punctuation itself, which its ancestors do not change.
@@ -214,9 +239,53 @@ internal sealed class TextLeaf
             return false;
         }
 
-        _spacing = (byte)((_spacing & OwnSpacingBit) | (int)spacing);
+        _spacing = (byte)((_spacing & (OwnSpacingBit | OwnReadingOrderBit | LayoutOrderBit | CodeBit)) | (int)spacing);
         DropCaches();
         return true;
+    }
+
+    /// <summary>
+    /// Gets what decides the direction of the paragraphs (design §4.2).
+    /// </summary>
+    public TextReadingOrder ReadingOrder => (_spacing & LayoutOrderBit) != 0 ? TextReadingOrder.Layout : TextReadingOrder.Content;
+
+    /// <summary>
+    /// Gets or sets a value indicating whether the leaf set its reading order itself, which its ancestors do not change.
+    /// </summary>
+    public bool OwnReadingOrder
+    {
+        get => (_spacing & OwnReadingOrderBit) != 0;
+        set => _spacing = value ? (byte)(_spacing | OwnReadingOrderBit) : (byte)(_spacing & ~OwnReadingOrderBit);
+    }
+
+    /// <summary>
+    /// Replaces the reading order. When it changes, the text shaped once and the lines are dropped: a run's direction is part of the
+    /// shaping (design §4.2).
+    /// </summary>
+    /// <param name="order">The reading order.</param>
+    /// <returns><see langword="true"/> when it changed.</returns>
+    public bool SetReadingOrder(TextReadingOrder order)
+    {
+        if (order == ReadingOrder)
+        {
+            return false;
+        }
+
+        _spacing = (byte)(_spacing ^ LayoutOrderBit);
+        DropCaches();
+        return true;
+    }
+
+    /// <summary>
+    /// Makes every line run left to right for good, whatever its text and the locale: lines of code keep their indentation and their
+    /// comment marks at the left (design §4.2, "コードの行").
+    /// </summary>
+    public void RunAsCode()
+    {
+        _spacing |= CodeBit;
+        OwnReadingOrder = true;
+        _ = SetReadingOrder(TextReadingOrder.Layout);
+        _ = SetPlacement(Alignment, rightToLeft: false);
     }
 
     /// <summary>
@@ -249,6 +318,14 @@ internal sealed class TextLeaf
             : (Alignment == TextAlignment.End) != RightToLeft ? room
             : 0;
     }
+
+    /// <summary>
+    /// Returns where the first glyph of a line starts, from the content box's left: at the line's left edge, or left of it by the
+    /// spaces that end a line of a paragraph that runs right to left (design §4.2).
+    /// </summary>
+    /// <param name="line">The line.</param>
+    /// <returns>The first glyph's left.</returns>
+    public float FirstPen(in LaidLine line) => LineLeft(line.Width) - line.HangsLeft;
 
     /// <summary>
     /// Gets or sets the leaf's own color for its text; <see langword="null"/> for the color its ancestors resolve

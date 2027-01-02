@@ -41,6 +41,29 @@ public static partial class ElementExtensions
     }
 
     /// <summary>
+    /// Marks the node as a straight line whose width or height, given in logical pixels, is its thickness (design §6.1.1): the line
+    /// takes and is drawn with the nearest whole number of physical pixels, a half going to the greater one, and at least one. A line
+    /// of 1 is then 1 pixel at 100 % and 125 %, and 2 pixels at 150 % and 175 %, at every place. Without the mark, only the edges of
+    /// a thin box go on pixels, and at 125 % or 150 % its thickness differs from place to place.
+    /// </summary>
+    /// <param name="element">The node.</param>
+    /// <param name="axis">The side that is the thickness: <see cref="LineAxis.Height"/> for a horizontal line. A size other than a
+    /// number of logical pixels is left as it is.</param>
+    /// <returns>The same node, for the next call of the chain.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="axis"/> is not a value of its enum.</exception>
+    [UiThreadOnly]
+    public static Element PixelThickness(this Element element, LineAxis axis)
+    {
+        if (axis > LineAxis.Height)
+        {
+            throw new ArgumentOutOfRangeException(nameof(axis), axis, "The axis is not a value of LineAxis.");
+        }
+
+        ref readonly LayoutStyle style = ref StyleOf(element, out UiTree tree);
+        return style.Line == axis ? element : Write(element, tree, style with { Line = axis });
+    }
+
+    /// <summary>
     /// Sets the width of the node's border box as a fraction of the width of its parent's content box, as a CSS percentage
     /// width does (design §2.13, "The component API"): 1 is the parent's whole width, and the width follows when the parent's
     /// changes.
@@ -843,6 +866,30 @@ public static partial class ElementExtensions
         }
 
         return WriteTextStyle(element, new InheritedTextStyle { Fields = TextStyleFields.Spacing, Spacing = value });
+    }
+
+    /// <summary>
+    /// Sets what decides the direction each paragraph of text is read in (design §4.2): a text node's own, or, on another node, the
+    /// value the text nodes below it take where neither they nor a nearer node set one; <see cref="TextReadingOrder.Content"/> where
+    /// none does. The lines stay at the side the layout's direction starts at. A new value shapes the text nodes again; the same
+    /// value again changes nothing. A password field follows the layout's direction whatever this says.
+    /// </summary>
+    /// <param name="element">The node.</param>
+    /// <param name="value">What decides the direction.</param>
+    /// <returns>The same node, for the next call of the chain.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="value"/> is not a value of <see cref="TextReadingOrder"/>.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">The calling thread is not the UI thread.</exception>
+    [UiThreadOnly]
+    public static Element ReadingOrder(this Element element, TextReadingOrder value)
+    {
+        UiThread.VerifyAccess();
+        if ((uint)value > (uint)TextReadingOrder.Layout)
+        {
+            throw new ArgumentOutOfRangeException(nameof(value), value, "The reading order is a value of TextReadingOrder.");
+        }
+
+        return WriteTextStyle(element, new InheritedTextStyle { Fields = TextStyleFields.ReadingOrder, ReadingOrder = value });
     }
 
     /// <summary>
@@ -2371,13 +2418,15 @@ public static partial class ElementExtensions
     }
 
     /// <summary>
-    /// Marks a child of an item of a strip of spans (<see cref="VirtualSpans"/>) to stay at the visible start of the item's span
+    /// Marks a child of an item of a strip of spans (<see cref="VirtualSpans"/>), or of a cell of a table's row (<see
+    /// cref="VirtualCells"/>), to stay at the visible start of the item's span, a cell's being its column
     /// (design §3.4, "項目の中の子を、見えている始まりの端に留める", an internal way): while the item starts before the list's visible
     /// part, or before the frozen columns' end, the draw stage and the hit test move the child across by min(that edge − the item's
     /// start, the item's length − the child's length), and at least 0, with no layout; its box for assistive technology is where it
-    /// is drawn. A timeline keeps an event's title at the visible left.
+    /// is drawn. A timeline keeps an event's title at the visible left, and columns keep a heading there. A child of a frozen
+    /// column's cell does not move in its cell.
     /// </summary>
-    /// <param name="child">A child of the node an item's render returns.</param>
+    /// <param name="child">A child of the node an item's, or a cell's, render returns.</param>
     /// <returns>The same node, for the next call of the chain.</returns>
     /// <exception cref="InvalidOperationException">There is no current scope.</exception>
     [UiThreadOnly]

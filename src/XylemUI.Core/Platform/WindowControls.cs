@@ -14,6 +14,7 @@ public sealed class WindowControls
 {
     private readonly Signal<bool> _isActive;
     private readonly Signal<bool> _isMaximized;
+    private readonly Signal<bool> _canMaximize;
     private IPlatformWindow? _window;
 
     /// <summary>
@@ -27,6 +28,7 @@ public sealed class WindowControls
         TitleBar = window.TitleBar;
         _isActive = new Signal<bool>(window.IsActive, null);
         _isMaximized = new Signal<bool>(window.IsMaximized, null);
+        _canMaximize = new Signal<bool>(!window.SizeLimits.IsFixed, null);
     }
 
     /// <summary>
@@ -56,6 +58,13 @@ public sealed class WindowControls
     public IReadOnlySignal<bool> IsMaximized => _isMaximized;
 
     /// <summary>
+    /// Gets whether the user may maximize the window: <see langword="false"/> while its smallest size is its largest
+    /// (<see cref="WindowSizeLimits"/>). A title bar's maximize button is disabled then, unless the window is maximized, which it
+    /// restores.
+    /// </summary>
+    public IReadOnlySignal<bool> CanMaximize => _canMaximize;
+
+    /// <summary>
     /// Asks the window to minimize, as its minimize button does.
     /// </summary>
     /// <exception cref="InvalidOperationException">The calling thread is not the UI thread.</exception>
@@ -67,14 +76,18 @@ public sealed class WindowControls
     }
 
     /// <summary>
-    /// Asks the window to restore when it is maximized, and to maximize otherwise, as its maximize button does.
+    /// Asks the window to restore when it is maximized, and to maximize otherwise, as its maximize button does. It does not
+    /// maximize while <see cref="CanMaximize"/> is <see langword="false"/>.
     /// </summary>
     /// <exception cref="InvalidOperationException">The calling thread is not the UI thread.</exception>
     [UiThreadOnly]
     public void ToggleMaximize()
     {
         UiThread.VerifyAccess();
-        _window?.ToggleMaximize();
+        if (_canMaximize.Peek() || _isMaximized.Peek())
+        {
+            _window?.ToggleMaximize();
+        }
     }
 
     /// <summary>
@@ -106,6 +119,16 @@ public sealed class WindowControls
     {
         // A signal's Set does nothing for an equal value: its readers run only on a change.
         _isMaximized.Set(maximized);
+    }
+
+    /// <summary>
+    /// Writes whether the user may maximize the window; an equal value changes nothing.
+    /// </summary>
+    /// <param name="can">Whether the user may.</param>
+    internal void SetCanMaximize(bool can)
+    {
+        // A signal's Set does nothing for an equal value: its readers run only on a change.
+        _canMaximize.Set(can);
     }
 
     /// <summary>

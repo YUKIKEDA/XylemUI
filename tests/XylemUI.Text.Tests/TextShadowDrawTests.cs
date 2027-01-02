@@ -294,6 +294,54 @@ public sealed class TextShadowDrawTests(UiThreadFixture ui) : IDisposable
         });
 
     /// <summary>
+    /// The shadows of a line read right to left are under its glyphs, the spaces at its end hanging on its left, and leave out each of the
+    /// parts that are selected (design §4.2).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Alef, bet, "ab", a space, and a line of alef, with a line through them and a red shadow moved by 3 without blur. The first line
+    ///   is drawn " abBA", where A and B are alef and bet.
+    ///
+    /// Steps:
+    /// - Mount and draw; select from 1 to 3; draw again.
+    ///
+    /// Expected:
+    /// - The first glyph of the shadow is 3 right of the first glyph of the text.
+    /// - With the selection, the lines' shadows in the first line are those of the space, "b", and alef: between the two parts selected
+    ///   there is "b"'s.
+    /// </remarks>
+    [Fact]
+    public void Draw_ALineReadRightToLeft_HasItsShadowsUnderItsParts() =>
+        ui.Invoke(() =>
+        {
+            using var hebrew = new Font(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "Fonts", "XylemUITestHebrew.ttf")));
+            using var scene = new TextScene(hebrew);
+            Element text = default;
+            scene.Mount(() =>
+                text = Decorated("\u05D0\u05D1ab \n\u05D0", new TextDecoration(DecorationLines.LineThrough)).Foreground(Ink).TextShadows(RedShadow)
+            );
+
+            List<Item> items = Read(scene);
+
+            float[] shadows = [.. items.Where(i => i.Tag == CommandTag.StretchedGlyphs).Select(i => i.X)];
+            float[] glyphs = [.. items.Where(i => i.Tag == CommandTag.GlyphRun).Select(i => i.X)];
+            Assert.Equal(glyphs[0] + 3, shadows[0], 0.05f);
+
+            scene.Tree.SetTextSelection(text.Node, 1, 3, Green, Blue);
+            scene.Draw();
+            items = Read(scene);
+
+            // The backgrounds, whole pixels, and the shadows of the first line's line through it, with their offset taken off.
+            Item[] selected = [.. items.Where(i => i.Tag == CommandTag.FillRect && i.Color == Green).OrderBy(i => i.X)];
+            Item[] lines = [.. items.Where(i => i.Tag == CommandTag.Line && i.Color == Red).OrderBy(i => i.Y).ThenBy(i => i.X)];
+            Assert.Equal((2, 4), (selected.Length, lines.Length));
+            Assert.Equal(selected[0].X, lines[0].Right - 3, 0.6f);
+            Assert.Equal((selected[0].Right, selected[1].X), (lines[1].X - 3, lines[1].Right - 3), new Near(0.6f));
+            Assert.Equal(selected[1].Right, lines[2].X - 3, 0.6f);
+            Assert.True(lines[3].Y > lines[2].Y);
+        });
+
+    /// <summary>
     /// In high contrast no text has a shadow, and the shadows are there again after it.
     /// </summary>
     /// <remarks>
@@ -427,6 +475,47 @@ public sealed class TextShadowDrawTests(UiThreadFixture ui) : IDisposable
             Assert.Equal([Ink, Green, Ink], lines.Select(l => l.Color));
             Assert.Equal(lines[2] with { Color = Green }, lines[1]);
             Assert.NotNull(lines[1].Dash);
+        });
+
+    /// <summary>
+    /// A shadow without blur of a wavy line is the wave, moved; a blurred one is an even band as high as the wave reaches, of the share the
+    /// wave covers.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Two texts "nnnn" (34.16 px) with a wavy line through: one with a red shadow of blur radius 2, one with a green one without blur,
+    ///   both offset by (3, 4).
+    ///
+    /// Steps:
+    /// - Mount and draw.
+    ///
+    /// Expected:
+    /// - One blurred shadow of the text's width, moved by (3, 4), twice as high as the line is thick, with 0.58 of the red's alpha. Of the
+    ///   two waves of the second text, the green one is at (3, 4) from the text's own.
+    /// </remarks>
+    [Fact]
+    public void Draw_AWavyLine_HasAWavyShadowOrABand() =>
+        ui.Invoke(() =>
+        {
+            using var scene = new TextScene(_font);
+            var through = new TextDecoration(DecorationLines.LineThrough, DecorationStyle.Wavy);
+            var offset = new Vector2(3, 4);
+            scene.Mount(() =>
+                Column(Decorated("nnnn", through).TextShadows([new(Red, offset, 2)]), Decorated("nnnn", through).TextShadows([new(Green, offset, 0)]))
+                    .Foreground(Ink)
+            );
+
+            List<Item> items = Read(scene);
+            Item band = Assert.Single(items, i => i.Tag == CommandTag.Shadow);
+            Item[] waves = [.. items.Where(i => i.Tag == CommandTag.Path)];
+
+            float thickness = _font.Decorations.StrikeoutSize!.Value * Size / _font.UnitsPerEm;
+            Assert.Equal(new Color(Red.R, Red.G, Red.B, 148), band.Color);
+            Assert.Equal((3, (4 * N) + 3), (band.X, band.Right), new Near());
+            Assert.Equal(2 * thickness, band.Bottom - band.Y, 2);
+            Assert.Equal([Ink, Green, Ink], waves.Select(w => w.Color));
+            Assert.Equal((waves[0].Y + 4, waves[2].X + 3), ((band.Y + band.Bottom) / 2, waves[1].X), new Near());
+            Assert.Equal(waves[2].Y + 4, waves[1].Y, 2);
         });
 
     /// <summary>
@@ -812,6 +901,10 @@ public sealed class TextShadowDrawTests(UiThreadFixture ui) : IDisposable
                     float grown = 2 * box.Spread;
                     items.Add(new Item(tag, box.Color, 0, x, y, x + box.Width + grown, y + box.Height + grown, box.Sigma));
                     break;
+                case CommandTag.Path:
+                    PathCommand path = reader.ReadPath();
+                    items.Add(new Item(tag, path.Color, 0, path.Record.Offset.X, path.Record.Offset.Y));
+                    break;
                 case CommandTag.PushOpacity:
                     _ = reader.ReadGroup();
                     break;
@@ -840,9 +933,9 @@ public sealed class TextShadowDrawTests(UiThreadFixture ui) : IDisposable
         Dash? Dash = null
     );
 
-    private sealed class Near : IEqualityComparer<(float A, float B)>
+    private sealed class Near(float within = 2e-3f) : IEqualityComparer<(float A, float B)>
     {
-        public bool Equals((float A, float B) x, (float A, float B) y) => MathF.Abs(x.A - y.A) < 2e-3f && MathF.Abs(x.B - y.B) < 2e-3f;
+        public bool Equals((float A, float B) x, (float A, float B) y) => MathF.Abs(x.A - y.A) < within && MathF.Abs(x.B - y.B) < within;
 
         public int GetHashCode((float A, float B) obj) => 0;
     }

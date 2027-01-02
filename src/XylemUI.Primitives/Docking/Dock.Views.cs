@@ -142,6 +142,7 @@ public static partial class Primitive
             }
 
             _appliedZoom = zoomed;
+            SayClosed();
             Settle();
         }
 
@@ -510,6 +511,9 @@ public static partial class Primitive
             // Selects a tab, with the focus going with it.
             public void Select(string id) => _tabs!.Select(id, _tabs.Strip.NodeOf(id));
 
+            // The height of the strip of tabs, over the content.
+            public float StripHeight => _dock._tree.Nodes.GetRef(_tabs!.Strip.Frame).Layout.Rect.Height;
+
             public bool IsOnTabs(NodeHandle node) => _tabs is not null && _dock._tree.IsInSubtree(node, _tabs.Strip.List);
 
             // Gives the focus to the selected tab.
@@ -520,12 +524,20 @@ public static partial class Primitive
 
             private Element Content()
             {
-                _tabs = new TabsState<string, string>(_selected);
+                _tabs = new TabsState<string, string>(_selected)
+                {
+                    Prepare = strip =>
+                    {
+                        strip.Home = _dock;
+                        strip.Takes = id => _dock.TakesTab(this, id);
+                        strip.Arrived = (id, index) => _dock.Drop(id, layout => DockEdits.MoveTo(layout, id, Model.Selected, index), Area);
+                    },
+                };
                 Element element = _tabs.Build(
                     _shown,
                     static id => id,
                     TabStripState<string, string>.LookOf(_dock.TabLook),
-                    id => _dock._panels[id.Get()].Content.Place(),
+                    id => _dock.Used(id.Get(), _dock._panels[id.Get()].Content.Place()),
                     new TabStripOptions<string>
                     {
                         IsClosable = id => _dock.Allows(id, static p => p.CanClose),
@@ -536,9 +548,19 @@ public static partial class Primitive
                     null
                 );
                 Node = element.Node;
+                _ = new Element(_dock._tree, _tabs.Strip.Frame).On(PointerEventKind.Down, EventPhase.Bubble, PressStrip);
                 _dock._groupAt[Node] = this;
                 Scope.OnCleanup(() => _dock._groupAt.Remove(Node));
                 return element;
+            }
+
+            // A double press on an empty part of the strip zooms the group, and ends the zoom.
+            private void PressStrip(in PointerEvent e)
+            {
+                if (e.Button == PointerButton.Left && e.ClickCount == 2 && _tabs!.Strip.IsBlank(e.TargetNode))
+                {
+                    _dock._zoomed.Set(_dock._zoomShown.Peek() == this ? null : Model.Selected);
+                }
             }
         }
 
@@ -585,7 +607,7 @@ public static partial class Primitive
                 for (int i = 0; i < children.Length; i++)
                 {
                     Share? kept = old.FirstOrDefault(s => s.View == children[i]);
-                    same &= kept is not null && old[i] == kept;
+                    same = same && kept is not null && old[i] == kept;
                     shares[i] = kept ?? new Share(children[i], model.Sizes[i]);
                     if (shares[i].Written != model.Sizes[i])
                     {

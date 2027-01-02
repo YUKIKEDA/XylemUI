@@ -83,7 +83,7 @@ internal static class DragDropCost
             int found = 0;
             foreach ((NodeHandle node, DropTargetEntry entry) in _tree.DropTargets!)
             {
-                if (found < _rows.Length && entry.Takes(-1))
+                if (found < _rows.Length && entry.Takes(-1, default))
                 {
                     _rows[found++] = node;
                 }
