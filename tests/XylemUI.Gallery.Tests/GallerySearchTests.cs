@@ -34,7 +34,13 @@ public sealed class GallerySearchTests
         GalleryStrings en = strings.Get();
 
         Assert.Equal(
-            ["ToggleButton", "ToggleSplitButton", "A toggle button — ToggleButton", "A toggle split button with a menu — ToggleSplitButton"],
+            [
+                "ToggleButton",
+                "ToggleSplitButton",
+                "A toggle button of an icon — ToggleButton",
+                "A toggle button — ToggleButton",
+                "A toggle split button with a menu — ToggleSplitButton",
+            ],
             GallerySearch.Find("toggle", en).Select(static h => h.Label)
         );
         Assert.Equal(
@@ -93,6 +99,40 @@ public sealed class GallerySearchTests
         Assert.Equal("part:HoldButton", nav.Selected.Get());
         Assert.Null(nav.Query.Get());
         Assert.Empty(app.TakeExceptions());
+    }
+
+    /// <summary>
+    /// A text that matched a control and then matches nothing keeps the list open with the row that says so (Issue #2332: the row's
+    /// empty node was freed, and the process stopped).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The Gallery headless in English, on the home page, with the focus on the tile "Buttons".
+    ///
+    /// Steps:
+    /// - Press Ctrl+F; type "Hyperl"; read the candidates; type "q".
+    ///
+    /// Expected:
+    /// - A candidate "HyperlinkButton"; then the row "No results found", and no candidate.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task SearchField_MatchThenNone_SaysNothingMatches()
+    {
+        (HeadlessApp app, _, _, _) = await StartAsync(GallerySettings.Load(null), Options());
+        await using HeadlessApp owned = app;
+        FocusInTheWindow(app);
+
+        _ = app.Keyboard.Press(Key.F, KeyModifiers.Control);
+        _ = app.Keyboard.Type("Hyperl");
+        _ = app.PumpAndSettle();
+        int matches = app.FindByRole(SemanticsRole.ListBoxItem, "HyperlinkButton").Count;
+        _ = app.Keyboard.Type("q");
+        _ = app.PumpAndSettle();
+
+        Assert.Equal(1, matches);
+        Assert.NotEmpty(app.FindAll("No results found"));
+        Assert.Empty(app.FindByRole(SemanticsRole.ListBoxItem));
     }
 
     /// <summary>
