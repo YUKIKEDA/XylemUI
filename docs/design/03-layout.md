@@ -1239,7 +1239,7 @@ public readonly record struct IconGlyph { public bool MatchDirection { get; init
 
 日本語の縦書きの画面で、行を上から下へ組み、行を右から左（または左から右）へ送る。この節は配置を扱い、文字の組み方は §4.15 が扱う。ほかの節の「行 P03c」は、この 2 つの節を指す。
 
-オーナーの答えは 2 つの記録にある: [1 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2487#issuecomment-8303187176)、[2 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2487#issuecomment-8303293198)。比べる相手は CSS Writing Modes Level 4（CR 2019-07-30）である。WinUI、Flutter、Avalonia、GPUI には縦書きが無い。WinUI の `TextBlock` は読む向きを左から右と右から左にしか設定しない（microsoft-ui-xaml の `dxaml/xcp/core/text/TextBlock.cpp` 1454〜1490 行目）。SkParagraph の向きは `kRtl` と `kLtr` だけである（skia の `modules/skparagraph/include/DartTypes.h` 61〜64 行目）。Avalonia の `FlowDirection` も `LeftToRight` と `RightToLeft` だけである（`src/Avalonia.Base/Media/FlowDirection.cs`）。DirectWrite と Pango は文の中だけを縦に組む。
+オーナーの答えは 3 つの記録にある: [1 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2487#issuecomment-8303187176)、[2 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2487#issuecomment-8303293198)、[3 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2487#issuecomment-8303404447)。比べる相手は CSS Writing Modes Level 4（CR 2019-07-30）である。WinUI、Flutter、Avalonia、GPUI には縦書きが無い。WinUI の `TextBlock` は読む向きを左から右と右から左にしか設定しない（microsoft-ui-xaml の `dxaml/xcp/core/text/TextBlock.cpp` 1454〜1490 行目）。SkParagraph の向きは `kRtl` と `kLtr` だけである（skia の `modules/skparagraph/include/DartTypes.h` 61〜64 行目）。Avalonia の `FlowDirection` も `LeftToRight` と `RightToLeft` だけである（`src/Avalonia.Base/Media/FlowDirection.cs`）。DirectWrite と Pango は文の中だけを縦に組む。
 
 ```csharp
 // 書字の向き。§8.3 の 3 つの値で、名前は CSS の writing-mode から（2 巡目）
