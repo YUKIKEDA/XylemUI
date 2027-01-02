@@ -28,6 +28,10 @@ public sealed record TableColumn<T, TColumnKey>(
 
     bool IDataGridColumn<T, TColumnKey>.CanSort => false;
 
+    // A table's column in a data grid moves as any other (design §13.1, "列の順"; the owner's answer on Issue #1822's comment
+    // 8116220848): a table, which only reads, moves no column, so the column has no CanMove of its own.
+    bool IDataGridColumn<T, TColumnKey>.CanMove => true;
+
     DataGridSortKeys IDataGridColumn<T, TColumnKey>.SortKeys(IReadOnlyList<T> items) =>
         throw new InvalidOperationException("A table's column only shows its cells; it does not sort.");
 
