@@ -90,6 +90,10 @@ public static partial class Primitive
             _bandPointer = e.Position;
             _bandStart = ContentPoint(e.Position);
             _bandArmed = true;
+
+            // The scroll at an edge is made at the first press that arms a band, not in the frame the band comes to an edge; a list that
+            // is never banded does not hold it.
+            _bandScroller ??= new BandScroller(this);
         }
 
         private void Moved(in PointerEvent e)
@@ -161,10 +165,9 @@ public static partial class Primitive
             host.PlaceOverlay(new Rect(low.X, low.Y, high.X - low.X, high.Y - low.Y));
             (int from, int to, int firstColumn, int lastColumn) = BandItems(host, low, high);
             ApplyBand(host, from, to, firstColumn, lastColumn);
-            if (Past() != 0)
+            if (Past() != 0 && _bandScroller is { } scroller)
             {
-                _bandScroller ??= new BandScroller(this);
-                _tree.WindowOfPart(_box).Animations.Add(_bandScroller);
+                _tree.WindowOfPart(_box).Animations.Add(scroller);
             }
         }
 

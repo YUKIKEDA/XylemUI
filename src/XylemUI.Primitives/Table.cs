@@ -116,8 +116,8 @@ public static partial class Primitive
         // The rows' box scrolls down and across; the rows run down.
         protected override Element MakeBox() => TableGrid<T, TKey, TColumnKey>.MakeBox();
 
-        // The box of the rows has no role: the table's root is the table, which holds the header and the rows.
-        protected override AccessibilityInfo ListInfo() => NoInfo;
+        // The box of the rows is a row group under the table's root, which holds the header and the box (row AX9).
+        protected override AccessibilityInfo ListInfo() => Roles.RowGroup;
 
         // A row is a row of the table, selected or not when the table selects, with no selected state when it selects nothing, and
         // with the name the options give it from its item when they give one; the virtualized list writes its index.
@@ -146,8 +146,6 @@ public static partial class Primitive
 
         // The look of a row is the table's own (MakeLook).
         private static Element NoLook(ListRowLook<T> look) => throw new UnreachableException();
-
-        private static readonly AccessibilityInfo NoInfo = new();
 
         private static readonly AccessibilityInfo SelectableRowInfo = new() { Role = SemanticsRole.Row, States = SemanticsStates.Selectable };
 

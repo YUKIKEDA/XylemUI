@@ -3,7 +3,7 @@ using static XylemUI.Tests.ImageDoubles;
 
 namespace XylemUI.Tests;
 
-// The playing of animated images in a window's image cache (design §5.0.4, "Animations", row IM1's 3c): how a frame follows
+// The playing of animated images in the app's image cache (design §5.0.4, "Animations", row IM1's 3c): how a frame follows
 // another, when the playing stops and goes on, what ends it, what it counts for, and when the decoder goes. The frames are a
 // stand-in's (FakeFrames): frame i is filled with the byte i, which the target records when it takes the upload.
 [Collection(UiThreadGroup.Name)]
@@ -120,8 +120,8 @@ public sealed class ImagePlaybackTests(UiThreadFixture ui)
         });
 
     /// <summary>
-    /// Elements of the same key share one playing and show the same frame; an animation no element draws stops after the frame
-    /// it had asked for, keeps its decoder while the cache holds it, and goes on from that frame when an element shows it again
+    /// Elements of the same key share one playing and show the same frame; an animation no element draws stops, keeps its decoder
+    /// and the frame it had asked for while the cache holds it, and goes on with that frame when an element shows it again
     /// ("Animations in the cache", "When it stops").
     /// </summary>
     /// <remarks>
@@ -134,9 +134,9 @@ public sealed class ImagePlaybackTests(UiThreadFixture ui)
     ///
     /// Expected:
     /// - One decode of the image and one upload a step: frames 0, 1, 2 for two elements, which the playing counts until they are
-    ///   disposed. With no element, the frame asked for
-    ///   before (3) is uploaded once and nothing after it, and the decoder is not disposed. Shown again, the steps upload frames
-    ///   0 and 1 of the next play: the decoder went on from where it stopped, and the image was not decoded again.
+    ///   disposed. With no element, nothing is uploaded, no frame of the window is asked for, and the decoder is not disposed.
+    ///   Shown again, the first draw uploads the frame asked for before (3), and the steps upload frames 0 and 1 of the next play:
+    ///   the decoder went on from where it stopped, and the image was not decoded again.
     /// </remarks>
     [Fact]
     public void AnimationNoElementDraws_Stops_AndGoesOnWhenShownAgain() =>
@@ -165,11 +165,12 @@ public sealed class ImagePlaybackTests(UiThreadFixture ui)
                     Step(scene, posts, 100);
                     Step(scene, posts, 100);
                     Step(scene, posts, 100);
-                    Assert.Equal([0, 1, 2, 3], scene.Target.Uploads);
-                    Assert.Equal((false, 3), (frames.Disposed, frames.Calls));
+                    Assert.Equal([0, 1, 2], scene.Target.Uploads);
+                    Assert.Equal((false, 3, 0), (frames.Disposed, frames.Calls, scene.Tree.MainWindow.Animations.Count));
 
                     _ = scene.Show(source);
                     _ = scene.Draw();
+                    Assert.Equal([0, 1, 2, 3], scene.Target.Uploads);
                     Step(scene, posts, 100);
                     Step(scene, posts, 100);
                     Assert.Equal([0, 1, 2, 3, 0, 1], scene.Target.Uploads);
@@ -245,9 +246,9 @@ public sealed class ImagePlaybackTests(UiThreadFixture ui)
         });
 
     /// <summary>
-    /// An animation in a window that does not show does not advance: the timer that rang puts the playing in the frame clock's
-    /// list once and no other timer is started, and the first frame after the window shows again goes on from its time. A playing
-    /// that is let go while it waits in the list is not advanced by that frame ("When it stops", "The decoder's owner and life").
+    /// An animation in a window that does not show does not advance: once the timer rang, the playing waits outside the frame
+    /// clock's list and no other timer is started, and the first frame after the window shows again goes on from its time. A
+    /// playing that is let go while it waits is not advanced by that frame ("When it stops", "The decoder's owner and life").
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -256,17 +257,17 @@ public sealed class ImagePlaybackTests(UiThreadFixture ui)
     /// Steps:
     /// - First: draw, let the decode arrive, tell the frames the window does not show, and advance the clock by 100 ms; run a
     ///   frame; advance by 1 s. Tell the frames the window shows, run the frame asked for, and step once.
-    /// - Second: as far as the list in a window that does not show; then dispose the element, evict the source, tell the frames
+    /// - Second: as far as the wait in a window that does not show; then dispose the element, evict the source, tell the frames
     ///   the window shows, and run the frame asked for, if any.
     ///
     /// Expected:
-    /// - First: while the window does not show, the playing is in the list, no frame of the window is asked for, no timer is
+    /// - First: while the window does not show, the playing is in no list, no frame of the window is asked for, no timer is
     ///   left, nothing is uploaded, and the decoder is asked once. Showing asks for one frame, which uploads frame 1; frame 2
     ///   follows 100 ms after that frame.
     /// - Second: the decoder is disposed and the list is empty; the frame after the window shows uploads nothing.
     /// </remarks>
     [Fact]
-    public void AnimationInAWindowThatDoesNotShow_WaitsInTheList_UntilTheWindowShows() =>
+    public void AnimationInAWindowThatDoesNotShow_Waits_UntilTheWindowShows() =>
         ui.Invoke(() =>
         {
             var posts = new KeepingContext();
@@ -284,12 +285,12 @@ public sealed class ImagePlaybackTests(UiThreadFixture ui)
                     scene.Frames.SetVisible(false);
                     scene.Scheduler.Requests = 0;
                     scene.Time.Advance(TimeSpan.FromMilliseconds(100));
-                    Assert.Equal((1, 0, 0), (scene.Tree.MainWindow.Animations.Count, scene.Scheduler.Requests, scene.Time.PendingTimers));
+                    Assert.Equal((0, 0, 0), (scene.Tree.MainWindow.Animations.Count, scene.Scheduler.Requests, scene.Time.PendingTimers));
                     scene.Frames.RunFrame();
                     scene.Time.Advance(TimeSpan.FromSeconds(1));
                     posts.Settle();
                     Assert.Equal([0], scene.Target.Uploads);
-                    Assert.Equal((1, 1, 0), (frames.Calls, scene.Tree.MainWindow.Animations.Count, scene.Time.PendingTimers));
+                    Assert.Equal((1, 0, 0), (frames.Calls, scene.Tree.MainWindow.Animations.Count, scene.Time.PendingTimers));
 
                     scene.Frames.SetVisible(true);
                     Assert.Equal(1, scene.Scheduler.Requests);
@@ -319,7 +320,7 @@ public sealed class ImagePlaybackTests(UiThreadFixture ui)
                     posts.Settle();
                     scene.Frames.SetVisible(false);
                     scene.Time.Advance(TimeSpan.FromMilliseconds(100));
-                    Assert.Equal(1, scene.Tree.MainWindow.Animations.Count);
+                    Assert.Equal(0, scene.Tree.MainWindow.Animations.Count);
 
                     Scope.Dispose(shown.Scope);
                     scene.Cache.Evict(source);
@@ -347,7 +348,7 @@ public sealed class ImagePlaybackTests(UiThreadFixture ui)
     ///
     /// Expected:
     /// - Playing, the entry counts 2 x 2 x 4 x 2 + 1,000 + 300 = 1,332 bytes. The steps upload frame 1 and then nothing: the
-    ///   second finds the end, disposes the decoder, and the entry counts 16 bytes; the window's images let go of the buffer the
+    ///   second finds the end, disposes the decoder, and the entry counts 16 bytes; the app's images let go of the buffer the
     ///   frames were uploaded from. Nothing is asked of the clock after it.
     /// </remarks>
     [Fact]

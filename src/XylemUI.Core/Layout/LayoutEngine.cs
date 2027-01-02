@@ -157,10 +157,16 @@ internal static partial class LayoutEngine
     }
 
     /// <summary>
-    /// Lays out the only window of a tree, as the tests, the benchmarks, and the parts that lay their own tree out do.
+    /// Lays out the only window of a tree outside a frame, as the tests, the benchmarks, and the parts that need their places before the
+    /// next frame do. That frame writes what this layout gave the nodes (<see cref="UiWindow.LaidOutOutside"/>).
     /// </summary>
     /// <param name="tree">The tree.</param>
-    public static void RunLayoutPass(UiTree tree) => RunLayoutPass(tree.MainWindow);
+    public static void RunLayoutPass(UiTree tree)
+    {
+        UiWindow window = tree.MainWindow;
+        window.LaidOutOutside |= window.LayoutRoots.Count > 0;
+        RunLayoutPass(window);
+    }
 
     // A layout root's subtree changed, and the layout stopped at the root: the remembered overflow of its ancestors is stale up to
     // the first scroll container above it, which gives its parent only its border box and keeps its own mark (design §3.4.1).

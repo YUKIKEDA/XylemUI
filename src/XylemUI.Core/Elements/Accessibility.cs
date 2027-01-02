@@ -209,6 +209,12 @@ public enum SemanticsRole : byte
 
     /// <summary>A quotation from another source, such as a quote in a document.</summary>
     Blockquote,
+
+    /// <summary>
+    /// The rows of a table, a grid, or a tree grid, apart from its header: the box that holds a table's rows, as ARIA's
+    /// <c>rowgroup</c>. It is not a data grid's group of rows under a header, whose header is a <see cref="Group"/>.
+    /// </summary>
+    RowGroup,
 }
 
 /// <summary>

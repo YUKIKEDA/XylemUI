@@ -18,7 +18,9 @@ internal abstract class Ticking
     internal int Starts { get; set; }
 
     /// <summary>
-    /// Gets or sets the list it was put in last: the node it moves may be gone when it leaves.
+    /// Gets or sets the list it is in, which it leaves through: the node it moves may be gone by then. <see langword="null"/> outside
+    /// every list: a thing that outlives a window that closed, such as the playing of an image the app's cache keeps, does not hold
+    /// the window.
     /// </summary>
     internal AnimationClock? Clock { get; set; }
 
@@ -113,6 +115,7 @@ internal sealed class AnimationClock(UiWindow window)
             return;
         }
 
+        item.Clock = null;
         if (Ticking)
         {
             _running[slot] = null;
@@ -215,7 +218,7 @@ internal sealed class AnimationClock(UiWindow window)
             _reduceMotion = value;
 
             // The animated images stop on the frame they show, or go on from it (design §5.0.4, "When it stops").
-            window.CachedImages.MotionChanged();
+            window.CachedImages.MotionChanged(window);
 
             // From the end, so that one that stops watching here skips none.
             for (int i = _motionWatchers.Count - 1; i >= 0; i--)

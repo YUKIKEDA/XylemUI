@@ -115,6 +115,9 @@ internal static unsafe partial class AccessKit
     /// <summary><c>ACCESSKIT_ROLE_ROW</c>.</summary>
     public const byte RoleRow = 6;
 
+    /// <summary><c>ACCESSKIT_ROLE_ROW_GROUP</c>.</summary>
+    public const byte RoleRowGroup = 23;
+
     /// <summary><c>ACCESSKIT_ROLE_TREE_ITEM</c>.</summary>
     public const byte RoleTreeItem = 9;
 
@@ -308,6 +311,9 @@ internal static unsafe partial class AccessKit
 
     /// <summary><c>ACCESSKIT_TEXT_DIRECTION_LEFT_TO_RIGHT</c>.</summary>
     public const byte TextDirectionLeftToRight = 0;
+
+    /// <summary><c>ACCESSKIT_TEXT_DIRECTION_RIGHT_TO_LEFT</c>.</summary>
+    public const byte TextDirectionRightToLeft = 1;
 
     /// <summary><c>ACCESSKIT_ORIENTATION_HORIZONTAL</c> (accesskit.h line 256); <c>VERTICAL</c> follows.</summary>
     public const byte OrientationHorizontal = 0;

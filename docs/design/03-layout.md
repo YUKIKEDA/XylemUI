@@ -539,7 +539,7 @@ Materialization はノードを生成するのでアリーナ配列の再確保�
     - **交差軸のスクロール（PR #1393）:** 両方の軸がスクロールする箱は、`VirtualOptions.Axis` が仮想化する軸を選ぶ。Axis が無いと `ArgumentException` で、箱がスクロールしない軸を選んでも同じである。Axis が null の時、片方の軸だけがスクロールする箱は今のままである。行の交差軸の大きさは、箱の内容の箱の大きさか、行を内容の大きさで測った値の大きい方である（測る値は layout のキャッシュが持つので、変わらない行は測り直さない）。箱の交差軸のスクロールの範囲は、layout した行（Active と Cached）のうち最も大きい行に、交差軸の padding を足した値である。範囲は作った行で変わるので、行の大きさが違う一覧では、縦にスクロールすると、行の出入りで横の範囲が動く。これは決めたとおりの振る舞いである。範囲を一覧の全部の行から出すには、作っていない行まで測ることになり、仮想化の意味が無くなる。横のスクロールは変換だけで、layout は走らない
     - **列の仮想化（PR #1393）:** `VirtualColumns` と `VirtualCells` で入れた。形は §13.1「一覧とデータの組」の「列の仮想化の Core の形」にある
 - **行の並べ方（`LayoutAlgorithm.Virtual`）:** 箱は Block と Flex のほかの、新しい並べ方を持つ。行の交差軸の大きさは、箱の内容の箱の幅（横の並びなら高さ）にする。スクロールの軸の大きさは、行の内容で決まる。行が自分に書いた最小と最大は、両方の軸で効かせ、最小が最大に勝つ（2026-12-23 にオーナーが決定。記録は下の PR）。CSS のブロックの子が、伸ばした幅を自分の min と max に収めるのと同じである。% は、交差軸では内容の箱の幅を元にし、スクロールの軸では元が無いので効かない。`min-content` などの言葉は、ブロックの子と同じく行を測って解く。内容の箱より狭い行は、始まりの端に置く（margin の `auto` は、今のとおり 0 として読む）。固定の長さ（`FixedExtent`）の一覧では、行の位置は長さのとおりのままで、行はその場所の始まりに、自分の min と max に収めた高さで置く。最小が長さより大きい行は、次の行に重なってはみ出す。CSS のグリッドの、固定の高さのトラックの項目と同じである。決める前は、Box と縦の Flex の行は自分の幅の min と max を効かせ、横の Flex の行は効かせず、固定の長さの一覧は高さの min と max をどの行でも効かせなかった。行の margin は、その行の大きさに含める。行と行の間は、箱の `.Gap()` のその軸の値、箱の padding は並びの前後の余白である。スクロールできる範囲は、padding と、行の大きさの和と、間の和である。grow・shrink・wrap・justify は使わない。Flutter の `SliverList` は、交差軸を固定した制約で子を layout する（`rendering/sliver_list.dart` 56 行目、`rendering/sliver.dart` 492〜500 行目）。Avalonia は交差軸に伸ばし（`VirtualizingStackPanel.cs` 268〜270 行目）、GPUI は一覧の幅で layout する（`list.rs` 1268〜1270 行目）
-- **大きさのキャッシュ:** 行を layout したら、その大きさをキーごとに覚え、番号の順の累積の和（Fenwick 木）を作り直す。累積の和は、位置から番号を引くのと、番号から位置を引くのに使う。まだ測っていない行は、`EstimatedExtent` か、null なら測った行の大きさの平均で見積もる。Flutter は、作った行の平均に残りの数を掛ける（`widgets/sliver.dart` 1129〜1143 行目）。Avalonia も実測の平均を使い、最初の値は 25 画素である（`VirtualizingStackPanel.cs` 73 行目、806〜833 行目）。`FixedExtent` を渡した箱は、行を測らずに、位置を割り算で求める。Flutter の `itemExtent`（`rendering/sliver_fixed_extent_list.dart` 114〜123 行目）と GPUI の `uniform_list`（`gpui/src/elements/uniform_list.rs` 473〜483 行目）と同じである。項目が変わったときは、残ったキーの大きさを使い、消えたキーの大きさを捨てて、累積の和を作り直す。`ListSignal` で渡した並び（下の「並びの一部の差し替え」、行 P02e3）では、累積の和を要約を持つ B+ 木に持ち、差し替えた範囲だけを直す
+- **大きさのキャッシュ:** 行を layout したら、その大きさをキーごとに覚え、番号の順の累積の和（Fenwick 木）を作り直す。累積の和は、位置から番号を引くのと、番号から位置を引くのに使う。まだ測っていない行は、`EstimatedExtent` か、null なら測った行の大きさの平均で見積もる。長さの限りが無い一覧では、始めが見えていない間、この平均を止める（下の「長さの限りが無い場所の一覧」の「見積もりの平均を止める時」）。Flutter は、作った行の平均に残りの数を掛ける（`widgets/sliver.dart` 1129〜1143 行目）。Avalonia も実測の平均を使い、最初の値は 25 画素である（`VirtualizingStackPanel.cs` 73 行目、806〜833 行目）。`FixedExtent` を渡した箱は、行を測らずに、位置を割り算で求める。Flutter の `itemExtent`（`rendering/sliver_fixed_extent_list.dart` 114〜123 行目）と GPUI の `uniform_list`（`gpui/src/elements/uniform_list.rs` 473〜483 行目）と同じである。項目が変わったときは、残ったキーの大きさを使い、消えたキーの大きさを捨てて、累積の和を作り直す。`ListSignal` で渡した並び（下の「並びの一部の差し替え」、行 P02e3）では、累積の和を要約を持つ B+ 木に持ち、差し替えた範囲だけを直す
 - **スクロールの基準:** 位置は（最初に見える行のキー, その行の始めからのずれ）で持つ。上の行の大きさが見積もりから実測に変わっても、基準の行は画面の同じ位置に残る。`ScrollState.Offset`（画素）は、基準の行の累積の位置にずれを足した値で、layout の後の batch で書く（§3.4.1「layout が出す値を Signal に書く時」）。基準の行より上に見積もりの行が残っているうちは、この値も見積もりを含む。ホイールと `ScrollTo` が位置を画素で変えたときは、累積の和から基準を引き直す。GPUI は位置を（項目の番号, 項目の中のずれ）で持つ（`list.rs` 1430〜1438 行目）。Avalonia は、配置の後に基準の項目が動いた分だけ `Offset` を足す（`Presenters/ScrollContentPresenter.cs` 467〜525 行目）。Flutter には基準が無く、上の項目の見積もりの誤差は、`scrollOffsetCorrection` で位置を直して吸収する（`rendering/sliver_list.dart` 145〜162 行目）
   - **行の長さが 1 つも分からない間の位置（最初の layout の前。`EstimatedExtent` も `FixedExtent` も無い一覧）:** `ScrollToIndex` は、その行を最初に作って測り、測った後の長さで置き直す。`ScrollTo` の位置は、先頭の行を測るまで画素のまま持ち、測った後の長さでその位置の行を基準にする。見積もりを 0 として位置から行を引くと、どの位置も最後の行になる（[PR #1875](https://github.com/YUKIKEDA/XylemUI/pull/1875) のレビューの B2 で見つけた）
 - **基準の行が消えたとき:** 項目の変化で基準の行のキーが消えたら、消える前の番号に今ある行を、ずれ 0 で基準にする。番号が末尾を越えたら、最後の行にする。項目を全部入れ替えて、残るキーが 1 つも無いときも同じである。GPUI は、基準が入れ替えた範囲の中なら、範囲の始めにずれ 0 で移す（`list.rs` 537〜548 行目）
@@ -549,7 +549,19 @@ Materialization はノードを生成するのでアリーナ配列の再確保�
   - **pass が箱の大きさに使った内容の長さが、行を測った後の内容の長さと違う（Issue #1188 の項目 5a）:** 箱のスクロールの軸の大きさが内容で決まる時（長さが `Auto` の箱、列の中で flex の基準の大きさを内容で測られる箱など）、layout は、見積もりを含む内容の長さを箱の大きさに使う（`LayoutEngine.Virtual.cs` の `ComputeVirtual`）。測った行が見積もりより大きくても小さくても、その pass が使ったのは測る前の値である。そこで、pass が箱の大きさに内容の長さを使った箱ごとに、箱の layout が、行を測る前と測った後の内容の長さを比べる。2 つは同じ実行の中で、同じ gap と同じ横の大きさで取るので、違いは行を測ったことだけから来る。測るだけの実行で読んだ値とは比べない。箱の長さを知らない実行は、% の gap を 0 とするので、その値と比べると、内容の長さが箱の長さに依る一覧（% の gap、`FillsViewport`、タイル）で、いつまでも一致しない（PR #1724 のレビュー。% の gap の一覧は、毎フレーム 32 回の上限まで繰り返した）。違えば、箱の大きさが変わったとして親へ伝え（`IntrinsicSizeChanged`、§2.10）、親の layout の境界から並べ直す。比べるのは内容の長さどうしで、箱の長さとは比べない。flex で縮んだ箱は、箱の長さが内容の長さといつも違うが、内容の長さは行を測り終えれば変わらないので、繰り返しは止まる。スタイルが固定の長さを与える箱は、pass が内容の長さを使わないので、比べない。2026-12-23 より前は、最後の回で行を作らなければ繰り返しが終わり、列の中で、3 行が 40 ずつで見積もりが 20 の箱は、120 でなく 80 のままだった
   - **終わり方:** 1 つのフレームの中の 2 回目以降の Materialization は、行を足すだけで、範囲の外の行を外さない（外すのは次のフレームの 1 回目）。内部の選択（アプリから見える違いは無い）。オーナーに聞いた決定ではない。行を layout の外で作るので（下の「layout の外で作る理由」）、回ごとに外すと、外した行を次の回でまた作ることがあり、繰り返しが止まる保証が無くなるからである。Flutter 3.47.8 は 1 回の layout の中で範囲の外の子を捨て（`rendering/sliver_list.dart` 296 行目の `collectGarbage`）、Avalonia 12.1.4 も Measure のたびに範囲の前と後の入れ物を回収する（`VirtualizingStackPanel.cs` 967 行目と 1004 行目）が、どちらも layout の中で行を作る。作った行は回ごとに減らないので、行の数は項目の数で止まる。測った行の大きさは、内容が変わらない限り同じなので、新しい行を作らない回の後は内容の長さも変わらず、2 つ目の条件も止まる。回数の上限は 2026-12-23 より前と同じ、1 回目の pass の後に 32 回である（`WindowFrames.cs` の `MaxMaterializationRounds`）。範囲を伸ばす行の数は、1 回目が 1 行で回ごとに 2 倍になり、2^20 行で止まる（`VirtualBlock.cs` の `Wanted`）。32 回で伸ばせるのは合わせて 13,631,487 行である。この文は 2026-12-23 より前は「項目の数を上限とする」と書いていたが、実装は 32 回だった。上限に達して残った差は、次のフレームで直す
   - **見積もりが合う一覧の費用:** 2 つ目の条件は、pass の後に、内容の長さの 2 つの値を箱ごとに 1 回比べるだけである。見積もりが合っていれば、行を測っても内容の長さは変わらないので、足す pass は無い
-  - **作る行の数:** 上限（`MaxHeight` など）を持つ箱では、見える長さが上限を超えないので、作る範囲は上限と前後の `CacheExtent` の中だけである。見積もりが小さすぎても、1 万行の一覧の全部の行は作らない。作るのは、測る前は（上限 + 2 × `CacheExtent`）÷ 見積もりの数まで、測った後は実際にその長さに入る数までである。上限も長さも持たない箱を、長さの決まらない親（スクロールする列の中など）に置くと、箱は全部の行の長さになり、全部の行を作る（決定。2026-12-23 にオーナーが推奨のとおりに決定、[PR #1724](https://github.com/YUKIKEDA/XylemUI/pull/1724) に記録。見える範囲だけを作る Avalonia の形は `docs/design-decisions.md` の「長さの限りが無い場所の一覧」で退けた）。Flutter の `shrinkWrap` の viewport も、使える長さに上限が無ければ全部の子を layout し、子の長さの和を自分の長さにする（Flutter 3.47.8 の `rendering/viewport.dart` の `RenderShrinkWrappingViewport`。`performLayout` は 2085 行目からで、2105 行目で使える長さの上限を子に渡し、2117 行目で子の長さの和を自分の長さにする。`_attemptLayout` は 2136 行目からで、2156 行目のコメントのとおり、長さに上限が無ければ全部を作る。2185 行目で子の長さを足す）。仮想化を効かせるには、限りの無い場所に置く一覧の箱に、長さか上限を書く
+  - **作る行の数:** 上限（`MaxHeight` など）を持つ箱では、見える長さが上限を超えないので、作る範囲は上限と前後の `CacheExtent` の中だけである。見積もりが小さすぎても、1 万行の一覧の全部の行は作らない。作るのは、測る前は（上限 + 2 × `CacheExtent`）÷ 見積もりの数まで、測った後は実際にその長さに入る数までである。上限も長さも持たない箱の行の作り方は、次の「長さの限りが無い場所の一覧」のとおり
+  - **長さの限りが無い場所の一覧（決定。2027-01-02 にオーナーが推奨の案を選んで決定、[Issue #2400 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/2400#issuecomment-8297414414)。2026-12-23 の「全部の行を作る」（PR #1724）を置き換える。採らなかった形は `docs/design-decisions.md` の同じ名前の節）:** 長さも上限も持たない箱を、長さの決まらない親（スクロールする列の中など）に置くと、箱は全部の行の長さになり、作る行は、周りの箱を通して見える範囲と、その前後の `CacheExtent` だけである。周りの箱が一覧に代わってスクロールする。
+    - 見える範囲（内部の選択）: 箱から描画の根まで親をたどり、子を切り取る親の内側をすべて重ねて残る範囲である。親のスクロールの位置、変形、上の端に残る行のずれも入れる。上に重なって隠す物は数えない。Avalonia 12.1.4 の `EffectiveViewport` も、切り取る親をすべて重ねる（`LayoutManager.cs` 398〜438 行目）。WinUI は、スクロールする親だけを重ねる（`uielement.cpp` 4774 行目、`UIElementLayout.cpp` 14 行目）
+    - 対象: layout が長さを中身から取り、その長さが行の合計と同じ箱だけである。長さや上限を書いた箱と、外側の箱に長さを限られた箱（長さか上限のある箱の中で、伸ばされる箱と、中身より短く縮める箱。間にほかの箱があってもよい。広がるだけで縮まない箱は、行が増えると中身の長さになるので、限られていない）は、自分でスクロールする。行が箱より短い間も同じである。限られているかは、今の行の合計でなく、箱から外へたどった style で決める（`UiTree.IsLengthGiven`）。合計で決めると、行が増えて上限を超えた時に、末尾への追従が途中で外れる（PR #2481 のレビュー）。対象の一覧が無い窓では、親をたどらない
+    - 箱の長さ: 測った行の長さと、残りの行の見積もりの和である。見積もりが実際と違っても、見えている物は動かない（導いた。上の、基準の行でスクロールの位置を保つ決まりと同じ）。測って長さが変わった分だけ、同じフレームの描く前に、周りの箱のスクロールの位置を動かす。基準は、見える範囲の始めの行で、一覧が全部上へ過ぎた後は一覧の終わりである。一覧の始めが見えている時は動かさない。アプリが周りの部品を変えて動いた分は、補わない
+    - 見積もりの平均を止める時（内部の選択）: `EstimatedExtent` が無い一覧の見積もりは、測った行の平均である（上の「大きさのキャッシュ」）。一覧の始めが見えていない間は、この平均を止め、始めが見えたら測った行の平均に戻す。止めないと、1 行測るたびに、上にある測っていない行の全部が平均の変わった分だけ動き、横に並ぶ一覧が大きくずれる（2,000 行の試しで、1 フレームに 206 画素）
+    - 1 つの箱に一覧が並ぶ時（内部の選択）: 基準は 1 つで、見えている始めが最も上の一覧である。同じ高さなら先に作った方である（Avalonia も、左上に最も近い物を 1 つ選ぶ。`ScrollContentPresenter.cs` 910〜950 行目）。横に並ぶもう片方は、上へスクロールして初めて測る行の長さが見積もりと違う分だけ、ずれて見えうる
+    - 初めのフレーム: 1 行を測り、周りの位置が決まってから、下の「作る行の数」の繰り返しで見える分を足す。描く前に終わる
+    - 番号による移動（導いた）: `ScrollToIndex`・`ScrollToEnd`・`FocusIndex` と、矢印と PageUp・PageDown のキーは、周りの箱を動かして行を見せる。PageUp と PageDown の幅は、周りの箱の見える長さである。まだ測っていない行へ動かすフレームは、その行を基準にする。前に作る行が見積もりよりずっと長くても、目標の行は範囲の外へ出ない（内部の選択）。一覧の `Scroll` の位置は 0 のままで、`VisibleRange` は本当に見えている行である
+    - 上の端に残る見出し（決定。[Issue #2400 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/2400#issuecomment-8297688028)）: 見える範囲の上の端に残す。一覧の終わりが来ると、次の見出しと同じように押し出す（導いた）
+    - `FollowEnd`（決定。同じコメント）: 一覧の終わりが見えている間は、周りの箱も動かして付いていく。少しでも上へスクロールすると止まり、終わりが見える所まで下へスクロールすると、また付いていく。動かす量（導いた）は、周りの箱が一番下にあれば一番下のまま、途中にあれば、一覧の終わりが見える分だけである。初めに出した時は、一覧の終わりが見えていれば付いていき、見えていなければ周りの箱は動かさない（導いた）
+    - 慣性のスクロール（内部の選択）: 補正した分を、進行中の慣性の位置にも足す。長さのある一覧も同じである
+    - 範囲を出た行は、長さのある一覧と同じく外され、行の中だけの状態は消える（下の「範囲の外へ出た行」）
   - **layout の外で作る理由:** 比べた 3 つは、どれも layout の中で行を作る（Flutter の `RenderSliverList.performLayout`、`rendering/sliver_list.dart` 46 行目。Avalonia の `MeasureOverride`、`VirtualizingStackPanel.cs` 188 行目。GPUI の `layout_items`、`list.rs` 1027 行目）。XylemUI は §2.10 の順と §2.5 の `ref` の寿命規則を守るため、layout の外で作り、繰り返す。位置の変化が作った範囲の中にとどまる間は、Materialization の段は何もしない。スクロールは §3.4.1 のとおり `TransformProp` だけで、作る行が変わらないフレームは割り当て 0 である
 - **範囲の外へ出た行:** `CacheExtent` の外へ出た行（Released）は、行の Scope ごと捨てる。入れ物は使い回さない。次の 3 つの行は、範囲の外でも捨てずに持ち、layout も描画もヒットもさせない（Flutter の `keepAlive` の行と同じ。`rendering/sliver_multi_box_adaptor.dart` 373〜387 行目・418〜421 行目）。
   - フォーカスを持つノードを含む行。Avalonia はフォーカスのある入れ物を残し（`VirtualizingStackPanel.cs` 1151〜1155 行目）、Flutter の TextField はフォーカスがある間だけ自分を残す（`widgets/editable_text.dart` 2638 行目）。GPUI は `splice_focusable` で渡したフォーカスの項目を描き続ける（`list.rs` 507〜510 行目）
@@ -1016,7 +1028,7 @@ public sealed class VirtualListState
 - **描く順と切る範囲:** `overflow` が `Visible` でない箱は、自分の影・背景と枠線・ヒット領域・描く関数・文字の後、子の前に、子を padding の箱（枠線の内側）で切る（`PushClip`）。角丸の箱は、枠線の内側の角丸（外の半径から枠線の幅を引いた値）で切る。CSS と同じである。スクロールする箱は、その中で子を −offset 平行移動する（平行移動だけなので状態を作らない、§5.0）。自分の箱とヒット領域は動かない。ヒットテストは、今のクリップと平行移動の中に書いたヒット領域をそのまま使う（§5.0「ヒット領域と `DrawingContext`」）。スクロールする箱は、ハンドラが無くても自分のヒット領域を書く。子の無い所の上でも、ホイールが箱に当たる
 - **状態の置き場所:** `ScrollState` は、`UiTree` がノードから引く表に持つ。`UiNode` には置かない。スクロールする箱は木の中の少数で、ほかのノードに欄を持たせない。ノードを解放すると、表から外して状態を切り離す。`LayoutStyle` は `OverflowX`・`OverflowY`・`ScrollbarWidth` で 216 バイトから 224 バイトになり、`UiNode` は 568 バイトから 576 バイトになった。`ScrollbarWidth` を `Half` にしても、詰め物で 224 バイトのままだった
 - **範囲に収める時:** 位置は `[0, max(0, 内容 − 見える大きさ)]` に収める。ホイールで変えたときと、layout の pass のたび（内容が縮んだとき）の両方で収める。Avalonia は `CoerceOffset` で、`Extent` か `Viewport` が変わるたびに収め直す（`Avalonia.Controls/ScrollViewer.cs` 699〜720・779〜786 行目）。Flutter は `applyContentDimensions` から `correctForNewDimensions` で直す（`widgets/scroll_position.dart` 642〜700 行目）。GPUI は次の prepaint で収める（`div.rs` 2474〜2489 行目）。範囲の無い状態（付けていないか、ノードの最初の layout の前）の `ScrollTo` は、0 以上にだけ収めて持ち越し、最初に書く範囲に収める。アプリは、根の関数の中で一覧の始めの位置を決められる。GPUI の `ScrollHandle` も、位置を次の prepaint まで持つ。Flutter の `ScrollController` は `initialScrollOffset` を持ち、位置を作るときに渡す（`widgets/scroll_controller.dart` 75〜94・310 行目）
-- **layout が出す値を Signal に書く時:** `ScrollState.MaxOffset` と `Viewport` は、layout の pass の後、描画の段の前に、1 つの batch で書く。layout の中で書くと、Effect が layout の中で走って木を変える。等しい値は書かない。layout の済んだノードに状態を付けたときは、その場で書く。位置の変化は layout の pass を流さないので、ホイールが状態の無い箱に付けた状態は、そうしないと範囲が 0 のままで、次のホイールが位置を 0 に戻した（PR #348 のレビュー）。Avalonia の `ScrollChanged` は `LayoutUpdated` から出る（`ScrollViewer.cs` 190・881 行目）。Flutter の `ScrollMetricsNotification` も layout の後に出る
+- **layout が出す値を Signal に書く時:** `ScrollState.MaxOffset` と `Viewport` は、layout の pass の後、描画の段の前に、1 つの batch で書く。layout の中で書くと、Effect が layout の中で走って木を変える。等しい値は書かない。部品が自分の位置を知るためにフレームの外で layout を走らせた時（`LayoutEngine.RunLayoutPass(tree)`）は、次のフレームが、自分で layout した時と同じように書いて描く。前はこのフレームが書かず、できたばかりの入力欄の見える幅が 0 のままで、キャレットを見せるスクロールが、打った字を欄の外へ出した（Issue #2569）。layout の済んだノードに状態を付けたときは、その場で書く。位置の変化は layout の pass を流さないので、ホイールが状態の無い箱に付けた状態は、そうしないと範囲が 0 のままで、次のホイールが位置を 0 に戻した（PR #348 のレビュー）。Avalonia の `ScrollChanged` は `LayoutUpdated` から出る（`ScrollViewer.cs` 190・881 行目）。Flutter の `ScrollMetricsNotification` も layout の後に出る
   - **ノードの大きさ（行 B5 の Grill の Q19 で決定、[Issue #1258 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1258#issuecomment-7646743950)）:** `LayoutSizeState.Size`（§13.1「ナビゲーションの組」の型）も、同じ batch で書く。値は付けたノードの border box の大きさ（論理画素）で、等しい値は書かない。形は `ScrollState` と同じ付ける状態で、状態はノードより先に作れ、別のノードへ付け替えると前のノードから外れる（`src/XylemUI.Core/Elements/ScrollState.cs` 10〜12・98〜102 行目、`UiTree.SetScrollState`）。layout の済んだノードに付けたときは、その場で書く。状態は `UiTree` がノードから引く別の表に持ち（`_scrollStates`、`UiTree.cs` 200 行目と同じ形）、付けたノードだけが費用を払う。WinUI の NavigationView は自分の `SizeChanged` で幅を読み（`controls/dev/NavigationView/NavigationView.cpp` 200・1550〜1554 行目、`3f2cbed9`）、Avalonia の `Bounds` は arrange の中で `SetAndRaise` で知らせる（`Avalonia.Base/Visual.cs` 40〜41・185 行目、12.1.4）
   - **隠したノードの大きさ（行 B5 の実装の 1 つ目の問い A で決定、[Issue #1258 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1258#issuecomment-7650786893)）:** `Hidden` の部分木で layout から外れたノードには書かず、最後の大きさを残す。`ScrollState` の範囲と同じく、layout の済んだノードにだけ書く。Avalonia 12.1.4 も、見える時だけ `Bounds` を書く（`src/Avalonia.Base/Layout/Layoutable.cs` 669〜671・751 行目の `ArrangeCore`）。0 × 0 を書く形では、隠したタブの中の NavigationView が、隠すたびに細い形に替わってペインが閉じる（§13.1 は幅 0 を細い形として扱う）
   - **使い所（Q19 で決定）:** この口は、layout の結果を見て木の形を変える時だけに使う（NavigationView のモードで、帯から Drawer へ変わる）。収まる数や折り返しのように layout の中で決められることには使わない。収まらない子を隠すのは §13.1「ナビゲーションの組」の「Overflow の仕組み」で、同じ layout のパスで決める。大きさを `Computed` で区分に変えれば、区分をまたぐまで下流は動かない
@@ -1234,3 +1246,113 @@ public readonly record struct IconGlyph { public bool MatchDirection { get; init
 - 部品ごとに、キー、位置、ドラッグを右から左で確かめる。`Fluent.ChatBubble` では、行の始めの 5 分の 1 の空きが右に、吹き出しが左に来ることを確かめる（§13.1「チャットの見本と吹き出し」）
 - 今の動きを確かめているテスト（`TableTests.RightToLeft_KeepsTheHeaderAndItsGrips_LeftToRight`、`VirtualListTests` の `Spans_RightToLeft_CountTheStartsFromTheStripsLeft`）は、ロケールをアラビア語にして作るので、P03b9 の 2 つ目までそのまま通る。そこで、この節の形に書き直す
 - Fluent の見本の絵を、ライト、ダーク、ハイコントラストで撮り、1 枚ずつ見る
+
+### 3.6 縦書きの配置（行 P03c、Issue #2487）
+
+日本語の縦書きの画面で、行を上から下へ組み、行を右から左（または左から右）へ送る。この節は配置を扱い、文字の組み方は §4.16 が扱う。ほかの節の「行 P03c」は、この 2 つの節を指す。
+
+オーナーの答えは 3 つの記録にある: [1 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2487#issuecomment-8303187176)、[2 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2487#issuecomment-8303293198)、[3 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2487#issuecomment-8303404447)。比べる相手は CSS Writing Modes Level 4（CR 2019-07-30）である。WinUI、Flutter、Avalonia、GPUI には縦書きが無い。WinUI の `TextBlock` は読む向きを左から右と右から左にしか設定しない（microsoft-ui-xaml の `dxaml/xcp/core/text/TextBlock.cpp` 1454〜1490 行目）。SkParagraph の向きは `kRtl` と `kLtr` だけである（skia の `modules/skparagraph/include/DartTypes.h` 61〜64 行目）。Avalonia の `FlowDirection` も `LeftToRight` と `RightToLeft` だけである（`src/Avalonia.Base/Media/FlowDirection.cs`）。DirectWrite と Pango は文の中だけを縦に組む。
+
+```csharp
+// 書字の向き。§8.3 の 3 つの値で、名前は CSS の writing-mode から（2 巡目）
+public enum WritingMode : byte { HorizontalTb, VerticalRl, VerticalLr }
+
+// どの要素にも付けられる。中の要素が受け継ぐ。null は、外側の向きに従う形へ戻す（Direction と同じ、§3.5）
+public static Element WritingMode(this Element e, WritingMode? value);
+
+// 要素の今の書字の向き。変わると知らせる（DirectionOf と同じ、§3.5）
+public static IReadOnlySignal<WritingMode> WritingModeOf(this Element e);
+
+// 横書きでも縦書きでも同じ意味になる大きさと余白（2 巡目）。引数の順は、Padding の (left, top, right, bottom) を行の向きに読み替えた順
+public static Element InlineSize(this Element e, float size);
+public static Element BlockSize(this Element e, float size);
+public static Element PaddingLogical(this Element e, float inlineStart, float blockStart, float inlineEnd, float blockEnd);
+public static Element MarginLogical(this Element e, float inlineStart, float blockStart, float inlineEnd, float blockEnd);
+```
+
+アプリは、今ある関数と合わせて次のように書く。
+
+```csharp
+Column(
+        Text("吾輩は猫である。名前はまだ無い。").FontSize(18),
+        Text(static (ref NodeTextWriter t) =>
+        {
+            t.Write("令和");
+            using (t.CombineUpright())
+            {
+                t.Write("7");
+            }
+
+            t.Write("年");
+        }),
+        Row(Button("前へ", Prev), Button("次へ", Next)).WritingMode(WritingMode.HorizontalTb))
+    .WritingMode(WritingMode.VerticalRl)
+    .Language(TextLanguage.FromTag("ja"))
+    .PaddingLogical(16, 24, 16, 24)
+```
+
+**縦書きにできる部品（決定、1 巡目）**
+
+- 並べる箱（Flex、Block、Grid）、文字の葉、入力欄（`TextBox` と、書式付きの文章を編集する部品）である
+- ほかの部品（ボタン、メニュー、一覧、表、予定表など）は、縦書きの親の中でも横書きで組む。縦書きの親の中の横書きの部品は、CSS の直交する流れ（orthogonal flow）になる（下の「直交する流れ」）
+- 導いた: 部品の中の向きは、部品が自分で `.WritingMode(WritingMode.HorizontalTb)` を書いて決める。アプリが縦書きの親を置いても、部品の見た目は変わらない
+
+**並び（導いた: §8.3 の「Flex/Blockのmain/cross軸入れ替え」と CSS）**
+
+- §8.3 は「Flex/Blockのmain/cross軸入れ替えロジックは水平レイアウト確立後に着手」と書く。入れ替える軸は、CSS と同じく行の向き（inline）とその直交の向き（block）である。CSS Flexbox の `row` は行の向きに並ぶ（CSS Flexbox 1 §5.1 の `row`: 「The flex container’s main axis has the same orientation as the inline axis of the current writing mode.」）
+- `Row` は行の向きに並ぶ。縦書きのページでは上から下である。`Column` は送りの向きに並ぶ。`VerticalRl` では右から左、`VerticalLr` では左から右である
+- Block の子は送りの向きに積む。`VerticalRl` では右の端から左へ積む
+- Grid の列は行の向き、行は送りの向きになる。線の番号は、列が上から、行が `VerticalRl` では右から数える。直交する流れの subgrid は、トラックを測る順が入れ子のグリッドと逆になる（CSS Grid 2 §12.1 の注、§3.3「P02f2 で入れる形」）
+- `Start`・`End` などの揃えは、その軸の始まりと終わりの端である。`Direction.Rtl` は行の向きを逆にする。縦書きで `Rtl` の行は下から上へ並ぶ（CSS Writing Modes 4 §2.1 の `direction`）
+
+**大きさと余白（導いた: CSS Writing Modes 4 §7.2）**
+
+- `Width`・`Height`・`MinWidth` などは、縦書きでも画面の横と縦のままである。CSS も「The height properties (height, min-height, and max-height) refer to the physical height」と書く
+- `Padding(left, top, right, bottom)` と `Margin` の 4 辺も画面の辺のままである。`PaddingDirectional`（§3.5）の始まりと終わりも、縦書きの中でも画面の横の 2 辺を `Direction` で読んだ物のままで、行の向きには従わない。行の向きで書くのは `PaddingLogical` と `MarginLogical` だけである。縦書きで `PaddingLogical` の `inlineStart` は上、`blockStart` は `VerticalRl` では右である
+- `InlineSize` と `BlockSize` は、行の向きと送りの向きの大きさである。縦書きでは `InlineSize` が高さ、`BlockSize` が幅になる。`Width` と `InlineSize` の両方を呼ぶと、後に呼んだ方が、その軸の値を書く（§3.5 の `Padding` と `PaddingDirectional` と同じ）
+- `%` の余白は、CSS と同じく、包む箱の行の向きの大きさに対して解く（CSS Writing Modes 4 §7.2）
+
+**直交する流れ（導いた: CSS Writing Modes 4 §7.3）**
+
+- 縦書きの親の中の横書きの子（またはその逆）は、子の行の向きが親の送りの向きになる。子の行の向きの大きさが決まっていない時は、CSS §7.3.1 の代わりの大きさで組む。包む箱の内側の最大の大きさ（最小で下を切る）、一番近いスクロールする箱の内側の大きさ、窓の大きさのうち、一番小さい物である
+- 大きさを何も書かない横書きのボタンは、この大きさの中で自分の内容の幅になる。並べ直しと測るだけの実行（§3.2）は、この大きさを空きとして渡す
+
+**スクロール（決定、2 巡目）**
+
+- 縦書きの長いページは横にスクロールする。`VerticalRl` の横の位置は、右から左の配置と同じく右の端が 0 である（§3.5「横のスクロール」）
+- 横にだけスクロールする箱の上で、Shift の無い縦のホイールを回すと、文の先へ進む。下へ回すと、`VerticalRl` では左へ、`VerticalLr` では右へ動く。FlipView の縦のホイール（§3.4.1「横の FlipView への縦のホイール」）と同じ内部の口で受ける。Shift を押した縦のホイールは今のまま横に動く
+- Gecko も、縦書きの中の縦のホイールを、`vertical-rl` では下へ回すと左へ動かす（Mozilla の bug 1358017「autodir」）。Chromium と WebKit は、横にだけスクロールする箱に縦のホイールを渡さない（二次の情報で、ソースは読めていない）
+- キーのスクロール（§7「キーボードでのスクロール」）は、画面の向きのままである。←は左へ、→は右へ動く。PageUp と PageDown、Home と End は、縦が無く横が `Scroll` の時は横に働く（今の決まり）。導いた: `VerticalRl` では、Home は右の端（文の始まり）、End は左の端へ動く
+
+**木の中の持ち方（導いた: §3.5 と同じ形）**
+
+- 自分の書字の向きを持つのは、`.WritingMode` で値を書いたノードだけである。木の側の表に持つ
+- 解いた向きは、右から左の向きのビット（§3.5）と同じく、ノードごとの `LayoutStyle` に書く。値は 3 つなので 2 ビット要る。作り手の選択: `LayoutStyle` の大きさを変えずに空きのビットに収められるかは、P03c4 で `Unsafe.SizeOf` を読んで確かめる。収まらない時は、大きくなる分を測って PR に書く
+- 向きが変わったノードだけに、並べ直しと描き直しの印を付ける。測った大きさのキャッシュ（§3.2）の鍵に、向きのビットを入れる
+
+**実装の分け方**
+
+ロードマップの行 P03c1〜P03c7 である。設計の PR は数に入れない。
+
+| 行 | 入れる物 | 先に要る物 |
+| --- | --- | --- |
+| P03c1 | UAX #50 の表、縦の整形（TTB、`vert`、縦の寸法と無い時の代わり、寝かせる run） | — |
+| P03c2 | 文字の葉の縦の行: 折り返し、並べ方、寝かせた字形の描画、測る大きさの入れ替え、`vhal` の約物の空き、「、」「。」の右上への移し | P03c1 |
+| P03c3 | `TextOrientation`（`Mixed`・`Upright`・`Sideways`）と縦中横（範囲と自動） | P03c2 |
+| P03c4 | 配置: `WritingMode` の持ち方、Flex と Block の軸、直交する流れ、`InlineSize` などの 4 つの口、スクロールとホイール | P03c2、P03b3 |
+| P03c5 | Grid と subgrid の縦書き | P03c4、行 P02f2 |
+| P03c6 | 編集: キャレット、選択、当たり判定、キー、IME（TSF）、UIA、下線の側 | P03c3、P03c4 |
+| P03c7 | 公開と Gallery の縦書きのページ、NVDA と Narrator の確かめ | ほかの全部 |
+
+**途中の段: P03c7 まで、アプリには縦書きが見えない（導いた: `.cursor/rules/design-docs.mdc` の分けた設計の規則、`.cursor/rules/scope.mdc`）**
+
+- 今は縦書きの部分的な対応が無い。どの段でも、今ある画面は変わらない。残す経路も、消す経路も無い
+- `WritingMode`、`.WritingMode`、`WritingModeOf`、`TextOrientation`、`CombineDigits`、`CombineUpright`、`InlineSize`、`BlockSize`、`PaddingLogical`、`MarginLogical` は、P03c7 まで internal にする。使うのはテストだけである。P03c7 で一度に公開する
+- 導いた: `InlineSize` などの 4 つの口は、横書きだけでも意味を持つが、縦書きと同じ PR で公開する。横書きだけの段で公開すると、縦書きの入った時に `PaddingDirectional` との違いを後から説明することになる
+
+**確かめ方**
+
+- 縦書きを使わない画面で、並べ直しと描画の時間と割り当てが、main のばらつきの中にあることを、P03c2 と P03c4 で N100 で測る
+- 同じ木を横書きと縦書きで組み、縦書きの配置が、横書きの配置を 90 度回して行の送りを入れ替えた物になることを、Flex・Block・Grid と直交する流れで確かめる
+- 実行中に向きを替えると、初めからその向きで作った時と同じ配置になることを確かめる
+- 縦書きのページの絵を、ライト、ダーク、ハイコントラストで撮り、1 枚ずつ見る

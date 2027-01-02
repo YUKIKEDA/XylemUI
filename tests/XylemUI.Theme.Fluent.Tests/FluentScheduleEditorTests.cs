@@ -564,6 +564,111 @@ public sealed class FluentScheduleEditorTests
     }
 
     /// <summary>
+    /// A schedule with resources lets any of them be chosen in the order the app gives them, and keeps the keys of others; one with
+    /// none has no choice, and the appointment keeps its own.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A of Bob and of x, a key the app does not give; a timeline of the week with Ann, Bob, and Cid, or the week of days with none.
+    ///
+    /// Steps:
+    /// - Open A's editor; with resources, read the choices, choose Cid and Ann, and leave Bob out; without, type a title. Press Save.
+    ///
+    /// Expected:
+    /// - The choices Ann, Bob, and Cid, Bob's chosen; the change has x, Ann, and Cid.
+    /// - Without resources: no choice, and the change has A's own list.
+    /// </remarks>
+    /// <param name="hasResources">Whether the app gives resources.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Resources_AreChosen(bool hasResources)
+    {
+        string[] own = ["b", "x"];
+        await using Scene scene = await Scene.StartAsync([At("A", 9, 10) with { Resources = own }], o =>
+            hasResources ? Timeline(o) with { Resources = static () => [new("a", "Ann"), new("b", "Bob"), new("c", "Cid")] } : o
+        );
+        scene.OpenBox("A");
+        if (hasResources)
+        {
+            IReadOnlyList<Element> items = scene.App.FindByRole(SemanticsRole.ListBoxItem);
+            Assert.Equal(["Ann", "Bob", "Cid"], items.Select(e => scene.App.AccessibilityOf(e).Name));
+            Assert.Equal([false, true, false], items.Select(e => scene.App.AccessibilityOf(e).States.HasFlag(SemanticsStates.Selected)));
+            foreach (string name in new[] { "Cid", "Ann", "Bob" })
+            {
+                scene.App.Pointer.Click(Assert.Single(scene.App.FindByRole(SemanticsRole.ListBoxItem, name)));
+                scene.Settle();
+            }
+        }
+        else
+        {
+            Assert.Empty(scene.App.FindByRole(SemanticsRole.ListBoxItem));
+            scene.Type("B");
+        }
+
+        scene.PressButton("Save");
+
+        AppointmentChange<string> change = Assert.Single(scene.Changes);
+        if (hasResources)
+        {
+            Assert.Equal(["x", "a", "c"], change.After.Resources);
+        }
+        else
+        {
+            Assert.Same(own, change.After.Resources);
+        }
+    }
+
+    /// <summary>
+    /// An appointment whose resources a drag put in an order that is not the app's is saved unchanged with no change.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A of Ann and Bob, in a timeline of the week with Ann, Bob, and Cid.
+    ///
+    /// Steps:
+    /// - Drag A from Ann's row to Cid's and release; open A's editor and press Save.
+    ///
+    /// Expected:
+    /// - One change, from the drag, with Cid and Bob in that order; none from the editor, and no dialog.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Resources_InTheOrderOfADrag_AreSavedUnchanged()
+    {
+        await using Scene scene = await Scene.StartAsync([At("A", 9, 10) with { Resources = ["a", "b"] }], o =>
+            Timeline(o) with
+            {
+                Resources = static () => [new("a", "Ann"), new("b", "Bob"), new("c", "Cid")],
+            }
+        );
+        Rect[] boxes =
+        [
+            .. scene
+                .App.FindByRole(SemanticsRole.ListItem)
+                .Where(e => scene.App.AccessibilityOf(e).Name!.StartsWith("A, ", StringComparison.Ordinal))
+                .Select(e => scene.App.Tree.WindowBoxOf(e.Node))
+                .OrderBy(static box => box.Y),
+        ];
+        (int x, int y) = ((int)(boxes[0].X + (boxes[0].Width / 4)), (int)(boxes[0].Y + (boxes[0].Height / 2)));
+        int cid = y + (int)(2 * (boxes[1].Y - boxes[0].Y));
+
+        scene.App.Pointer.Move(x, y);
+        scene.App.Pointer.Down();
+        scene.App.Pointer.Move(x, y + 10);
+        scene.App.Pointer.Move(x, cid);
+        scene.App.Pointer.Up();
+        scene.Settle();
+        scene.OpenBox("A");
+        scene.PressButton("Save");
+
+        AppointmentChange<string> change = Assert.Single(scene.Changes);
+        Assert.Equal(["c", "b"], change.After.Resources);
+        Assert.Null(scene.Dialog);
+    }
+
+    /// <summary>
     /// The editor opens only for what the app takes, and not where the app has its own: each function lets its own part open.
     /// </summary>
     /// <remarks>
@@ -900,11 +1005,13 @@ public sealed class FluentScheduleEditorTests
     }
 
     /// <summary>
-    /// The editor in each variant, with whole days, with an error of the times, and with what the app refused.
+    /// The editor in each variant, with whole days, with an error of the times, with what the app refused, and with the resources of
+    /// a timeline.
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - WARP; a schedule in a window of 960 by 640 with Dentist on Monday, 14:00 to 15:00 of the category Home, or all of Monday.
+    /// - WARP; a schedule in a window of 960 by 640 with Dentist on Monday, 14:00 to 15:00 of the category Home and Room 2, or all of
+    ///   Monday; for the resources, a timeline of the week with Room 1, Room 2, and Room 3.
     ///
     /// Steps:
     /// - Open its editor; type an end of 1 PM and press Enter; or press Save with another title where the app refuses it.
@@ -913,7 +1020,7 @@ public sealed class FluentScheduleEditorTests
     /// - The frame matches the golden.
     /// </remarks>
     /// <param name="variant">The variant of the OS's appearance.</param>
-    /// <param name="state">What shows: 0 the times, 1 whole days, 2 the error, 3 the refusal.</param>
+    /// <param name="state">What shows: 0 the times, 1 whole days, 2 the error, 3 the refusal, 4 the resources.</param>
     /// <param name="golden">The golden's file name.</param>
     /// <returns>A task that completes when the test ends.</returns>
     [UiTheory]
@@ -923,11 +1030,15 @@ public sealed class FluentScheduleEditorTests
     [InlineData(ThemeVariant.Light, 1, "fluent-schedule-editor-all-day.png")]
     [InlineData(ThemeVariant.Light, 2, "fluent-schedule-editor-error.png")]
     [InlineData(ThemeVariant.Light, 3, "fluent-schedule-editor-refused.png")]
+    [InlineData(ThemeVariant.Light, 4, "fluent-schedule-editor-resources-light.png")]
+    [InlineData(ThemeVariant.Dark, 4, "fluent-schedule-editor-resources-dark.png")]
+    [InlineData(ThemeVariant.HighContrast, 4, "fluent-schedule-editor-resources-high-contrast.png")]
     public async Task Editor_MatchesItsGolden(ThemeVariant variant, int state, string golden)
     {
-        Appointment<string> dentist = (state == 1 ? AllDay("Dentist", 0, 1) : At("Dentist", 14, 15)) with { Category = Home };
+        Appointment<string> dentist = (state == 1 ? AllDay("Dentist", 0, 1) : At("Dentist", 14, 15)) with { Category = Home, Resources = ["b"] };
         await using Scene scene = await Scene.StartAsync(
             [dentist],
+            state == 4 ? o => Timeline(o) with { Resources = static () => [new("a", "Room 1"), new("b", "Room 2"), new("c", "Room 3")] } : null,
             refuse: state == 3 ? "The room is taken at that time." : null,
             appearance: variant switch
             {

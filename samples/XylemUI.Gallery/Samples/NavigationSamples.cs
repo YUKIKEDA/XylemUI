@@ -1,6 +1,7 @@
 using XylemUI;
 using XylemUI.Primitives;
 using XylemUI.Theme.Fluent;
+using static Gallery.Samples.SampleNames;
 using static XylemUI.Elements;
 
 namespace Gallery.Samples;
@@ -70,7 +71,10 @@ internal static class NavigationSamples
         Element view = PlacesView(NavigationViewMode.Auto).Height(320);
         _ = Effect.Create(() => view.Width((float)width.Get()));
         return Column(
-                Row(Text("Width"), Fluent.Slider(width, new SliderOptions { Minimum = 400, Maximum = 1100 }).Width(240))
+                Row(
+                        Words(static s => s.NameWidth),
+                        Fluent.Slider(width, new SliderOptions { Minimum = 400, Maximum = 1100 }).Width(240).Named(static s => s.NameWidth)
+                    )
                     .AlignItems(AlignItems.Center)
                     .Gap(12),
                 view

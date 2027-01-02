@@ -96,15 +96,17 @@ public sealed record SliderOptions
     public Func<double, string>? ValueText { get; init; }
 
     /// <summary>
-    /// Gets the name of a range slider's start thumb; <see langword="null"/> takes the slider's name, the
+    /// Gets the name of a range slider's start thumb, read again when the signals it reads change, as a language's strings
+    /// (<c>() =&gt; strings.Get().Minimum</c>); <see langword="null"/> takes the slider's name, the
     /// <see cref="AccessibilityInfo.Name"/> the app gives the element the slider returns.
     /// </summary>
-    public string? StartName { get; init; }
+    public Func<string>? StartName { get; init; }
 
     /// <summary>
-    /// Gets the name of a range slider's end thumb; <see langword="null"/> takes the slider's name, as <see cref="StartName"/>.
+    /// Gets the name of a range slider's end thumb, read again when the signals it reads change; <see langword="null"/> takes the
+    /// slider's name, as <see cref="StartName"/>.
     /// </summary>
-    public string? EndName { get; init; }
+    public Func<string>? EndName { get; init; }
 
     /// <summary>
     /// Gets what makes the track: the element the slider lays out, whose size is the slider's, and which draws the fill by reading

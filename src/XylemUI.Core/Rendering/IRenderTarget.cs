@@ -16,7 +16,7 @@ internal interface IRenderTarget
     /// <param name="clearColor">The color the buffer is cleared to first, before the first list.</param>
     /// <param name="atlas">The atlas the lists' glyphs are in.</param>
     /// <param name="images">
-    /// The window's images, which the lists' images point into: the target uploads the ones queued and lets the released ones go
+    /// The app's images, which the lists' images point into: the target uploads the ones queued and lets the released ones go
     /// before it draws (design §5.0.4, "Passing them to the renderer").
     /// </param>
     void Draw(ReadOnlySpan<DisplayList> lists, Color clearColor, GlyphAtlas atlas, TextureCache images);
@@ -30,8 +30,15 @@ internal interface IRenderTarget
     /// <param name="image">The image drawn into; the list does not draw it.</param>
     /// <param name="clearColor">The color the image is cleared to first.</param>
     /// <param name="atlas">The atlas the list's glyphs are in.</param>
-    /// <param name="images">The window's images, which the list's images and <paramref name="image"/> point into.</param>
+    /// <param name="images">The app's images, which the list's images and <paramref name="image"/> point into.</param>
     void CaptureInto(DisplayList list, ImageHandle image, Color clearColor, GlyphAtlas atlas, TextureCache images) { }
+
+    /// <summary>
+    /// Gets what the target keeps the images' textures on, the same object for the targets that share them: the GPU device, made
+    /// again after a loss as another object. <see langword="null"/> while the device is lost, and for a target that keeps none, as the
+    /// tests' doubles.
+    /// </summary>
+    object? TextureDevice => null;
 
     /// <summary>
     /// Gets what copies the apps' pictures for this renderer's adapter (design §5.0.5), one that is there already or a new one. Only
@@ -62,7 +69,8 @@ internal interface IRenderTarget
     void MeasureGpu(bool measure) { }
 
     /// <summary>
-    /// Returns the GPU's time of the oldest draw measured that the GPU has finished; the next call returns the next one's.
+    /// Returns the time on the GPU, from the first command to the last, of the oldest draw measured that the GPU has finished; the next call
+    /// returns the next one's. A wait of the GPU in between is in it, so that it can be longer than the GPU's work.
     /// </summary>
     /// <param name="draw">Which draw since <see cref="MeasureGpu"/> it was, from 0.</param>
     /// <param name="milliseconds">The time.</param>
@@ -88,6 +96,13 @@ internal interface IRenderTarget
     bool DroppedLastCapture => false;
 
     /// <summary>
+    /// Gets a value indicating whether the target shows the native views its lists have, each over what the lists up to its own draw
+    /// (design §5.0.6, "層"): the lists after it are then drawn into a transparent picture over the view, where text is gray. A
+    /// target that has no place for a native view returns <see langword="false"/>, and draws all its lists into one picture.
+    /// </summary>
+    bool LayersNativeViews => false;
+
+    /// <summary>
     /// Gets a value indicating whether a <see cref="Draw"/> drew something in another form, in place of one it could not draw yet, and no
     /// draw has replaced it (design §5.0, "The first path"). The window asks for frames until <see cref="CanReplaceStandIns"/>, and draws its lists again then.
     /// </summary>
@@ -105,6 +120,14 @@ internal interface IRenderTarget
     /// as they are drawn. The target owns it.
     /// </summary>
     nint LastFrameDoneEvent => 0;
+
+    /// <summary>
+    /// Gives the target what its native views call when their own cursor changes (<see cref="INativeViewSite.CursorChanged"/>): the
+    /// window's input, which shows the cursor at once while the pointer is over the view (design §5.0.6, "カーソル"). A target that
+    /// places no native views keeps nothing.
+    /// </summary>
+    /// <param name="changed">What to call, on the UI thread.</param>
+    void UseNativeCursor(Action changed) { }
 
     /// <summary>
     /// Shows the back buffer.

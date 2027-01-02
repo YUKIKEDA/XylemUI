@@ -43,11 +43,11 @@ public static partial class Primitive
         RequireScope(nameof(DocumentView));
         var parts = new DocumentParts(look, linkClicked);
         var lines = new DocumentRunLines(document);
-        Element view = Box()
-            .Overflow(Overflow.Visible, Overflow.Scroll)
-            .Accessible(DocumentBlocks.DocumentInfo)
-            .VirtualFor(document.TopBlocks, item => DocumentBlocks.MakeRow(item, parts), state)
-            .Gap(look.BlockGap);
+        Element view = Box().Overflow(Overflow.Visible, Overflow.Scroll);
+
+        // The document's role is the part's, under the app's, so that an app that names the view keeps it (Issue #2527).
+        view.Tree!.SetPartAccessibility(view.Node, DocumentBlocks.DocumentInfo);
+        view = view.VirtualFor(document.TopBlocks, item => DocumentBlocks.MakeRow(item, parts), state).Gap(look.BlockGap);
         lines.View = view;
         return view.TextRunLines(lines);
     }
