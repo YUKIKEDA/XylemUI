@@ -714,9 +714,14 @@ public static partial class Primitive
                 _ = Effect.Create(SizeSlot);
                 _ = Effect.Create(MoveSlot);
                 _ = Effect.Create(NameSlot);
+
+                // Placed in the layer itself: until a drag or a stretch, each is a node the layout leaves out.
+                Element range = Elements.Show(Computed.Create(() => (_s._traced.Get() ?? _s._stretched.Get()) is not null), RangeBox);
+                _ = Effect.Create(PlaceStretch);
+                Element target = Elements.Show(_s._dragging, TargetBox);
                 if (_wholeDays || !_options.ShowNow)
                 {
-                    return Layer(slot);
+                    return Layer(range, target, slot);
                 }
 
                 Element now = Box().HitTestVisible(false);
@@ -730,7 +735,7 @@ public static partial class Primitive
                     float at = (day + ((float)_s._minute.Get() / DayMinutes)) * _dayWidth.Get();
                     _tree.SetTransform(now.Node, Matrix3x2.CreateTranslation(StartOfTime() + at, 0));
                 });
-                return Layer(now, slot);
+                return Layer(range, target, now, slot);
             }
 
             private static EdgeInsets<LengthPercentageAuto> NoInset =>

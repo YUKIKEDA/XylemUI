@@ -104,12 +104,22 @@ public sealed partial class DisplayList
 
     /// <summary>
     /// Returns the front-most node whose hit region holds a point: inside the region's rounded rectangle, the rectangle of its
-    /// state's clips, each of its rounded clips, and those of the clips' layers around it, by the distance the renderer draws with.
+    /// state's clips, each of its rounded clips, and those of the clips' layers around it, by the distance the renderer draws with. A
+    /// native view is over the list's whole picture, so the views are tested before every region (design §5.0.6, "ポインタ").
     /// </summary>
     /// <param name="physicalPoint">The point, in physical pixels of the window's client area.</param>
     /// <returns>The node, or <see langword="default"/> when no region holds the point.</returns>
     internal NodeHandle HitTestAt(Vector2 physicalPoint)
     {
+        if (_nativeViewCount > 0)
+        {
+            NodeHandle view = NativeViewAt(physicalPoint);
+            if (!view.IsNone)
+            {
+                return view;
+            }
+        }
+
         // With one coordinate that is not a number, the other could still be past an edge, where the whole rule finds no distance.
         bool near = _hitsAreNear && !float.IsNaN(physicalPoint.X) && !float.IsNaN(physicalPoint.Y);
         float left = physicalPoint.X + Clear;
@@ -243,9 +253,12 @@ public sealed partial class DisplayList
     }
 
     // The rest of the test of a region whose rectangle holds the point: its corners' arcs, its state's clips, and those of the clips'
-    // layers around it.
+    // layers around it. A native view is not cut by the clips that cut out, and by a clip to a path only to the box around it, as the
+    // compositor shows it. The entry tells this, since a fifth argument made Holds call here in the place of a jump: a test of 1,000
+    // regions in a clip took 1.6 % longer on an Intel N100 (#2404).
     private bool HoldsInside(in HitTestEntry entry, Vector2 point, Vector2 local)
     {
+        bool cuts = entry.Path != HitTestEntry.NativeView;
         if (
             entry.Radii != default
             && RoundedRectDistance(local, entry.Left, entry.Top, entry.Right - entry.Left, entry.Bottom - entry.Top, entry.Radii) > 0
@@ -254,7 +267,7 @@ public sealed partial class DisplayList
             return false;
         }
 
-        if (entry.State >= 0 && !InClips(_scopes!.States[entry.State], point))
+        if (entry.State >= 0 && !InClips(_scopes!.States[entry.State], point, cuts))
         {
             return false;
         }
@@ -268,12 +281,12 @@ public sealed partial class DisplayList
         for (int group = entry.Group; group >= 0; group = _scopes!.Records[group].ClipLayer)
         {
             ref readonly GroupRecord layer = ref _scopes!.Records[group];
-            if (layer.State >= 0 && !InClips(_scopes.States[layer.State], point))
+            if (layer.State >= 0 && !InClips(_scopes.States[layer.State], point, cuts))
             {
                 return false;
             }
 
-            if (layer.Path >= 0 && !InClipPath(layer, point))
+            if (cuts && layer.Path >= 0 && !InClipPath(layer, point))
             {
                 return false;
             }
@@ -285,7 +298,7 @@ public sealed partial class DisplayList
     // Whether a physical point is inside a state's rectangle and each of its rounded clips, and outside each of its clips that cut
     // out, each taken in its own coordinates, as the renderer's BeginState covers half a pixel or more. A point on the edge of a clip
     // that cuts out, at distance 0, is covered by half and hits, as on a rounded clip's edge.
-    private bool InClips(in StateRecord state, Vector2 point)
+    private bool InClips(in StateRecord state, Vector2 point, bool cuts)
     {
         Vector4 rect = state.ClipRect;
         if (MathF.Max(MathF.Max(rect.X - point.X, point.X - rect.Z), MathF.Max(rect.Y - point.Y, point.Y - rect.W)) > 0)
@@ -296,7 +309,7 @@ public sealed partial class DisplayList
         foreach (ClipCommand clip in _scopes!.Clips.AsSpan(state.ClipStart, state.ClipCount))
         {
             float distance = RoundedRectDistance(Vector2.Transform(point, clip.Inverse), clip.X, clip.Y, clip.Width, clip.Height, clip.Radii);
-            if (clip.Outside ? distance < 0 : distance > 0)
+            if (clip.Outside ? cuts && distance < 0 : distance > 0)
             {
                 return false;
             }

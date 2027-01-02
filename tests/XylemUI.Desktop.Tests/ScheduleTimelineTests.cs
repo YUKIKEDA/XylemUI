@@ -916,8 +916,8 @@ public sealed class ScheduleTimelineTests
     }
 
     /// <summary>
-    /// An appointment opens and is deleted from a timeline, whose focus then goes to the next of the row; the timeline asks for no new
-    /// one yet.
+    /// An appointment opens and is deleted from a timeline, whose focus then goes to the next of the row; Enter on the slot asks for
+    /// a new one, as a press of it twice does.
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -927,7 +927,7 @@ public sealed class ScheduleTimelineTests
     /// - Focus the first; press Enter, then Delete; press Enter on the slot.
     ///
     /// Expected:
-    /// - The first opens and goes; the second has the focus. The slot opens nothing.
+    /// - The first opens and goes; the second has the focus. The slot opens a new appointment, with no existing one.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -954,7 +954,7 @@ public sealed class ScheduleTimelineTests
         _ = scene.App.Tree.MainWindow.Focus.Focus(Assert.Single(scene.App.FindByRole(SemanticsRole.GridCell)).Node);
         _ = scene.Press(Key.Enter);
 
-        Assert.Equal(["one"], opened);
+        Assert.Equal(["one", null], opened);
         Assert.StartsWith("two, ", next, StringComparison.Ordinal);
     }
 

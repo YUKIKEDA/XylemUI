@@ -207,6 +207,20 @@ public static partial class Primitive
         private void FocusSeries(in AppointmentChange<TKey> landed)
         {
             NodeHandle focused = _tree.WindowOfPart(_root).Focus.Focused;
+            if (Timeline is { } rows)
+            {
+                bool had =
+                    !_tree.Nodes.IsAlive(focused)
+                    || (_slotForDrag && focused == _slot)
+                    || (rows.AppointmentAt(focused) is { } one && Keys.Equals(one.Key, landed.Before.Key));
+                if (had)
+                {
+                    rows.FocusSeries(landed);
+                }
+
+                return;
+            }
+
             bool holds =
                 !_tree.Nodes.IsAlive(focused)
                 || (_slotForDrag && focused == _slot)
@@ -216,15 +230,21 @@ public static partial class Primitive
                 return;
             }
 
+            // In the columns of resources, a box of the resource it was changed in comes before those of others.
+            var columns = _rows as ColumnGrid;
             NodeHandle box = default;
-            bool atTimes = false;
+            int best = 0;
             foreach ((NodeHandle node, ScheduleSegment<TKey> at) in _boxes)
             {
                 Appointment<TKey> one = at.Appointment;
-                bool matches = one.Start == landed.After.Start && one.End == landed.After.End && one.Title == landed.After.Title;
-                if ((matches && !atTimes) || (box.IsNone && Keys.Equals(one.Key, landed.Before.Key)))
+                int fit =
+                    one.Start == landed.After.Start && one.End == landed.After.End && one.Title == landed.After.Title ? 2
+                    : Keys.Equals(one.Key, landed.Before.Key) ? 1
+                    : 0;
+                fit += fit > 0 && columns?.IsInLine(node) == true ? 2 : 0;
+                if (fit > best)
                 {
-                    (box, atTimes) = (node, matches);
+                    (box, best) = (node, fit);
                 }
             }
 

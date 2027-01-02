@@ -323,6 +323,7 @@
   "scheduleResourceNameLabel": "名前",
   "scheduleResourceWeekLabel": "列で比較（週）",
   "scheduleResourceWorkWeekLabel": "列で比較（平日）",
+  "scheduleResourcesLabel": "リソース",
   "scheduleRowsLabel": "{count, plural, other {# 行}}",
   "scheduleSaveLabel": "保存",
   "scheduleScopeAllLabel": "全部",

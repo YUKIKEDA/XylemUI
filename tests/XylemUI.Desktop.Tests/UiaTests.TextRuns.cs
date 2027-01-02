@@ -116,8 +116,8 @@ public sealed unsafe partial class UiaTests
     /// <remarks>
     /// Preconditions:
     /// - A hidden window "UIA text boxes" of 300 x 200 at the DPI given: a field of one line named "Line" holding "hello world", and one
-    ///   of many lines 80 wide and 2 lines high named "Lines" holding "hello wide world\nof lines", which wraps, scrolled to its end. The
-    ///   caret of each is at its end.
+    ///   of many lines 80 wide and 2 lines high named "Lines" holding "hello wide world\nof lines", which wraps, scrolled to its end, and
+    ///   one of one line named "Both" holding "ab שלום 12 cd", whose Hebrew word is drawn right to left. The caret of each is at its end.
     ///
     /// Steps:
     /// - On a thread of its own, the UIA client reads from each field's TextPattern: the boxes of the ranges of its first, seventh, and
@@ -126,8 +126,8 @@ public sealed unsafe partial class UiaTests
     ///
     /// Expected:
     /// - Each character has one box, the one the field gives the input method for it, in the screen's pixels; the caret one of no width at
-    ///   the end of the last character; the character at the point is the last; the document has one box for "Line" and several for
-    ///   "Lines".
+    ///   the end of the last character; the character at the point is the last; the document has one box for "Line", several for "Lines", and
+    ///   one for each part of one direction of "Both".
     /// </remarks>
     /// <param name="dpi">The window's DPI.</param>
     [Theory]
@@ -136,9 +136,9 @@ public sealed unsafe partial class UiaTests
     public void TextPattern_GivesTheBoxesOfTheCharacters(uint dpi) =>
         ui.Invoke(() =>
         {
-            string[] texts = ["hello world", "hello wide world\nof lines"];
-            string[] names = ["Line", "Lines"];
-            Element[] fields = new Element[2];
+            string[] texts = ["hello world", "hello wide world\nof lines", "ab \u05E9\u05DC\u05D5\u05DD 12 cd"];
+            string[] names = ["Line", "Lines", "Both"];
+            Element[] fields = new Element[3];
             using var window = new TestWindow(
                 () =>
                 {
@@ -146,7 +146,8 @@ public sealed unsafe partial class UiaTests
                     fields[1] = TextField(Signal.Create(texts[1]), new TextFieldOptions { Multiline = true, MaxLines = 2 })
                         .Width(80)
                         .Accessible(new AccessibilityInfo { Name = names[1] });
-                    return Column(fields[0], fields[1]);
+                    fields[2] = TextField(Signal.Create(texts[2])).Width(200).Accessible(new AccessibilityInfo { Name = names[2] });
+                    return Column(fields);
                 },
                 new WindowOptions("UIA text boxes", 300, 200),
                 useWarp: true
@@ -228,6 +229,9 @@ public sealed unsafe partial class UiaTests
 
             Assert.Equal(1, read[0].DocumentBoxes);
             Assert.True(read[1].DocumentBoxes > 2, $"The wrapped text has {read[1].DocumentBoxes} boxes.");
+
+            // "ab ", the Hebrew word and the space after it, "12", and " cd".
+            Assert.Equal(4, read[2].DocumentBoxes);
         });
 
     // The number of characters before a range's start.

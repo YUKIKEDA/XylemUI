@@ -180,19 +180,28 @@ public static partial class Primitive
             Request(ScheduleDragMath.RangeOf(cell, cell, _options.SlotMinutes));
         }
 
-        private void Request(in ScheduleRange range)
+        // A new appointment of the times, with the resources of the timeline's row they are in.
+        private void Request(in ScheduleRange range, IReadOnlyList<string>? resources = null)
         {
             _ = ClearStretch();
-            var draft = new AppointmentDraft(string.Empty, range.Start, range.End, range.AllDay, null);
+            var draft = new AppointmentDraft(string.Empty, range.Start, range.End, range.AllDay, null) { Resources = resources ?? [] };
             if (_options.OpenEditor is { } open)
             {
                 open(new AppointmentRequest<TKey>(null, draft));
             }
             else if (_options.Create is { } create)
             {
-                Edit(new AppointmentEditing(draft, isNew: true, _options.Categories, create, delete: null, RepeatField(), Edited));
+                Edit(
+                    new AppointmentEditing(draft, isNew: true, _options.Categories, create, delete: null, RepeatField(), Edited)
+                    {
+                        Resources = EditedResources(),
+                    }
+                );
             }
         }
+
+        // The resources the standard editor lets the user choose from: those of the timeline, in the order the app gives them.
+        private IReadOnlyList<ScheduleResource> EditedResources() => _options.Resources?.Invoke() ?? [];
 
         // Opens the editor of an appointment that CanOpen, for one of a series once the user has chosen the occurrences.
         private void Request(Appointment<TKey> appointment)
@@ -221,7 +230,10 @@ public static partial class Primitive
                     ? _options.Scoping!.Change(series, chosen, appointment, appointment)
                     : null;
             AppointmentDraft draft = change?.After
-                ?? new AppointmentDraft(appointment.Title, appointment.Start, appointment.End, appointment.AllDay, appointment.Category);
+                ?? new AppointmentDraft(appointment.Title, appointment.Start, appointment.End, appointment.AllDay, appointment.Category)
+                {
+                    Resources = appointment.Resources,
+                };
             if (_options.OpenEditor is { } open)
             {
                 open(new AppointmentRequest<TKey>(appointment, draft) { Scope = scope });
@@ -242,6 +254,9 @@ public static partial class Primitive
                     repeats ? RepeatField() : null,
                     Edited
                 )
+                {
+                    Resources = EditedResources(),
+                }
             );
         }
 
@@ -282,6 +297,7 @@ public static partial class Primitive
                 End = saved.End,
                 AllDay = saved.AllDay,
                 Category = saved.Category,
+                Resources = saved.Resources,
             };
             if (series is null && saved.Recurrence is not null)
             {
@@ -365,7 +381,11 @@ public static partial class Primitive
         {
             if (_rows is { } rows)
             {
-                // A new appointment of a row is row SC9's.
+                if (target == _slot && OpensNew && Timeline is { } timeline)
+                {
+                    return timeline.RequestAtSlot();
+                }
+
                 if (rows.AppointmentAt(target) is not { } given || !CanOpen(given))
                 {
                     return false;

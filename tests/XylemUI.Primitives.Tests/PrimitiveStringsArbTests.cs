@@ -251,6 +251,7 @@ public sealed class PrimitiveStringsArbTests
         "scheduleResourceWeekLabel",
         "scheduleResourceWorkWeekLabel",
         "scheduleResourceCountLabel",
+        "scheduleResourcesLabel",
         "scheduleNewLabel",
         "scheduleEditLabel",
         "scheduleTitleLabel",

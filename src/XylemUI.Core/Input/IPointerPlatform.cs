@@ -25,6 +25,13 @@ internal interface IPointerPlatform
     void SetCursor(CursorKind cursor);
 
     /// <summary>
+    /// Shows a cursor of the OS that is none of <see cref="CursorKind"/>, until the next <see cref="SetCursor"/>: a native view's own (design
+    /// §5.0.6). A platform with no native views shows nothing else.
+    /// </summary>
+    /// <param name="cursor">The cursor, an <c>HCURSOR</c> on Windows.</param>
+    void SetNativeCursor(nint cursor) { }
+
+    /// <summary>
     /// Writes the coalesced points of the pointer message being handled for a pointer, newest first, in the window's client
     /// coordinates (physical pixels), as Win32's pointer history gives them (design §7, "Touch and pen"). It is called while the
     /// message is delivered: Win32 keeps the history of the thread's last pointer message only.
@@ -33,6 +40,13 @@ internal interface IPointerPlatform
     /// <param name="destination">Where to write; no more points than it holds.</param>
     /// <returns>The points written; 0 when the platform keeps no history, which leaves the event's own point alone.</returns>
     int ReadHistory(int pointerId, Span<PointerHistoryPoint> destination) => 0;
+
+    /// <summary>
+    /// Gets how far the wheel of the message being handled turned, as the OS counts it: 120 is one notch of Win32's wheel, positive away from
+    /// the user, or to the right for a horizontal one. A native view counts its own lines from it (design §5.0.6). 0 outside a wheel's message, and
+    /// for a platform that has none.
+    /// </summary>
+    int WheelDelta => 0;
 
     /// <summary>
     /// Moves the platform's gestures one frame on (design §7, "Touch and pen", row I1c): Win32 calls DirectManipulation's

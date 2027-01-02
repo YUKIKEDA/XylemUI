@@ -73,6 +73,14 @@ public static partial class Primitive
                 }
             }
 
+            /// <summary>
+            /// Returns whether a box is of the resource of the slot.
+            /// </summary>
+            /// <param name="node">The box.</param>
+            /// <returns>Whether it is.</returns>
+            public bool IsInLine(NodeHandle node) =>
+                _lineAt.TryGetValue(node, out (ScheduleTimelineRowKind Kind, string Name) line) && line == _slotLine.Peek();
+
             /// <inheritdoc/>
             public override NodeHandle BoxInRow(TKey key)
             {
@@ -91,21 +99,18 @@ public static partial class Primitive
             /// <inheritdoc/>
             public override void FocusNear(TKey key)
             {
-                if (_lineOf.TryGetValue(_slotLine.Peek(), out int line))
+                bool had = _lineOf.TryGetValue(_slotLine.Peek(), out int own);
+                if (had && FocusIn(own, key))
                 {
-                    ScheduleLayout<TKey> places = Layout.Lines[line].Places;
-                    int from = Math.Max(IndexOf(Layout.Dates, _s._activeDate), 0);
-                    for (int i = 0; i < Layout.Dates.Count; i++)
+                    return;
+                }
+
+                // Another resource may have it now, as in the timeline.
+                for (int line = 0; line < Layout.Lines.Length; line++)
+                {
+                    if (!(had && line == own) && Layout.Lines[line].Folded == 0 && FocusIn(line, key))
                     {
-                        // The day the focus was in first.
-                        int day = (from + i) % Layout.Dates.Count;
-                        List<ScheduleSegment<TKey>> order = OrderOf(places, day);
-                        int at = order.FindIndex(part => Keys.Equals(part.Appointment.Key, key));
-                        if (at >= 0)
-                        {
-                            FocusPart(line, order[at], day);
-                            return;
-                        }
+                        return;
                     }
                 }
 
@@ -234,6 +239,26 @@ public static partial class Primitive
                     RevealColumns(column, 1);
                     RevealTimes(start, start + _options.SlotMinutes);
                 }
+            }
+
+            // Gives the focus to an appointment in a resource's columns, on the day the focus was in first, if it is there.
+            private bool FocusIn(int line, TKey key)
+            {
+                ScheduleLayout<TKey> places = Layout.Lines[line].Places;
+                int from = Math.Max(IndexOf(Layout.Dates, _s._activeDate), 0);
+                for (int i = 0; i < Layout.Dates.Count; i++)
+                {
+                    int day = (from + i) % Layout.Dates.Count;
+                    List<ScheduleSegment<TKey>> order = OrderOf(places, day);
+                    int at = order.FindIndex(part => Keys.Equals(part.Appointment.Key, key));
+                    if (at >= 0)
+                    {
+                        FocusPart(line, order[at], day);
+                        return true;
+                    }
+                }
+
+                return false;
             }
 
             private static float Shown(float offset, float view, float from, float to) =>

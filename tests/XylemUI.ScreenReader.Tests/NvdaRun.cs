@@ -101,9 +101,21 @@ internal static partial class NvdaRun
     /// <param name="keys">The steps, made for the same locale.</param>
     /// <param name="test">The test's name, which names the log in NvdaLogs with the locale.</param>
     /// <returns>The speech, by step.</returns>
-    public static SpeechLog Run(string sample, string locale, KeySteps keys, [CallerMemberName] string test = "")
+    public static SpeechLog Run(string sample, string locale, KeySteps keys, [CallerMemberName] string test = "") =>
+        Run(sample, locale, keys, [], test);
+
+    /// <summary>
+    /// The same, with more arguments of the sample after its locale.
+    /// </summary>
+    /// <param name="sample">The sample's name: its folder under <c>samples/</c> and its executable.</param>
+    /// <param name="locale">The run's locale, <c>ja</c> or <c>en</c> (<see cref="Run(string, string, string, string)"/>).</param>
+    /// <param name="keys">The steps, made for the same locale.</param>
+    /// <param name="arguments">The sample's arguments after <c>--locale</c>, such as <c>--wide</c>.</param>
+    /// <param name="test">The test's name, which names the log in NvdaLogs with the locale.</param>
+    /// <returns>The speech, by step.</returns>
+    public static SpeechLog Run(string sample, string locale, KeySteps keys, IReadOnlyList<string> arguments, [CallerMemberName] string test = "")
     {
-        SpeechLog log = Run(sample, locale, keys.Text, [], keys.Awaited, test);
+        SpeechLog log = Run(sample, locale, keys.Text, arguments, keys.Awaited, test);
         foreach ((int step, string[] utterances) in keys.Awaited)
         {
             foreach (string utterance in utterances)

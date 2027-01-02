@@ -64,9 +64,9 @@ internal sealed unsafe class PathShaders : IDisposable
         ID3D11PixelShader* blur = null;
         try
         {
-            pixel = QuadShaders.CreatePixelShader(device, PixelKind.Path, stated: false);
-            statedPixel = QuadShaders.CreatePixelShader(device, PixelKind.Path, stated: true);
-            blur = QuadShaders.CreatePixelShader(device, PixelKind.Blur, stated: false);
+            pixel = QuadShaders.CreatePixelShader(device, PixelKind.Path, PixelSpace.Plain);
+            statedPixel = QuadShaders.CreatePixelShader(device, PixelKind.Path, PixelSpace.Stated);
+            blur = QuadShaders.CreatePixelShader(device, PixelKind.Blur, PixelSpace.Plain);
             StatedVertexShader = QuadShaders.CreateStatedVertexShader(device, QuadShaderBytecode.StatedPathVertex, out _statedInputLayout);
             VertexShader = QuadShaders.CreateVertexShader(device, QuadShaderBytecode.PathVertex, out _inputLayout);
         }
