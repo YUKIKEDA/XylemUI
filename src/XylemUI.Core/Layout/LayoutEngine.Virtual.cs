@@ -83,6 +83,13 @@ internal static partial class LayoutEngine
         float? fixedExtent = host.FixedExtent;
         float lengthBefore = host.ContentLength();
 
+        // Half a pixel for the box's rounding. A list longer than its box asks nothing more while no list is as long as its rows.
+        bool asLong = main + 0.5f >= mainInset + lengthBefore;
+        if (asLong || tree.HasUnlimitedLists)
+        {
+            host.NoteLength(asLong && !tree.IsLengthGiven(handle, horizontal));
+        }
+
         // A box that also scrolls across gives each row its content's length across when it is longer than the content box's, and
         // scrolls across as far as the widest row laid out (design §3.4, "行 B4 で広げること", row B4's round 1, question 15).
         bool crossScrolls = (horizontal ? style.OverflowY : style.OverflowX) >= Overflow.Hidden;
