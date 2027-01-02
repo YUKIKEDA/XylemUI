@@ -6384,3 +6384,17 @@ Rejected:
   - Chromium の `img` の形（置き換え要素の auto の幅は、絵の幅のまま。40×20 で Block からはみ出す）。伸ばした Flex の列の中の絵（30×15）と値が変わる
   - 絵より広い Block では広げない形（CSS のふつうの Block の `img` は、auto の幅が絵の幅のまま。CSS 2.1 §10.3.2。幅 60 の Block で 40×20）。伸ばした Flex の列の中の絵（CSS でも 60×30）と、Box と Column で大きさが変わる。WinUI と Avalonia の `Image` も、既定で広げる
   - Taffy の形（葉はレイアウトの時に測る関数へ決まった大きさを渡さない、`leaf.rs` の `RunMode::PerformLayout`）。比による高さが「測った高さより低くならない」ので、30×20 が残る
+
+## WebView の新しい窓、開発者ツール、データの置き場所、ランタイムが無い時（行 WV1、Issue #1810）
+
+Decision（[2027-01-02 にオーナーが 4 つとも決定](https://github.com/YUKIKEDA/XylemUI/issues/1810#issuecomment-8296346291)。設計書 §5.0.6「行 WV1 の作り」の決定 13〜16）:
+  頁が求めた新しい窓は開かず、アプリに知らせる。開発者ツールは初めは使えず、設定の項目 1 つで使えるようにする。データは人ごとに `%LOCALAPPDATA%` の下のアプリの名前のフォルダーに置き、アプリが別の場所を指定できる。ランタイムが無い時は、部品の箱に英語か日本語の 1 文と取りに行くリンクを出し、アプリが文を替えられる。
+
+Reason:
+  WebView2 の初めの値のままだと、頁が XylemUI の外の窓を開き、配った exe で誰でも開発者ツールを開け、データは exe の横に置かれる（EDGE `concepts/user-data-folder.md` 102〜114 行目）。`Program Files` の下の exe では、そこに書けない。ランタイムが無い時に何も出さないと、使う人には空の箱しか見えない。
+
+Rejected:
+  - 新しい窓を WebView2 のポップアップの窓で開く（WebView2 の初めの値、REF `icorewebview2.md` 421 行目。XylemUI の窓でなく、テーマも a11y の木も外れる）
+  - 開発者ツールを初めから使えるようにする（WebView2 の初めの値、REF `icorewebview2settings.md` 112〜118 行目。配った exe で頁の中を誰でも見て書き換えられる）
+  - データを exe の横に置く（WebView2 と WinUI 3 の初めの値、MUX `WebView2.cpp` 877〜899 行目。上の理由）
+  - ランタイムが無い時は、アプリに状態で知らせるだけにする（アプリが書き忘れると、空の箱だけが出る）
