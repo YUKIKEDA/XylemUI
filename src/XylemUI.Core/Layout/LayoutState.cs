@@ -177,4 +177,37 @@ internal struct LayoutState
     /// goes on to the parent (design §2.4.1).
     /// </summary>
     public uint ContentReadGeneration;
+
+    /// <summary>
+    /// Whether a width this node measures can read its height input (Issue #1361): unknown until a key asks, then
+    /// <see cref="HeightReads.No"/> or <see cref="HeightReads.Yes"/> for the node and its subtree. A change of style, of children,
+    /// or of a leaf's widths sets it back to unknown on the node and its ancestors (LayoutCacheKey.ForgetHeightReads). While a
+    /// node knows its value, its descendants know theirs.
+    /// </summary>
+    public HeightReads HeightReads;
+
+    /// <summary>
+    /// Whether the leaf's <see cref="IntrinsicWidths"/> once answered widths that depend on the height: from then on its width
+    /// reads the height (<see cref="HeightReads"/>).
+    /// </summary>
+    public bool WidthsReadHeight;
+}
+
+/// <summary>
+/// Whether a node's width can read the height input of a measuring run (<see cref="LayoutState.HeightReads"/>).
+/// </summary>
+internal enum HeightReads : byte
+{
+    /// <summary>Not known since the last change, nor before it.</summary>
+    Unknown,
+
+    /// <summary>Not known since the last change, and <see cref="No"/> before it: the measurements kept under keys without the height
+    /// input are dropped if the node now reads the height.</summary>
+    UnknownWasNo,
+
+    /// <summary>The node and its subtree read no height input for a width, nor the kind of an indefinite available height.</summary>
+    No,
+
+    /// <summary>Something in the node or its subtree may read one.</summary>
+    Yes,
 }
