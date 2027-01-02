@@ -120,6 +120,34 @@ internal sealed class WindowImageCache
     }
 
     /// <summary>
+    /// Gets a value indicating whether an element waits for a decode: a headless app waits for none before it reads a frame back
+    /// (design §12.3, "Comparison").
+    /// </summary>
+    public bool AnyWaiting
+    {
+        get
+        {
+            foreach (ImageEntry entry in _index.Values)
+            {
+                if (entry.FirstWaiting is not null)
+                {
+                    return true;
+                }
+            }
+
+            foreach (ImageEntry entry in CollectionsMarshal.AsSpan(_outside))
+            {
+                if (entry.FirstWaiting is not null)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+    }
+
+    /// <summary>
     /// Gets the number of entries a limit took out of the counted set.
     /// </summary>
     public int EvictedCount { get; private set; }

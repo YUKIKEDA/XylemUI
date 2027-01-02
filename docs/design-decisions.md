@@ -2473,7 +2473,7 @@ Rejected:
   - 4 桁の年の文のために、スケルトン `"yyyyMd"` を受ける（Flutter の 41 個の外になり、行 LC3 の差し込みが受ける名前と、表の生成器の規則が変わる。同じ PR の問い 23）
   - 4 桁の年の文のために、部品が年だけを別の文字で書く（日付の中の年の位置と区切りが、ロケールのパターンと合わない。同じ問い 23）
   - CalendarDatePicker のポップアップの中で Tab を回す（WAI-ARIA APG の「Date Picker Dialog」）（APG はダイアログをモーダルにするが、XylemUI のポップアップは §7.3 のモーダルでないポップアップで、後ろも使えるので、最後の後の Tab でポップアップを出て閉じる。同じ PR の問い 25）
-  - ポップアップの根の Dialog に `Modal` を付ける（APG）（フォーカスを後ろの窓へ移せば後ろの部品も使えるので、Modal と書くと支援技術に後ろが使えないと伝えることになる。外の押下はポップアップを閉じるだけで後ろには届かない（`ConsumeOutsidePress`。行 B12 の実装の 2 つ目の問い 5）。同じ PR の問い 26）
+  - ポップアップの根（この時は役 Dialog。Issue #2408 で Group にした）に `Modal` を付ける（APG）（フォーカスを後ろの窓へ移せば後ろの部品も使えるので、Modal と書くと支援技術に後ろが使えないと伝えることになる。外の押下はポップアップを閉じるだけで後ろには届かない（`ConsumeOutsidePress`。行 B12 の実装の 2 つ目の問い 5）。同じ PR の問い 26）
   - 回る列を役 SpinButton にする（SpinButton は UIA の RangeValue（数の値）を持つ役で、月の名前の列の値が数として出る。ListBox なら行の名前（「11 月」）がそのまま読まれ、Select の一覧と同じ役になる。同じ問い 26）
   - TimePicker の欄で、貼り付けと a11y の SetValue を受けない（欄全体の文字を受ける道が `DateTimeField` と TimePicker で違うことになる。`DateFormatter` に `TryParse(ReadOnlySpan<char>, out TimeOnly)` を足す。同じ PR の問い 28）
   - `DateTimeField` の範囲を `DateTime?` にする（Qt 6.10.3 の `QDateTimeEdit::minimumDateTime` と Windows Forms の `DateTimePicker.MinDate` は日時の範囲を持つ）（範囲の外の誤りは、`y` が 1 つの読み方で年を読み違えたことを伝えるためのもので、日付で足りる。日時にすると `DateInputProblem` に読めた日時の欄が要る。時刻の範囲（営業時間など）は、アプリの検証として行 B9 のフォームの枠の誤りで出す。同じ PR の問い 31）
@@ -6254,6 +6254,22 @@ Rejected:
   - 名前を最初の列の名前に足す（「日付の選択 年」）ままにする。最初の列へ戻るたびに、名前をまた読む
   - 名前を `IAnnouncer` の知らせで出す。ほかの窓を使っていた時に欄をいきなり押して開くと、ナレーターは知らせを読まなかった（2 回中 2 回）。窓の切り替わりの読みに消されたと見ている
   - 名前と日付の全体の両方を知らせる。日付は、開く前に欄が読んでいる
+
+---
+
+## カレンダーの小窓の役（Issue #2408）
+
+Decision（[2027-01-02 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/2408#issuecomment-8299992482)。設計書 §13.1「CalendarDatePicker」の a11y）:
+  CalendarDatePicker が開くカレンダーの面を、役 Dialog でなく、名前の付いた役 Group にする。
+  日付と時刻の欄（DateTimeField）が開くカレンダーの面も同じにする（オーナーの決定から導いた。中身は同じ Calendar である）。
+
+Reason:
+  役 Dialog の面を開くと、ナレーターは選んだ日を読んだ後に、年や月のボタン、曜日、ほかの日を自分で読み進む。役 Group の面では、名前と選んだ日を読んで止まる（[2 つの形の聞き比べ](https://github.com/YUKIKEDA/XylemUI/issues/2408#issuecomment-8299915882)、Windows 11、日本語）。
+  WinUI と Fluent UI React v9 は役 Dialog を付ける。XylemUI は、頼んでいない読みを無くす方を採り、ここだけ上流と分ける。この面はモーダルでなく、外の押下で閉じるので、Group と書いても、閉じ方や後ろの使い方について誤ったことは伝えない。
+
+Rejected:
+  - 役 Dialog のままにする（WinUI、Fluent UI React v9、APG）。読み進みが残る
+  - 名前の無い Group にする（日付と時刻の選択の面と同じ形）。カレンダーの面の名前は、ナレーターが 1 度だけ読むので、外す理由が無い（作り手の判断）
 
 ---
 
