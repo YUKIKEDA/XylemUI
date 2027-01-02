@@ -560,14 +560,14 @@ public sealed class NativeViewPointerTests(UiThreadFixture ui)
 
         public void Mount(Func<Element> element)
         {
-            UiTree.Current = Tree;
+            UiWindow.Current = Tree.MainWindow;
             try
             {
                 _ = Scope.Create(() => Tree.AppendChild(Root, element().Node));
             }
             finally
             {
-                UiTree.Current = null;
+                UiWindow.Current = null;
             }
         }
 

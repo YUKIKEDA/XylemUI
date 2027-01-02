@@ -25,34 +25,34 @@ internal static class ImageWindowsCost
         UiThread.Initialize();
         ImageDecodeQueue.DecodeForTests = static (_, _, _) => new ImageResult(new byte[64 * 64 * 4], 64, 64);
         using var report = new Report("image-windows");
-        UiTree[] trees = Trees();
+        var tree = new UiTree();
+        UiWindow[] places = [tree.MainWindow, new UiWindow(tree)];
 
         // Made once: two sources are the same image when they are of the same array.
         ImageSource[] sources = [.. Enumerable.Range(0, 100).Select(static i => ImageSource.FromBytes(new byte[] { (byte)i }))];
-        var windows = new WindowFrames[trees.Length];
-        var grids = new NodeHandle[trees.Length];
+        var windows = new WindowFrames[places.Length];
+        var grids = new NodeHandle[places.Length];
         using var atlas = new GlyphAtlas(static () => new Platform.Windows.DirectWriteGlyphRasterizer());
-        for (int i = 0; i < trees.Length; i++)
+        for (int i = 0; i < places.Length; i++)
         {
-            UiTree tree = trees[i];
-            NodeHandle root = tree.CreateNode(new LayoutStyle());
-            windows[i] = new WindowFrames(tree, root, new ImageCost.TakingTarget(), atlas, new ImageCost.HeldFrames(), default);
+            NodeHandle root = tree.CreateNode(places[i], new LayoutStyle());
+            windows[i] = new WindowFrames(places[i], root, new ImageCost.TakingTarget(), atlas, new ImageCost.HeldFrames(), default);
             NodeHandle grid = default;
-            UiTree.Current = tree;
+            UiWindow.Current = places[i];
             try
             {
                 _ = Scope.Create(() => tree.AppendChild(root, grid = ImageCost.Grid(images: true, sources).Node));
             }
             finally
             {
-                UiTree.Current = null;
+                UiWindow.Current = null;
             }
 
             grids[i] = grid;
             windows[i].Resize(new Size(420, 420), 1);
         }
 
-        var times = new List<double>(frames * trees.Length);
+        var times = new List<double>(frames * places.Length);
         long bytes = 0;
         for (int frame = -Warm; frame < frames; frame++)
         {
@@ -61,10 +61,10 @@ internal static class ImageWindowsCost
                 ImageCost.EndBackgroundGc();
             }
 
-            for (int i = 0; i < trees.Length; i++)
+            for (int i = 0; i < places.Length; i++)
             {
                 long b0 = GC.GetTotalAllocatedBytes(precise: true);
-                Invalidation.Invalidate(trees[i], grids[i], ChangeKind.Color);
+                Invalidation.Invalidate(tree, grids[i], ChangeKind.Color);
                 long start = Stopwatch.GetTimestamp();
                 windows[i].RunFrame();
                 long ticks = Stopwatch.GetTimestamp();
@@ -79,7 +79,7 @@ internal static class ImageWindowsCost
 
         report.Series("frame_ms", times);
         report.Number("bytes", bytes);
-        HashSet<TextureCache> caches = [.. trees.Select(static tree => tree.MainWindow.Images)];
+        HashSet<TextureCache> caches = [.. places.Select(static place => place.Images)];
         report.Number("caches", caches.Count);
         int textures = caches.Sum(static cache => cache.Count);
         report.Number("textures", textures);
@@ -113,13 +113,6 @@ internal static class ImageWindowsCost
         report.Number("uploads", first.ImageUploads + second.ImageUploads);
         report.Number("textures_made", first.ImageTexturesMade + second.ImageTexturesMade);
         return 0;
-    }
-
-    // The trees of an app's two windows, which share the app's cache of images.
-    private static UiTree[] Trees()
-    {
-        var images = new AppImageCache();
-        return [new UiTree(images: images), new UiTree(images: images)];
     }
 
     // The textures of an app's two windows: one table.
