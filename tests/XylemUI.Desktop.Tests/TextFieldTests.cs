@@ -52,6 +52,45 @@ public sealed class TextFieldTests
     }
 
     /// <summary>
+    /// The text typed into a field that was just made shows from the field's start, also when an input method asks for the caret's place
+    /// before the field's first frame and after each letter, which lays the field out outside a frame.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A field 60 wide, not made yet.
+    ///
+    /// Steps:
+    /// - Make the field and focus it; ask for the caret's place; run the frame. Type "n", ask, run the frame, two times.
+    ///
+    /// Expected:
+    /// - The field holds "nn", is not scrolled, and its viewport is 60 wide.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task FieldJustMade_AskedForItsPlacesBeforeAFrame_ShowsWhatIsTyped()
+    {
+        var open = Signal.Create(false);
+        var text = Signal.Create(string.Empty);
+        Element field = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() => Column(Show(open, () => field = TextField(text).Width(60))));
+        _ = app.PumpAndSettle();
+
+        open.Set(true);
+        Assert.True(app.Focus(field));
+        _ = app.Ime.BoundsOf(0, 0);
+        _ = app.PumpAndSettle();
+        for (int length = 1; length <= 2; length++)
+        {
+            _ = app.Keyboard.Type("n");
+            _ = app.Ime.BoundsOf(length, length);
+            _ = app.PumpAndSettle();
+        }
+
+        Assert.Equal("nn", text.Get());
+        Assert.Equal((Vector2.Zero, 60), (app.Tree.ScrollOffsetOf(field.Node), app.Tree.ScrollStateOf(field.Node)!.Viewport.Get().Width));
+    }
+
+    /// <summary>
     /// Left, Right, Backspace, and Delete held down in a field over a long run of flags go a flag a step, and each walk reads the run
     /// of regional indicators about once, not once a step: the field's path snaps each caret to a cluster's start, and the snap and
     /// the edits keep the runs, cut at an edit's first change (Issue #1772, the reviews of PR #1918).
