@@ -2435,7 +2435,7 @@ public sealed record CheckRowOptions
     - 決定（[同じ行番号に置く](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8287837275)、2026-12-26。行 DG1b）: 同じ時、今のセルは同じ行番号と同じ列に残り、そこに来た別の行のセルへ移る。絞り込みで行が減った時は、最後の行にする。行の中のフォーカスも、同じ行番号の行へ移り、スクロールしない。選択は元の行に付いたまま動く。TableView も、並べ替えと絞り込みの後のフォーカスを同じ行番号に置く（13dc8e5 の `TableView_Keyboard.cpp` 1670 行目）。編集の途中なら、並べ替えの前に確定する（上の決定）
     - 今の動き（上の 2 つの決定の外。オーナーは決めていない）: 並べ替えの一覧が変わらない変化は、§3.4 のとおり、最初に見える行のキーで位置を持つ。確定した値で行が並べ直されて動いた時と、アプリの一覧の項目の変化がそうである。この時、今のセルは、キーで元の行に付いたまま、その行と一緒に動く
     - 作り手の選択（画面に出ない）: 表は項目の並びを変えず、並べた見方を作る。並べ替えは安定で、同じ値の行は項目の順に並ぶ。見方は、項目、並べ替え、列、確定が変わった時に作り直し、フレームでは作らない。`ListSignal` を受ける表は、並べていない間はアプリの一覧の差し替えを同じ差し替えとして写し（変わった行の数に比例）、並べている間は並べ直す（項目の数に比例。PropertyGrid の 8 と同じ形）。並べた見方を全部作り直すことと、並べている間にアプリの変化で並べ直すことは、行 DG1j で変える
-  - **絞り込みの形（決定（[1〜3](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8285916387)、[4〜7](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8285949445)、[8・9・10・12](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8285999704)、[11・13・14・15](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8286020171)）、2026-12-26。行 DG1c、Issue #2347。上流は WinUI.TableView v2.0.0 `2e044cbe`（以下 WTV。パスは `src/` から）、AG Grid `release-37.0.0` `1d14d74b`、zed v1.25.3（見える動きだけ）で読んだ）:**
+  - **絞り込みの形（決定（[1〜3](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8285916387)、[4〜7](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8285949445)、[8・9・10・12](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8285999704)、[11・13・14・15](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8286020171)）、2027-01-02（日本時間）。行 DG1c、Issue #2347。上流は WinUI.TableView v2.0.0 `2e044cbe`（以下 WTV。パスは `src/` から）、AG Grid `release-37.0.0` `1d14d74b`、zed v1.25.3（見える動きだけ）で読んだ）:**
     - 決定: 一覧に出すのは、ほかの列の絞り込み（と `RowFilter`）で残る行の値だけである。開いた列の絞り込みは外して数える。WTV も、その列を除くすべての絞り込みを掛けた見方から値を集める（`ColumnFilterHandler.cs` 28〜33 行目）
     - 決定: 表は、列ごとに隠した値を覚える。絞った後に足された行や、確定で新しい値になった行は見える。WTV は印の付いた値を覚えるので、新しい値の行は隠れる（`TableViewColumnHeader.cs` 280〜298 行目）
     - 決定: 値は、セルの文字で 1 行にまとめる。セルで同じ文字に見える 2 つの値（書式で 1.0001 と 1.0002 がどちらも「1」）は 1 行で、覚えるのもその文字である。そのため、保存した絞り込みは、言語を変えて数や日付の書き方が変わると合わなくなる。WTV は値ごとに分け、`ToString()` を名前にする（`ColumnFilterHandler.cs` 84〜91 行目）
@@ -2444,7 +2444,7 @@ public sealed record CheckRowOptions
       - 導いた（下の 14 の ① と、上の決定から）: 文字が空になる行は「(空白)」の 1 行にまとめる。型の既定では `null` のセルが何も書かないので、`null` と空の文字の両方がここに入る。`Format` が `null` に「—」を返す列では、その行は「—」の行に入る。空白だけの文字は空とみなさない
     - 決定: 印の結果は、OK を押した時に表へ出す。キャンセルと Esc は何も変えない。WTV も Ok と Cancel を持つ（`Controls/TableViewFilterItemsControl.xaml` 24〜84 行目）
     - 決定: 見出しの絞り込みのボタンは、絞れる列にいつも出し、絞った列では形を変える。WTV も、絞れる列にいつもボタンを出し、絞るとじょうごの形に替える（`Themes/TableViewColumnHeader.xaml` 83〜92・120〜140 行目）
-    - 決定: 見出しにフォーカスがある時、Alt+↓ で開く（動作 `datagrid::OpenFilter`）。列のメニューにも「絞り込み…」（`OpenFilterLabel`）を置く。ボタンは Tab で止まらない（WTV の `IsTabStop="False"`）。AG Grid は Ctrl+Enter で絞り込みを、Alt+↓ で列のメニューを開く（公式文書 keyboard-navigation）
+    - 決定: 見出しにフォーカスがある時、Alt+↓ で開く（動作 `datagrid::OpenFilter`）。列のメニューにも「絞り込み…」（`OpenFilterLabel`）を置く。ボタンは Tab で止まらない（[決定](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8305042637)。WTV の `IsTabStop="False"`）。AG Grid は Ctrl+Enter で絞り込みを、Alt+↓ で列のメニューを開く（公式文書 keyboard-navigation）
     - 決定: 選んでいた行が絞り込みで見えなくなったら、その行だけを選択から外す。絞り込みを解いても、外れた選択は戻らない。Avalonia の DataGrid も、消えた行を選択から外す（12.1.2 の `DataGridSelectedItemsCollection.cs` 431〜461 行目）
     - 決定: 合う行が 1 行も無い時は、行の所に「一致する行がありません」（`NoMatchingRowsLabel`）と出す。項目がもともと無い表には出さない。AG Grid も、絞り込みで行が無くなった時だけ文字を出す（`clientSideRowModel.ts` 957〜966 行目）
     - 決定: 値の横に行の数は出さない。WTV の既定も出さない（`TableView.Properties.cs` 319 行目の `ShowFilterItemsCount`）
@@ -2483,7 +2483,7 @@ public sealed record CheckRowOptions
     - 決定（[一覧の開き方、部品、英語の文言](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8297275043)）: 次のとおりである
       - 一覧の開き方: 見出しに付けたフライアウト（`Primitive.Flyout`）で、見出しの下に開く。閉じると、フォーカスは見出しへ戻る
       - 一覧の部品: 探す欄は、名前が「検索」の文字の欄（役は Edit）。一覧は、いくつも選べる一覧（`SelectionMode.Multiple`）で、選んだ項目に印が付き、支援技術には「選択」と伝わる。一覧と「(すべて選択)」の印は `CheckCell` で作る。WTV は、一覧の項目ごとにチェックボックスを置く（同じファイル）
-      - 英語の文言: 「Filter」「Filtered」「Search」「(Blanks)」「No matching rows」「{shown} of {total} rows」。日本語の文言は、決定のとおりである
+      - 英語の文言: 「Filter」「Filtered」「Search」「(Blanks)」「No matching rows」「{shown} of {total} rows」。「(Select All)」「Filter…」「Clear filter」「Clear all filters」も決定（[英語の文言 4 つ](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8305042637)）。日本語の文言は、決定のとおりである
       - 決定（[文言の名前](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8304861041)、2027-01-02。`PrimitiveStrings` の公開の名前）: 見出しのボタンと一覧の名前「Filter」は `FilterButtonLabel`、「Filtered」は `FilteredStateLabel`、探す欄の「Search」は `FilterSearchHint`、「(Blanks)」は `FilterBlankLabel`、「(Select All)」は `FilterSelectAllLabel`、「No matching rows」は `NoMatchingRowsLabel`、「{shown} of {total} rows」は `FilteredRowsAnnouncement`、列のメニューの 3 つは `OpenFilterLabel`、`ClearFilterLabel`、`ClearAllFiltersLabel` とする。並べ替えの `ClearSortLabel` と同じく、文言は `…Label` で終える
     - 作り手の選択（画面に出ない）: 見方は、項目、絞り込み、`RowFilter`、並べ替え、列、確定が変わった時に作り直し、フレームでは作らない。セルの文字は、絞り込みを作り直す時に行ごとに 1 回作る。一覧は、開く時に UI スレッドで作る
     - 測ること（作り手の選択）: 10 万行と 100 万行を、N100 の NativeAOT で測る。絞り込む時間と割り当て、一覧を作る時間、絞った後の 1 フレームの時間と割り当てである。100 万行で 1 フレームに収まらなければ、背景のスレッドで作る形をオーナーに問う
