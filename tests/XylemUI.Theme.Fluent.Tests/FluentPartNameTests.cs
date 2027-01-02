@@ -40,7 +40,7 @@ public sealed class FluentPartNameTests
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A wrapped app, light, of a column holding the part, named "Named by the app" with <c>Accessible</c>; one frame settled.
+    /// - A wrapped app, light, with reduced motion, of a column holding the part, named "Named by the app" with <c>Accessible</c>; one frame settled.
     ///
     /// Steps:
     /// - Read the part's node of the accessibility tree.
@@ -57,6 +57,8 @@ public sealed class FluentPartNameTests
     {
         Element made = default;
         Signal<bool> isChecked = Signal.Create(false);
+
+        // The skeleton moves while it shows; under reduced motion it holds still, so that the settle ends.
         await using HeadlessApp app = await HeadlessApp.StartAsync(
             () =>
             {
@@ -64,7 +66,10 @@ public sealed class FluentPartNameTests
                 _ = made.Accessible(new AccessibilityInfo { Name = AppName });
                 return Column(shown).Width(400);
             },
-            Options(Light)
+            Options(Light) with
+            {
+                ReduceMotion = true,
+            }
         );
         _ = app.PumpAndSettle();
 
@@ -164,7 +169,7 @@ public sealed class FluentPartNameTests
                     "Timeline" => Fluent.Timeline(Fluent.TimelineItem(new TimelineItemOptions("Ordered"))),
                     "IconButton" => Fluent.IconButton(FluentIcons.Add20Regular, "Add", () => { }),
                     "ToggleIconButton" => Fluent.ToggleIconButton(FluentIcons.Add20Regular, "Add", isChecked),
-                    "CompoundButton" => Fluent.CompoundButton(Text("First line"), "Second line", () => { }),
+                    "CompoundButton" => Fluent.CompoundButton(Elements.Text("First line"), "Second line", () => { }),
                     _ => throw new ArgumentOutOfRangeException(nameof(part), part, null),
                 };
                 return (made, made);
