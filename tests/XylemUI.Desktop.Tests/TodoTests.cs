@@ -117,7 +117,7 @@ public sealed class TodoTests
         // The number of the heading's "todos: n", the first text of the sample's column.
         static int Todos(HeadlessWindow window)
         {
-            NodeHandle node = window.Tree.Root;
+            NodeHandle node = window.Tree.MainWindow.Root;
             while (window.Tree.Nodes.GetRef(node).Text is null)
             {
                 node = window.Tree.Nodes.GetRef(node).FirstChild;
@@ -241,13 +241,13 @@ public sealed class TodoTests
         app.Settle();
         _ = headless.Focus(new Element(app.Tree, app.ItemButton(0)));
         _ = headless.Keyboard.Press(Key.Tab);
-        (NodeHandle Focused, string Hidden) tabbed = (app.Tree.Focus.Focused, Hidden());
+        (NodeHandle Focused, string Hidden) tabbed = (app.Tree.MainWindow.Focus.Focused, Hidden());
         app.Settle();
         _ = headless.Keyboard.Press(Key.Tab);
-        NodeHandle between = app.Tree.Focus.Focused;
+        NodeHandle between = app.Tree.MainWindow.Focus.Focused;
         app.Settle();
         _ = headless.Keyboard.Press(Key.Tab, KeyModifiers.Shift);
-        (NodeHandle Focused, string Hidden) back = (app.Tree.Focus.Focused, Hidden());
+        (NodeHandle Focused, string Hidden) back = (app.Tree.MainWindow.Focus.Focused, Hidden());
         app.Settle();
 
         Assert.Equal([("hhh", 0), ("hsh", 1)], seen);
@@ -289,7 +289,7 @@ public sealed class TodoTests
         int asked = headless.Popups.Count;
         NodeHandle question = headless.Find("Remove \"Item 2\"?").Node;
         NodeHandle cancel = app.Tree.Nodes.GetRef(headless.Find("Cancel").Node).Parent;
-        bool cancelFocused = app.Tree.Focus.Focused == cancel;
+        bool cancelFocused = app.Tree.MainWindow.Focus.Focused == cancel;
         app.Click(headless.Find("Cancel").Node);
         var kept = new List<(int Popups, int Items)> { (headless.Popups.Count, app.Labels().Count) };
         app.ClickShown(remove);
@@ -338,9 +338,9 @@ public sealed class TodoTests
         headless.Pointer.Click(new Element(app.Tree, app.Field), PointerButton.Right);
         app.Settle();
         int popups = headless.Popups.Count;
-        bool pasteTakesFocus = app.Tree.Focus.CanFocus(app.Tree.Nodes.GetRef(headless.Find("Paste").Node).Parent);
+        bool pasteTakesFocus = app.Tree.MainWindow.Focus.CanFocus(app.Tree.Nodes.GetRef(headless.Find("Paste").Node).Parent);
         app.Click(headless.Find("Select all").Node);
-        bool fieldFocused = app.Tree.Focus.Focused == app.Field;
+        bool fieldFocused = app.Tree.MainWindow.Focus.Focused == app.Field;
         _ = headless.Keyboard.Press(Key.C, KeyModifiers.Control);
 
         Assert.Equal(1, popups);
@@ -607,7 +607,7 @@ public sealed class TodoTests
         public NodeHandle List => Child(Column, 4);
 
         // The column inside the selection area at the root.
-        private NodeHandle Column => Tree.Nodes.GetRef(Tree.Nodes.GetRef(Tree.Root).FirstChild).FirstChild;
+        private NodeHandle Column => Tree.Nodes.GetRef(Tree.Nodes.GetRef(Tree.MainWindow.Root).FirstChild).FirstChild;
 
         private NodeHandle Entry => Child(Column, 1);
 

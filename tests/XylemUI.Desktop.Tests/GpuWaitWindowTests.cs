@@ -144,7 +144,7 @@ public sealed class GpuWaitWindowTests(UiThreadFixture ui)
 
     // A change that asks for a frame.
     private static void Repaint(TestWindow window, int round) =>
-        window.Tree.SetBackground(window.Tree.Root, new Paint(round % 2 == 0 ? Color.FromRgb(0x202020) : Color.FromRgb(0x303030)));
+        window.Tree.SetBackground(window.Tree.MainWindow.Root, new Paint(round % 2 == 0 ? Color.FromRgb(0x202020) : Color.FromRgb(0x303030)));
 
     // The renderer behind a GPU that takes GpuFrameMilliseconds a frame: its event is set that long after each present, and a
     // present waits for the event of the frame before.

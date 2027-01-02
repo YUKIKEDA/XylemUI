@@ -122,7 +122,7 @@ internal static class ItemSetsCost
             _frames.RunFrame();
             open.Set(true);
             _frames.RunFrame();
-            if (_tree.Popups.Count != (groups > 1 ? 1 : 0))
+            if (_tree.MainWindow.Popups.Count != (groups > 1 ? 1 : 0))
             {
                 throw new InvalidOperationException("The menu did not open.");
             }

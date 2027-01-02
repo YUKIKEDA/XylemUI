@@ -66,7 +66,7 @@ public sealed class SeveralWindowsTests(UiThreadFixture ui)
             LoopTestHelpers.RunLoop(
                 watchdog,
                 () => first.Frames.PresentCount > presents,
-                () => first.Tree.SetBackground(first.Tree.Root, new Paint(Color.FromRgb(0x336699)))
+                () => first.Tree.SetBackground(first.Tree.MainWindow.Root, new Paint(Color.FromRgb(0x336699)))
             );
             Assert.False(watchdog.Expired);
 

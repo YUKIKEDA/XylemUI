@@ -179,7 +179,7 @@ public sealed class RepeatButtonTests
         seen.Add(runs);
         app.Pointer.Move(400, 300);
         app.Pump(TimeSpan.Zero);
-        (int, bool) outside = (app.Tree.Animations.Count, app.FramePending);
+        (int, bool) outside = (app.Tree.MainWindow.Animations.Count, app.FramePending);
         Frames(app, TimeSpan.FromSeconds(1));
         seen.Add(runs);
         app.Pointer.Move(50, 15);
@@ -644,7 +644,7 @@ public sealed class RepeatButtonTests
         app.Pointer.Move(50, 15);
         app.Pointer.Down();
         Frames(app, TimeSpan.FromSeconds(1));
-        int running = app.Tree.Animations.Count;
+        int running = app.Tree.MainWindow.Animations.Count;
         app.Pointer.Up();
         _ = app.PumpAndSettle();
 
@@ -825,13 +825,13 @@ public sealed class RepeatButtonTests
         app.Pointer.Move(50, 15);
         app.Pointer.Down();
         app.Pump(TimeSpan.Zero);
-        seen.Add((app.Tree.Animations.Count, app.FramePending));
+        seen.Add((app.Tree.MainWindow.Animations.Count, app.FramePending));
         Frames(app, 350 * Ms);
-        seen.Add((app.Tree.Animations.Count, app.FramePending));
+        seen.Add((app.Tree.MainWindow.Animations.Count, app.FramePending));
         app.Pointer.Up();
-        int released = app.Tree.Animations.Count;
+        int released = app.Tree.MainWindow.Animations.Count;
         _ = app.PumpAndSettle();
-        seen.Add((app.Tree.Animations.Count, app.FramePending));
+        seen.Add((app.Tree.MainWindow.Animations.Count, app.FramePending));
 
         Assert.Equal([(1, true), (1, true), (0, false)], seen);
         Assert.Equal(0, released);
@@ -1062,14 +1062,14 @@ public sealed class RepeatButtonTests
         app.Pointer.Down();
         Frames(app, 300 * Ms);
         shown.Set(false);
-        int disposed = app.Tree.Animations.Count;
+        int disposed = app.Tree.MainWindow.Animations.Count;
         _ = app.PumpAndSettle();
         Frames(app, TimeSpan.FromSeconds(1));
         app.Pointer.Up();
         _ = app.PumpAndSettle();
 
         Assert.Equal(1, runs);
-        Assert.Equal((0, 0), (disposed, app.Tree.Animations.Count));
+        Assert.Equal((0, 0), (disposed, app.Tree.MainWindow.Animations.Count));
     }
 
     /// <summary>

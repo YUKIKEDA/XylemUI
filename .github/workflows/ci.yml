@@ -2,27 +2,31 @@ name: CI
 
 # build.ps1 reads no document, rule, or skill, so a change to those alone starts no run (.cursor/rules/git.mdc). A check that
 # reads them, when one is added, takes its folder out of these lists.
+#
+# A run starts only where its result decides something (Issue #2418). About 20 jobs run at once, and of the 45 runs before
+# 2027-01-02 13:40, 16 % of the minutes went to runs of main that the next merge cancelled (12 of 12) and 23 % to draft PRs,
+# while a Windows job of a PR that was ready to merge waited 16 to 19 minutes (median) for a runner.
 on:
-  push:
-    branches: [main]
-    paths-ignore:
-      - "docs/**"
-      - ".cursor/**"
-      - ".agents/**"
-      - ".claude/**"
-      - "*.md"
+  # main, to the end, three times a day (06:23, 14:23, and 22:23 in Japan), and not at each merge.
+  schedule:
+    - cron: "23 5,13,21 * * *"
   pull_request:
+    # A draft starts no job (the condition of the job below); ready_for_review starts the run when the draft ends.
+    types: [opened, synchronize, reopened, ready_for_review]
     paths-ignore:
       - "docs/**"
       - ".cursor/**"
       - ".agents/**"
       - ".claude/**"
       - "*.md"
+  # A branch that holds several approved PRs (.cursor/rules/workflow.mdc, Gates), or a draft whose window tests are needed:
+  # gh workflow run ci.yml --ref <branch>
   workflow_dispatch:
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  # A run of main goes on to its end.
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 permissions:
   contents: read
@@ -34,11 +38,15 @@ env:
 
 jobs:
   gate:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     name: build.ps1 (${{ matrix.os }}${{ matrix.part && format(', {0}', matrix.part) || '' }})
     strategy:
       fail-fast: false
       matrix:
-        # Windows is the merge gate. Linux and macOS run the same script for the layers that do not need a GPU (design §12.1).
+        # Windows is the merge gate. Linux and macOS run the same script for the layers that do not need a GPU (design §12.1);
+        # macOS, which no merge waits for, runs for main alone.
+        os: ${{ fromJSON(github.ref == 'refs/heads/main' && '["ubuntu-latest", "macos-latest"]' || '["ubuntu-latest"]') }}
+        # The Windows jobs, added to the ones above.
         #
         # On Windows the gate is split into three jobs on runners of their own, which together run every step of build.ps1: the
         # test projects without windows in both configurations, the window test projects and NVDA in Release, and the window test
@@ -59,8 +67,6 @@ jobs:
             part: windows, Debug
             id: windows-debug
             args: -WindowTests Only -Configuration Debug
-          - os: ubuntu-latest
-          - os: macos-latest
     runs-on: ${{ matrix.os }}
     # The sum of the limits of the two long steps below, with 5 minutes for the rest.
     timeout-minutes: 75

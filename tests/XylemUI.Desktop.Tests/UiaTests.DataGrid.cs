@@ -51,7 +51,7 @@ public sealed unsafe partial class UiaTests
             // A client's first read turns the window's accessibility on; the tree has no nodes before it.
             _ = ReadByUia(() => AutomationElement.FromHandle((nint)hwnd).Current.Name);
             NodeHandle row = RowOf(window, firsts);
-            Assert.True(window.Tree.Focus.Focus(row));
+            Assert.True(window.Tree.MainWindow.Focus.Focus(row));
             RunAccessibilityStage(window);
             _ = SendMessageW(hwnd, WM.WM_SETFOCUS, 0, 0);
 
@@ -88,7 +88,7 @@ public sealed unsafe partial class UiaTests
 
             Assert.Equal(("b0", ControlType.DataItem), focused);
             Assert.True(hasGrid);
-            Assert.Equal(row, window.Tree.Focus.Focused);
+            Assert.Equal(row, window.Tree.MainWindow.Focus.Focused);
         });
 
     // A column of the data grid whose cells are the texts of the column's letter and the row's number; the list, when given, keeps
@@ -116,7 +116,7 @@ public sealed unsafe partial class UiaTests
     {
         RunAccessibilityStage(window);
         NodeHandle node = contents.First(content => window.Tree.Nodes.IsAlive(content.Node)).Node;
-        while (window.Tree.Accessibility.Find(node) is not { Role: SemanticsRole.Row })
+        while (window.Tree.MainWindow.Accessibility.Find(node) is not { Role: SemanticsRole.Row })
         {
             node = window.Tree.Nodes.GetRef(node).Parent;
             Assert.False(node.IsNone, "No ancestor of the cell is a row in the accessibility tree.");

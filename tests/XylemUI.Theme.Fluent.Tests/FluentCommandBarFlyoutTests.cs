@@ -216,15 +216,15 @@ public sealed class FluentCommandBarFlyoutTests
         open.Set(true);
         _ = app.PumpAndSettle();
 
-        Assert.Equal((0, 0, 1), (before, app.Frames.MainBuilds - builds, app.Tree.Popups.Count));
+        Assert.Equal((0, 0, 1), (before, app.Frames.MainBuilds - builds, app.Tree.MainWindow.Popups.Count));
         Assert.Equal(0, OutOfTheTree(app));
     }
 
     // The live nodes with no parent that are neither the window's root nor an open popup's.
     private static int OutOfTheTree(HeadlessApp app)
     {
-        var roots = new HashSet<NodeHandle> { app.Tree.Root };
-        foreach (PopupHandle popup in app.Tree.Popups.Opened)
+        var roots = new HashSet<NodeHandle> { app.Tree.MainWindow.Root };
+        foreach (PopupHandle popup in app.Tree.MainWindow.Popups.Opened)
         {
             _ = roots.Add(popup.Root);
         }

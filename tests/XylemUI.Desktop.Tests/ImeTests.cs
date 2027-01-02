@@ -253,7 +253,7 @@ public sealed class ImeTests
 
         _ = field.Element.FocusableWhenDisabled().Disabled();
         _ = field.App.PumpAndSettle();
-        bool focused = field.App.Tree.Focus.Focused == field.Element.Node;
+        bool focused = field.App.Tree.MainWindow.Focus.Focused == field.Element.Node;
         bool attached = field.App.Ime.IsAttached;
         _ = field.App.Keyboard.Type("a");
         string typed = text.Get();
@@ -872,7 +872,7 @@ public sealed class ImeTests
 
             Assert.Equal(before, after);
             Assert.Equal(2, zoomed);
-            app.Tree.Focus.Lose(pinned.Node);
+            app.Tree.MainWindow.Focus.Lose(pinned.Node);
             _ = app.PumpAndSettle();
         }
     }
@@ -941,7 +941,7 @@ public sealed class ImeTests
 
         public async ValueTask DisposeAsync()
         {
-            App.Tree.Focus.Lose(Element.Node);
+            App.Tree.MainWindow.Focus.Lose(Element.Node);
             _ = App.PumpAndSettle();
             await App.DisposeAsync();
         }

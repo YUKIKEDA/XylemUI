@@ -808,7 +808,7 @@ public sealed class TextFieldEditPathTests
 
         NodeHandle[] children = [tree.Nodes.GetRef(row.Node).FirstChild, edit, tree.Nodes.GetRef(edit).NextSibling];
         Click(app, before.Node);
-        NodeHandle pressedBefore = tree.Focus.Focused;
+        NodeHandle pressedBefore = tree.MainWindow.Focus.Focused;
         Assert.True(app.Focus(other));
         Click(app, after.Node);
         _ = app.PumpAndSettle();
@@ -818,7 +818,7 @@ public sealed class TextFieldEditPathTests
         Assert.Single(app.AccessibilityOf(new Element(tree, edit)).LabelledBy);
         Assert.Null(tree.AccessibilityRelationsOf(row.Node));
         Assert.Equal(edit, pressedBefore);
-        Assert.Equal(after.Node, tree.Focus.Focused);
+        Assert.Equal(after.Node, tree.MainWindow.Focus.Focused);
     }
 
     /// <summary>
@@ -997,7 +997,7 @@ public sealed class TextFieldEditPathTests
         Assert.Equal(new TextEditingValue("nにほ", new TextSelection(1, 3)), composing);
         Assert.Equal((new TextEditingValue("nにほ", null), "nにほ"), hidden);
         Assert.Equal(new TextEditingValue("nにほx", null), editing.Value.Get());
-        app.Tree.Focus.Lose(field.Node);
+        app.Tree.MainWindow.Focus.Lose(field.Node);
         _ = app.PumpAndSettle();
     }
 
@@ -1063,7 +1063,7 @@ public sealed class TextFieldEditPathTests
 
         public async ValueTask DisposeAsync()
         {
-            App.Tree.Focus.Lose(Edit);
+            App.Tree.MainWindow.Focus.Lose(Edit);
             _ = App.PumpAndSettle();
             await App.DisposeAsync();
         }

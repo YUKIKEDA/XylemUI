@@ -520,8 +520,8 @@ public sealed class ClipOutTests(UiThreadFixture ui)
             Element same = box.ClipOut(5, 5, 10, 10, new CornerRadii(5));
             ref UiNode node = ref scene.Tree.Nodes.GetRef(box.Node);
             (DirtyFlags Self, DirtyFlags Subtree) marks = (node.Dirty.SelfDirty, node.Dirty.SubtreeDirty);
-            bool queuedLayout = scene.Tree.LayoutRoots.Count > 0;
-            bool inPaintUpdates = scene.Tree.PaintUpdates.Contains(box.Node);
+            bool queuedLayout = scene.Tree.MainWindow.LayoutRoots.Count > 0;
+            bool inPaintUpdates = scene.Tree.MainWindow.PaintUpdates.Contains(box.Node);
             bool askedFor = scene.Scheduler.Pending;
             scene.Scheduler.Run();
             _ = box.ClipOut(5, 5, 10, 10, new CornerRadii(5));

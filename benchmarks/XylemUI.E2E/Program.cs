@@ -115,6 +115,7 @@
 //   glyph-resolve [runs]       ResolveGlyphs for a frame of 1 to 431 new glyphs, and of emoji, on 1, 2, and 4 threads (row T5)
 //   glyph-resolve-child N T [--emoji] [--from F]  one sample of it: N new glyphs on T threads, to the workers from F on
 //   hit-region                 writing a hit region, and testing a point against 1,000 that miss it, rounded, square, and in a clip (rows R4e, HT1)
+//   push-move                  writing a rectangle in a move by whole pixels, and the move's push and pop, at 100 % and 175 % (Issue #1807)
 //   input                      delivering a pointer move through routes of depth 1 and 50, and one that changes the hover (row V1c)
 //   group-draw                 the draw stage of 1,000 leaves 1 and 10 below a state group's mark, plain, with a group look, and
 //                              with the mark hovered, with no window (row P02d5)
@@ -181,6 +182,9 @@
 //                              --a11y-tree, with the accessibility tree alone (row SC2, ScheduleCost.cs)
 //   schedule --month [...]     the same of a month: the frames that make it, show the month after or before, and give it a height
 //                              with room for more or fewer lines (row SC3)
+//   schedule-timeline [--a11y-tree]  the timeline of a week of 300 rows with 60 appointments each: the rows' layout, the frames that
+//                              open it, show another week, scroll it both ways, change its width, and fold a group, and those of a
+//                              scroll without the lines of the times and without the titles that stay (row SC8, ScheduleCost.Timeline.cs)
 //   datetimefield              a segmented date and time field over the todo sample: the frames of its arrows, a digit, and Enter,
 //                              in stages, with their bytes (row B12, DateTimeFieldCost.cs)
 //   rollingpicker [--a11y-tree]  a date picker and a time picker over the todo sample, without a look and in the Fluent one: the frames that open and close their
@@ -234,6 +238,9 @@
 //                              keys that move the selection, and the frames that open and close it (row B8, PaletteCost.cs)
 //   tab-overview               no window: a tab overview of 20 and 50 tabs at 100, 150, and 200 % on the hardware's device: the frames that
 //                              draw the pictures, their stages and GPU time, the frames after them, and the memory (row B5, TabOverviewCost.cs)
+//   paths [scene] [frames] [--warp] [--adapter n]  no window: the paths of row R5, in one of the scenes of PathCost (line-1000, line-10000, area-10000,
+//                              links, icons, icons-moving, none, curves and boxes, both -turned; each with -gradient): the points, the list, the draw, the GPU, and the bytes; paths machine tells the
+//                              GPUs, screens, and processor
 //   device-recovery <jpeg>     the recovery from a lost device, offscreen on WARP and the hardware: its parts, its frames, the
 //                              memory after 31 recoveries, and the shaders' bytecode (row R1, DeviceRecoveryCost.cs)
 //   texts-marker [nolanguage] [--a11y none|tree|accesskit] [--texts none|all|one]
@@ -276,6 +283,12 @@
 //   datagrid-edit              no window: Primitive.DataGrid over the same rows and columns set 3 px a frame across, then down,
 //                              with read-only columns and, when built with them, editable ones, each with a cell look and with
 //                              none: the same figures (row DG1, Issue #1822, TableCost.cs)
+//   datagrid-copy              no window: text::Copy on a data grid of 100,000 rows and 10 columns with 1,000, 10,000, and 100,000
+//                              rows selected, with all, and with the last alone: the time, the bytes, and the characters of a copy
+//                              (row DG1f, Issue #2331, GridCopyCost.cs)
+//   datagrid-sort              no window: Primitive.DataGrid over 100,000 and 1,000,000 rows of five typed columns, sorted by one
+//                              column and by three, rising and falling in turn: the milliseconds and the bytes of a sort with its
+//                              frame, and the frame that changes nothing (row DG1b, DataGridSortCost.cs)
 //   document-edit              no window: an edit of one item of a list of 10,000 items, and of one of 10,000 paragraphs, in the
 //                              document view: the change, the layout, the rest of the frame, and their bytes (row RT1)
 //   propertygrid               no window: Primitive.PropertyGrid of 1,000 items in 10 categories: a letter typed and Backspace in
@@ -632,6 +645,7 @@ return SceneErrors.Finish(
         : args.Length > 2 && args[1] == "--opens" ? DatePickerCost.Profile(Number(2, 2_000))
         : DatePickerCost.Run(),
         "calendar" => CalendarCost.Run(a11yTree: args.Contains("--a11y-tree")),
+        "schedule-timeline" => ScheduleCost.RunTimeline(args.Contains("--a11y-tree")),
         "schedule" => ScheduleCost.Run(Option("--appointments", 500), a11yTree: args.Contains("--a11y-tree"), month: args.Contains("--month")),
         "datetimefield" => DateTimeFieldCost.Run(),
         "rollingpicker" => RollingPickerCost.Run(a11yTree: args.Contains("--a11y-tree")),
@@ -674,6 +688,16 @@ return SceneErrors.Finish(
         : TabsCost.Run(),
         "palette" => PaletteCost.Run(),
         "tab-overview" => TabOverviewCost.Run(),
+        "paths" => PathCost.Run(
+            args.Length > 1 ? args[1] : "links",
+            Number(2, 600),
+            args.Contains("--warp"),
+            Option("--adapter", -1),
+            args.Contains("--idle"),
+            Option("--wait", -1),
+            args.Contains("--small-first"),
+            PathCost.Other(args)
+        ),
         "tile-clip" => TileClipCost.Run(args.Contains("--first-unclipped")),
         "box-frame" => BoxFrameCost.Run(),
         "pinch-cost" => PinchCost.Run(args.Length > 1 ? args[1] : "drift", Number(2, 1_200)),
@@ -691,8 +715,10 @@ return SceneErrors.Finish(
         "table-scroll" => TableScrollCost.Run(),
         "timeline" => TimelineCost.Run(),
         "table" => TableCost.Run(),
+        "datagrid-sort" => DataGridSortCost.Run(),
         "table-fluent" => TableCost.RunFluent(),
         "datagrid-edit" => TableCost.RunGrid(),
+        "datagrid-copy" => GridCopyCost.Run(),
         "propertygrid" => PropertyGridCost.Run(),
         "tree-table" => TreeTableCost.Run(Option("--roots", 100), Option("--children", 1_000)),
         "modal-a11y" => ModalA11yCost.Run(accessKit: args.Contains("--accesskit")),
@@ -753,6 +779,7 @@ return SceneErrors.Finish(
         ),
         "hit-region" => HitCost.Run(),
         "nchittest" => StaThread.Run(() => NcHitTestCost.Run(Option("--calls", 10_000), args.Contains("--warp"), args.Contains("--fluent"))),
+        "push-move" => HitCost.RunMoves(),
         "segment" => SegmentCost.Run(),
         "record-text" => RecordTextScene.Run(),
         "number-format" => NumberFormatCost.Run(Option("--calls", 200_000)),

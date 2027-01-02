@@ -96,7 +96,7 @@ internal static class TextShadowMoveCost
                 double took = Stopwatch.GetElapsedTime(start).TotalMicroseconds;
                 (move == 0 ? first : rest).Add(took);
                 bytes += move < 2 ? 0 : GC.GetAllocatedBytesForCurrentThread() - before;
-                moved += tree.Animations.Count > 0 ? 1 : 0;
+                moved += tree.MainWindow.Animations.Count > 0 ? 1 : 0;
             }
         }
 

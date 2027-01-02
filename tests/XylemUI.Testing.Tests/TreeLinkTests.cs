@@ -98,7 +98,7 @@ public sealed class TreeLinkTests
         open.Set(false);
         app.Pump(TimeSpan.FromMilliseconds(50));
 
-        (int Popups, int Lost, bool None) leaving = (app.Popups.Count, lost, app.Tree.Focus.Focused.IsNone);
+        (int Popups, int Lost, bool None) leaving = (app.Popups.Count, lost, app.Tree.MainWindow.Focus.Focused.IsNone);
         _ = app.PumpAndSettle();
 
         Assert.Equal((1, 1, true), leaving);

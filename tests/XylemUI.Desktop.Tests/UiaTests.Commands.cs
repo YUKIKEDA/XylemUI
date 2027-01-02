@@ -63,7 +63,7 @@ public sealed partial class UiaTests
                 ActByUia(
                     window,
                     root => ((ExpandCollapsePattern)Named(root, "その他").GetCurrentPattern(ExpandCollapsePattern.Pattern)).Expand(),
-                    () => window.Tree.Popups.Count > 0
+                    () => window.Tree.MainWindow.Popups.Count > 0
                 );
                 RunAccessibilityStage(window);
                 string[] menu = ReadTreeForNarrator(hwnd, output, "The menu:");

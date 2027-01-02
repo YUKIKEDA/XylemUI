@@ -44,6 +44,7 @@ internal sealed class ScheduleData(IReadOnlyList<Appointment<string>> ones, IRea
                         AllDay = one.First.AllDay,
                         Category = one.First.Category,
                         Repeats = true,
+                        Resources = one.Resources,
                     }
                 );
             }
@@ -74,7 +75,7 @@ internal sealed class ScheduleData(IReadOnlyList<Appointment<string>> ones, IRea
     /// <returns><see langword="null"/>: every appointment is taken.</returns>
     public string? Create(AppointmentDraft draft)
     {
-        Add($"made-{++_made}", draft, []);
+        Add($"made-{++_made}", draft, [], []);
         return null;
     }
 
@@ -110,7 +111,7 @@ internal sealed class ScheduleData(IReadOnlyList<Appointment<string>> ones, IRea
         {
             // An appointment of one time that the user gave a rule.
             _ones.Set([.. _ones.Get().Where(one => one.Key != change.Occurrence.Key)]);
-            Add($"made-{++_made}", change.After!, []);
+            Add($"made-{++_made}", change.After!, change.Occurrence.Resources, []);
             return null;
         }
 
@@ -122,7 +123,7 @@ internal sealed class ScheduleData(IReadOnlyList<Appointment<string>> ones, IRea
         var made = new List<Series>();
         if (change.Earlier is { } earlier)
         {
-            made.Add(new Series(series.Name, earlier, series.Alone.Where(one => one.Key < from).ToDictionary()));
+            made.Add(new Series(series.Name, earlier, series.Alone.Where(one => one.Key < from).ToDictionary(), series.Resources));
         }
 
         if (change.After is { } after)
@@ -136,7 +137,7 @@ internal sealed class ScheduleData(IReadOnlyList<Appointment<string>> ones, IRea
             bool shifts = kind is RecurrenceFrequency.Daily or RecurrenceFrequency.Weekly && kind == change.Before.Recurrence!.Frequency;
             int days = shifts ? DateOnly.FromDateTime(after.Start).DayNumber - first : 0;
             Replace(series, [.. made]);
-            Add(name, after, series.Alone.Where(one => one.Key >= from).Select(one => (one.Key.AddDays(days), one.Value)));
+            Add(name, after, series.Resources, series.Alone.Where(one => one.Key >= from).Select(one => (one.Key.AddDays(days), one.Value)));
             return null;
         }
 
@@ -145,30 +146,37 @@ internal sealed class ScheduleData(IReadOnlyList<Appointment<string>> ones, IRea
     }
 
     // An appointment of one time, or a series where it has a rule. A series that lost its rule keeps none of those changed alone.
-    private void Add(string name, AppointmentDraft draft, IEnumerable<(DateOnly Date, Appointment<string>? One)> alone)
+    private void Add(
+        string name,
+        AppointmentDraft draft,
+        IReadOnlyList<string> resources,
+        IEnumerable<(DateOnly Date, Appointment<string>? One)> alone
+    )
     {
         if (draft.Recurrence is null)
         {
-            var one = new Appointment<string>(name, draft.Title, draft.Start, draft.End) { AllDay = draft.AllDay, Category = draft.Category };
+            var one = new Appointment<string>(name, draft.Title, draft.Start, draft.End)
+            {
+                AllDay = draft.AllDay,
+                Category = draft.Category,
+                Resources = resources,
+            };
             _ones.Set([.. _ones.Get(), one]);
         }
         else
         {
-            _series.Set([.. _series.Get(), Named(name, draft, alone)]);
+            _series.Set([.. _series.Get(), Named(new Series(name, draft, new Dictionary<DateOnly, Appointment<string>?>(), resources), alone)]);
         }
     }
 
     private static string KeyOf(Series series, DateOnly date) => $"{series.Name} {date.ToString(DateFormat, CultureInfo.InvariantCulture)}";
 
     // The occurrences changed alone take the keys of their new dates.
-    private static Series Named(string name, AppointmentDraft first, IEnumerable<(DateOnly Date, Appointment<string>? One)> alone)
-    {
-        var series = new Series(name, first, new Dictionary<DateOnly, Appointment<string>?>());
-        return series with
+    private static Series Named(Series series, IEnumerable<(DateOnly Date, Appointment<string>? One)> alone) =>
+        series with
         {
             Alone = alone.ToDictionary(one => one.Date, one => one.One is { } kept ? kept with { Key = KeyOf(series, one.Date) } : null),
         };
-    }
 
     private (Series? Series, DateOnly Date) Find(Appointment<string> appointment)
     {
@@ -191,5 +199,11 @@ internal sealed class ScheduleData(IReadOnlyList<Appointment<string>> ones, IRea
     /// <param name="Name">The name its occurrences' keys start with.</param>
     /// <param name="First">The first one and its rule.</param>
     /// <param name="Alone">The occurrences changed alone by the dates the rule gives them; <see langword="null"/> for one deleted.</param>
-    internal sealed record Series(string Name, AppointmentDraft First, IReadOnlyDictionary<DateOnly, Appointment<string>?> Alone);
+    /// <param name="Resources">The keys of the rooms it is in.</param>
+    internal sealed record Series(
+        string Name,
+        AppointmentDraft First,
+        IReadOnlyDictionary<DateOnly, Appointment<string>?> Alone,
+        IReadOnlyList<string> Resources
+    );
 }
