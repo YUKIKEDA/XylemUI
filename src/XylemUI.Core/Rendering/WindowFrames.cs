@@ -1654,7 +1654,7 @@ internal sealed partial class WindowFrames
             Vector4 clip = _building.ClipOfText();
             if (leaf.MirrorsRightToLeft && after.Layout.Style.RightToLeft)
             {
-                DrawMirrored(leaf, box.X, box.Y, after.Layout.Rect.Width, TextColor(leaf, visual, text));
+                DrawMirrored(leaf, box.X, box.Y, TextColor(leaf, visual, text));
             }
             else if (!IsTextBeside(clip, leaf, box.X, box.Y, after.Layout.Rect))
             {
@@ -2381,14 +2381,20 @@ internal sealed partial class WindowFrames
         );
     }
 
-    // A text that has a direction, as an icon's glyph, in a node laid out from right to left: drawn mirrored about the middle of its
-    // content box, as Flutter's Icon mirrors its glyph (icon.dart lines 333 to 340; design §3.5). The clip is read inside the mirroring.
+    // A text that has a direction, as an icon's glyph, in a node laid out from right to left: drawn mirrored about its own
+    // middle, as Flutter's Icon mirrors its glyph (icon.dart lines 333 to 340; design §3.5). The layout placed the line for the direction
+    // already, also one wider than its box, so the box's middle would put that one back. The clip is read inside the mirroring.
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private void DrawMirrored(TextLeaf text, float x, float y, float width, Color color)
+    private void DrawMirrored(TextLeaf text, float x, float y, Color color)
     {
+        if (text.LineBreaks is not { Committed: >= 0 } cache || cache[cache.Committed].Layout.Lines is not [LaidLine line, ..])
+        {
+            return;
+        }
+
         Edges inset = text.PaddingBorder;
         float left = x + inset.Left;
-        _building.PushTransform(new Matrix3x2(-1, 0, 0, 1, left + x + width - inset.Right, 0));
+        _building.PushTransform(new Matrix3x2(-1, 0, 0, 1, (2 * (left + text.LineLeft(line.Width))) + line.Width, 0));
         DrawText(text, left, y + inset.Top, color, _building.ClipOfText());
         _building.Pop();
     }
