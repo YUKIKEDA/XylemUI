@@ -131,6 +131,15 @@ internal static class InputCost
             report.Number("us_per_f6_p50", Median(21, () => window.Time(Key.F6)));
         }
 
+        using (var window = new SmallWindow(view: true))
+        {
+            report.Number("us_per_view_plain_key_p50", Median(21, () => window.TimeAsked(Key.J, KeyModifiers.None, taken: false)));
+            report.Number("us_per_view_tab_p50", Median(21, () => window.TimeAsked(Key.Tab, KeyModifiers.None, taken: false)));
+            report.Number("us_per_view_f6_p50", Median(21, () => window.TimeAsked(Key.F6, KeyModifiers.None, taken: false)));
+            report.Number("us_per_view_bound_key_p50", Median(21, () => window.TimeAsked(Key.S, KeyModifiers.Control, taken: true)));
+            report.Number("us_per_view_enter_and_leave_p50", Median(21, window.TimeEnterAndLeave));
+        }
+
         TextFieldCost.Run(report);
         return 0;
     }
@@ -969,19 +978,23 @@ internal static class InputCost
     }
 
     // A window of two focusable leaves under its root, with no key handler and no popup: the keys of the window itself (row NV1). A key
-    // with no binding, a Tab that moves the focus from one leaf to the other, and F6, which finds no popup to go to.
+    // with no binding, a Tab that moves the focus from one leaf to the other, and F6, which finds no popup to go to. With a native view, it is
+    // the second leaf's: the keys it asks the window about while it has the focus, of which the window takes the app's own alone, and a Tab
+    // into it with the Tab out of it, which the view tells.
     private sealed class SmallWindow : IDisposable
     {
         private readonly GlyphAtlas _atlas = new(new NoGlyphs());
         private readonly WindowInput _input;
         private readonly UiTree _tree = new();
         private readonly NodeHandle _first;
+        private readonly NodeHandle _second;
+        private int _actions;
 
-        public SmallWindow()
+        public SmallWindow(bool view = false)
         {
             NodeHandle root = _tree.CreateNode(new LayoutStyle());
             _first = Leaf(root);
-            _ = Leaf(root);
+            _second = Leaf(root);
             var frames = new WindowFrames(_tree, root, new NoTarget(), _atlas, new NoScheduler(), default);
             frames.Resize(new Size(400, 300), 1);
             _input = new WindowInput(_tree, frames, new NoPlatform());
@@ -990,6 +1003,45 @@ internal static class InputCost
             {
                 throw new InvalidOperationException("The leaf did not take the focus.");
             }
+
+            if (view)
+            {
+                _tree.MainWindow.Keymap = new Keymap();
+                _ = _tree.MainWindow.Keymap.Bind("ctrl-s", new ActionCost.Probe());
+                _tree.AddActionHandler(root, EventPhase.Bubble, (in ActionEvent<ActionCost.Probe> _) => _actions++);
+                _tree.SetNativeView(_second, new NoView());
+            }
+        }
+
+        // The microseconds of one key the view asks about. Asks about as many before, unmeasured.
+        public double TimeAsked(Key key, KeyModifiers modifiers, bool taken)
+        {
+            if (!_tree.MainWindow.Focus.Focus(_second))
+            {
+                throw new InvalidOperationException("The view did not take the focus.");
+            }
+
+            _actions = 0;
+            Ask(key, modifiers, taken);
+            long start = Stopwatch.GetTimestamp();
+            Ask(key, modifiers, taken);
+            double microseconds = Stopwatch.GetElapsedTime(start).TotalMicroseconds / InputCost.Moves;
+            if (_actions != (taken ? 2 * InputCost.Moves : 0))
+            {
+                throw new InvalidOperationException($"The key {key} ran {_actions} actions.");
+            }
+
+            return microseconds;
+        }
+
+        // The microseconds of one Tab into the view and one out of it. Makes as many before, unmeasured.
+        public double TimeEnterAndLeave()
+        {
+            _ = _tree.MainWindow.Focus.Focus(_first);
+            EnterAndLeave();
+            long start = Stopwatch.GetTimestamp();
+            EnterAndLeave();
+            return Stopwatch.GetElapsedTime(start).TotalMicroseconds / InputCost.Moves;
         }
 
         // The microseconds of one key. Sends as many before, unmeasured.
@@ -1017,6 +1069,39 @@ internal static class InputCost
             return leaf;
         }
 
+        private void Ask(Key key, KeyModifiers modifiers, bool taken)
+        {
+            Func<KeyInput, bool> ask = _tree.MainWindow.NativeViewKey!;
+            var input = new KeyInput(KeyEventKind.Down, key, PhysicalKey.None, default, modifiers, false, TimeSpan.Zero);
+            for (int i = 0; i < InputCost.Moves; i++)
+            {
+                if (ask(input) != taken)
+                {
+                    throw new InvalidOperationException($"The window did not answer {taken} for {key}.");
+                }
+            }
+        }
+
+        private void EnterAndLeave()
+        {
+            var tab = new KeyInput(KeyEventKind.Down, Key.Tab, PhysicalKey.None, default, KeyModifiers.None, false, TimeSpan.Zero);
+            FocusManager focus = _tree.MainWindow.Focus;
+            for (int i = 0; i < InputCost.Moves; i++)
+            {
+                _ = _input.Handle(tab);
+                if (focus.Focused != _second)
+                {
+                    throw new InvalidOperationException("Tab did not enter the view.");
+                }
+
+                focus.LeaveNativeView(_second, backward: false);
+                if (focus.Focused != _first)
+                {
+                    throw new InvalidOperationException("Tab did not leave the view.");
+                }
+            }
+        }
+
         private void Press(Key key)
         {
             NodeHandle before = _tree.MainWindow.Focus.Focused;
@@ -1030,6 +1115,20 @@ internal static class InputCost
                 }
             }
         }
+    }
+
+    // A view that takes the keyboard and does nothing with it.
+    private sealed class NoView : INativeView
+    {
+        public bool IsOpaque => true;
+
+        public void Attached(nint layer, INativeViewSite site) { }
+
+        public void Resized(int width, int height) { }
+
+        public void Detached() { }
+
+        public void Refused() { }
     }
 
     private sealed class NoTarget : IRenderTarget
