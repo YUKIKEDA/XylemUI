@@ -1,3 +1,5 @@
+using System.Collections.Concurrent;
+
 namespace XylemUI.Primitives.Tests;
 
 /// <summary>
@@ -5,7 +7,7 @@ namespace XylemUI.Primitives.Tests;
 /// </summary>
 internal sealed class QueueContext : SynchronizationContext
 {
-    private readonly Queue<(SendOrPostCallback Callback, object? State)> _posts = new();
+    private readonly ConcurrentQueue<(SendOrPostCallback Callback, object? State)> _posts = new();
 
     public override void Post(SendOrPostCallback d, object? state) => _posts.Enqueue((d, state));
 

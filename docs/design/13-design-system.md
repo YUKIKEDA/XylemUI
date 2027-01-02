@@ -6571,7 +6571,7 @@ public sealed class MarkdownDocument
 
 - Ctrl+F で右上に開き、選んだ文字（1 行の中の時）を検索の語にする。Enter と F3 で次、Shift+Enter と Shift+F3 で前、Esc で閉じて元の欄へフォーカスを戻す。zed も Ctrl+F・F3・Shift+F3 である（`default-windows.json` 137・522・523 行目）
   - 文字を選んでいない時は、カーソルのある単語を入れて、全部選んでおく（[決定](https://github.com/YUKIKEDA/XylemUI/issues/1893#issuecomment-8303114549)。VS Code と zed の既定と同じ）。カーソルの前後に単語が無ければ、前の語が残る（導いた）。選んだ文字が 1,000 文字を超える時は入れない（内部の選択）
-  - 語を打つたびに、検索を始めた所から後の最初の所を選び、見えていなければ真ん中に見せる（導いた。VS Code の `cursorMoveOnType: true`、`editorOptions.ts` 1863 行目）
+  - 語を打つたびに、検索を始めた所（欄を開いた時の選択の始めかカーソル。その後に本文で動かせば、そこ）から後の最初の所を選び、見えていなければ真ん中に見せる（導いた。VS Code の `cursorMoveOnType: true`、`editorOptions.ts` 1863 行目）
   - Esc で閉じた後も、最後に見つけた所が選ばれたまま残る（[決定](https://github.com/YUKIKEDA/XylemUI/issues/1893#issuecomment-8303114549)）
   - 閉じた後の F3 は、欄をもう一度出して次の所へ移る。フォーカスは本文のままである（[決定](https://github.com/YUKIKEDA/XylemUI/issues/1893#issuecomment-8303114549)）
   - 本文を押しても、検索の欄は開いたままである（導いた。VS Code・zed と同じ。行へ移動の欄は閉じる）

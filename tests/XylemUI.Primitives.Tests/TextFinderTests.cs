@@ -177,4 +177,43 @@ public sealed class TextFinderTests
             ui.Drain();
         }
     }
+
+    /// <summary>
+    /// A search runs on a thread of the pool unless it is given another, and its matches come on the UI thread.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The text "ab ab"; a UI queue.
+    ///
+    /// Steps:
+    /// - Look for "ab"; run the UI queue until the matches come.
+    ///
+    /// Expected:
+    /// - None at once; then 2, told on the thread that runs the queue.
+    /// </remarks>
+    [Fact]
+    public void Search_OfItsOwn_RunsOnThePool()
+    {
+        var ui = new QueueContext();
+        int told = 0;
+        var finder = new TextFinder(new TextBuffer("ab ab"), () => told = Environment.CurrentManagedThreadId);
+        ui.Run(() =>
+        {
+            finder.Search("ab", matchCase: false, wholeWord: false);
+            Assert.Equal((0, true), (finder.Matches.Count, finder.Searching));
+
+            Assert.True(
+                SpinWait.SpinUntil(
+                    () =>
+                    {
+                        ui.Drain();
+                        return !finder.Searching;
+                    },
+                    TimeSpan.FromSeconds(60)
+                )
+            );
+        });
+
+        Assert.Equal((2, Environment.CurrentManagedThreadId), (finder.Matches.Count, told));
+    }
 }

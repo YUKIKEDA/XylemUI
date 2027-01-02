@@ -328,10 +328,10 @@ public sealed class CodeFieldTests
         _ = app.Keyboard.Press(Key.Right, KeyModifiers.Control);
 
         _ = app.Keyboard.Press(Key.F, KeyModifiers.Control);
-        await Searched(app);
+        _ = app.PumpAndSettle();
         (string, int, int, bool) opened = (look.Query.Peek(), look.Current.Get(), look.Count.Get(), app.Tree.MainWindow.Focus.Focused == input.Node);
         _ = app.Keyboard.Type("BAR");
-        await Searched(app);
+        _ = app.PumpAndSettle();
         (string, int, int) typed = (look.Query.Peek(), look.Current.Get(), look.Count.Get());
         List<int> steps = [];
         foreach (KeyModifiers modifiers in (KeyModifiers[])[default, KeyModifiers.Shift, KeyModifiers.Shift, KeyModifiers.Shift])
@@ -346,7 +346,7 @@ public sealed class CodeFieldTests
         _ = app.PumpAndSettle();
         (bool, NodeHandle) closed = (app.Tree.Nodes.IsAlive(input.Node), app.Tree.MainWindow.Focus.Focused);
         _ = app.Keyboard.Press(Key.F3);
-        await Searched(app);
+        _ = app.PumpAndSettle();
 
         Assert.Equal(("foo", 2, 300, true), opened);
         Assert.Equal(("BAR", 2, 300), typed);
@@ -357,7 +357,7 @@ public sealed class CodeFieldTests
         Assert.Equal((1, 300, field.Element.Node), (look.Current.Get(), look.Count.Get(), app.Tree.MainWindow.Focus.Focused));
         _ = app.Keyboard.Type("x");
         Assert.StartsWith("foo x\n", field.Text, StringComparison.Ordinal);
-        await Searched(app);
+        _ = app.PumpAndSettle();
     }
 
     /// <summary>
@@ -385,23 +385,23 @@ public sealed class CodeFieldTests
         _ = app.Keyboard.Press(Key.F, KeyModifiers.Control);
         _ = app.PumpAndSettle();
         _ = app.Keyboard.Type("ab");
-        await Searched(app);
+        _ = app.PumpAndSettle();
         _ = app.Keyboard.Press(Key.Escape);
         _ = app.Keyboard.Press(Key.Home, KeyModifiers.Control);
         _ = app.Keyboard.Press(Key.F, KeyModifiers.Control);
-        await Searched(app);
+        _ = app.PumpAndSettle();
         (string, int, int) again = (look.Query.Peek(), look.Current.Get(), look.Count.Get());
         _ = app.Keyboard.Press(Key.C, KeyModifiers.Alt);
-        await Searched(app);
+        _ = app.PumpAndSettle();
         int matchCase = look.Count.Get();
         _ = app.Keyboard.Press(Key.W, KeyModifiers.Alt);
-        await Searched(app);
+        _ = app.PumpAndSettle();
         int wholeWord = look.Count.Get();
         field.Press(100, 5);
         app.Pointer.Up();
         _ = app.PumpAndSettle();
         _ = app.Keyboard.Type("ab ");
-        await Searched(app);
+        _ = app.PumpAndSettle();
 
         Assert.Equal(("ab", 0, 3), again);
         Assert.Equal((2, 1), (matchCase, wholeWord));
@@ -410,9 +410,176 @@ public sealed class CodeFieldTests
         Assert.Equal(2, look.Count.Get());
     }
 
+    /// <summary>
+    /// Each time the bar opens with no word at the caret, the text typed is looked for from the caret, not from where the bar was last.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A code field of "ab", "", "ab", "", "ab", with the caret on line 2, which is empty.
+    ///
+    /// Steps:
+    /// - Control+F; type "ab". Escape; Down, to line 4, which is empty; Control+F; type "ab".
+    ///
+    /// Expected:
+    /// - The second of 3; then the third.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Find_OpenedWithNoWord_LooksFromTheCaret()
+    {
+        FindBarLook look = null!;
+        await using Field field = await Field.StartAsync("ab\n\nab\n\nab", FindOptions(made => look = made.Look));
+        HeadlessApp app = field.App;
+        _ = app.Keyboard.Press(Key.Down);
+
+        _ = app.Keyboard.Press(Key.F, KeyModifiers.Control);
+        _ = app.PumpAndSettle();
+        _ = app.Keyboard.Type("ab");
+        _ = app.PumpAndSettle();
+        (int, int) first = (look.Current.Get(), look.Count.Get());
+        _ = app.Keyboard.Press(Key.Escape);
+        _ = app.PumpAndSettle();
+        _ = app.Keyboard.Press(Key.Down);
+        _ = app.Keyboard.Press(Key.F, KeyModifiers.Control);
+        _ = app.PumpAndSettle();
+        _ = app.Keyboard.Type("ab");
+        _ = app.PumpAndSettle();
+
+        Assert.Equal((2, 3), first);
+        Assert.Equal((3, 3), (look.Current.Get(), look.Count.Get()));
+    }
+
+    /// <summary>
+    /// The bar opens on the text selected in one line, and keeps the text it has for a selection of more lines or of more than 1,000
+    /// characters.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A code field of "foo bar" twice and a line of 1,001 "n", with "foo b" of the first line selected.
+    ///
+    /// Steps:
+    /// - Control+F. Escape; select all; Control+F. Escape; select the last line; Control+F. Escape; select 1,000 characters of it;
+    ///   Control+F.
+    ///
+    /// Expected:
+    /// - "foo b", the first of 2. "foo b" two times more, with none of the 2 current. The 1,000 characters, 1 of 1.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Find_OpensOnTheSelectionOfOneLine()
+    {
+        FindBarLook look = null!;
+        await using Field field = await Field.StartAsync("foo bar\nfoo bar\n" + new string('n', 1_001), FindOptions(made => look = made.Look));
+        HeadlessApp app = field.App;
+        for (int i = 0; i < 5; i++)
+        {
+            _ = app.Keyboard.Press(Key.Right, KeyModifiers.Shift);
+        }
+
+        List<(string, int, int)> opened = [Open()];
+        _ = app.Keyboard.Press(Key.A, KeyModifiers.Control);
+        opened.Add(Open());
+        _ = app.Keyboard.Press(Key.End, KeyModifiers.Control);
+        _ = app.Keyboard.Press(Key.Home, KeyModifiers.Shift);
+        opened.Add(Open());
+        _ = app.Keyboard.Press(Key.End, KeyModifiers.Control);
+        _ = app.Keyboard.Press(Key.Home, KeyModifiers.Shift);
+        _ = app.Keyboard.Press(Key.Right, KeyModifiers.Shift);
+        opened.Add(Open());
+
+        Assert.Equal([("foo b", 1, 2), ("foo b", 0, 2), ("foo b", 0, 2), (new string('n', 1_000), 1, 1)], opened);
+
+        (string Query, int Current, int Count) Open()
+        {
+            _ = app.Keyboard.Press(Key.F, KeyModifiers.Control);
+            _ = app.PumpAndSettle();
+            (string, int, int) bar = (look.Query.Peek(), look.Current.Get(), look.Count.Get());
+            _ = app.Keyboard.Press(Key.Escape);
+            _ = app.PumpAndSettle();
+            return bar;
+        }
+    }
+
+    /// <summary>
+    /// The bar that finds a text and the one that goes to a line are never both there: each closes the other, and takes the focus.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A code field of "foo foo" with both bars.
+    ///
+    /// Steps:
+    /// - Control+F; Control+G in the bar; Control+F in that bar.
+    ///
+    /// Expected:
+    /// - The one opened last is there alone, with the focus in it. The matches go with the first bar, and are found again.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Find_AndGoToLine_CloseEachOther()
+    {
+        FindBarLook look = null!;
+        Element find = default;
+        Element goTo = default;
+        await using Field field = await Field.StartAsync(
+            "foo foo",
+            FindOptions(made => (look, find) = made) with
+            {
+                GoToLineBar = look => goTo = TextField(look.Line).Width(60),
+            }
+        );
+        HeadlessApp app = field.App;
+
+        _ = app.Keyboard.Press(Key.F, KeyModifiers.Control);
+        _ = app.PumpAndSettle();
+        (bool, bool, int) finding = (app.Tree.MainWindow.Focus.Focused == find.Node, app.Tree.Nodes.IsAlive(goTo.Node), look.Count.Get());
+        Element closed = find;
+        _ = app.Keyboard.Press(Key.G, KeyModifiers.Control);
+        _ = app.PumpAndSettle();
+        (bool, bool, int) going = (app.Tree.MainWindow.Focus.Focused == goTo.Node, app.Tree.Nodes.IsAlive(closed.Node), look.Count.Get());
+        _ = app.Keyboard.Press(Key.F, KeyModifiers.Control);
+        _ = app.PumpAndSettle();
+
+        Assert.Equal((true, false, 2), finding);
+        Assert.Equal((true, false, 0), going);
+        Assert.Equal((true, false, 2), (app.Tree.MainWindow.Focus.Focused == find.Node, app.Tree.Nodes.IsAlive(goTo.Node), look.Count.Get()));
+    }
+
+    /// <summary>
+    /// The match gone to and the number of matches are announced when the bar opens on a word, when the text changes, and on each step.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A code field of "foo foo bar", with the caret at its start.
+    ///
+    /// Steps:
+    /// - Control+F; Enter; type "zz"; a second after each.
+    ///
+    /// Expected:
+    /// - "1/2"; "2/2"; "No results found", each once.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Find_AnnouncesTheMatchAndTheirNumber()
+    {
+        await using Field field = await Field.StartAsync("foo foo bar", FindOptions(static _ => { }));
+        HeadlessApp app = field.App;
+
+        _ = app.Keyboard.Press(Key.F, KeyModifiers.Control);
+        _ = app.PumpAndSettle();
+        app.Pump(TimeSpan.FromSeconds(1));
+        _ = app.Keyboard.Press(Key.Enter);
+        app.Pump(TimeSpan.FromSeconds(1));
+        _ = app.Keyboard.Type("zz");
+        _ = app.PumpAndSettle();
+        app.Pump(TimeSpan.FromSeconds(1));
+
+        Assert.Equal(["1/2", "2/2", "No results found"], app.Announcements.Select(static said => said.Message));
+    }
+
     private static CodeFieldOptions FindOptions(Action<(FindBarLook Look, Element Input)> made) =>
         new()
         {
+            FindWorker = static work => work(),
             FindBar = look =>
             {
                 Element input = TextField(look.Query).Width(60);
@@ -420,14 +587,6 @@ public sealed class CodeFieldTests
                 return input;
             },
         };
-
-    // Lets the search on the pool end, and its matches come.
-    private static async Task Searched(HeadlessApp app)
-    {
-        _ = app.PumpAndSettle();
-        await Task.Delay(100, TestContext.Current.CancellationToken);
-        _ = app.PumpAndSettle();
-    }
 
     /// <summary>
     /// An input method writes what it composes into the text and is told of the changes it did not make; what it composed is one undo.
@@ -673,6 +832,7 @@ public sealed class CodeFieldTests
         var options = new CodeFieldOptions
         {
             Colors = static () => new CodeFieldColors(Match: Color.FromRgb(0xFFF2B8), CurrentMatch: Color.FromRgb(0xF7B267)),
+            FindWorker = static work => work(),
             FindBar = static look => Box(TextField(look.Query).Width(60)).Background(Color.FromRgb(0xE0E0E0)).Padding(4),
         };
         await using HeadlessApp app = await HeadlessApp.StartAsync(
@@ -694,7 +854,7 @@ public sealed class CodeFieldTests
         _ = app.Keyboard.Press(Key.F, KeyModifiers.Control);
         _ = app.PumpAndSettle();
         _ = app.Keyboard.Type("ab");
-        await Searched(app);
+        _ = app.PumpAndSettle();
 
         await app.MatchesGoldenAsync("code-field-find.png");
     }
@@ -729,6 +889,7 @@ public sealed class CodeFieldTests
             {
                 Tokenizer = new Words(),
                 TokenStyle = static kind => kind == TokenKind.Keyword ? new SpanStyle(Color: Color.FromRgb(0x0F6CBD)) : default,
+                FindWorker = static work => work(),
                 FindBar = find ? made => TextField((look = made).Query).Width(60) : null,
             }
         );
@@ -738,7 +899,7 @@ public sealed class CodeFieldTests
             _ = field.App.Keyboard.Press(Key.F3);
             _ = field.App.PumpAndSettle();
             look!.Query.Set("f");
-            await Searched(field.App);
+            _ = field.App.PumpAndSettle();
             Assert.Equal(1_000, look.Count.Get());
         }
 

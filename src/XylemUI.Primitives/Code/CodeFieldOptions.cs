@@ -62,6 +62,11 @@ public sealed record CodeFieldOptions
     public Func<FindBarLook, Element>? FindBar { get; init; }
 
     /// <summary>
+    /// Gets what runs a search on another thread; <see langword="null"/> for the pool. Tests run it themselves.
+    /// </summary>
+    internal Action<Action>? FindWorker { get; init; }
+
+    /// <summary>
     /// Gets when the field shows its scroll bars; <see langword="null"/> for the defaults.
     /// </summary>
     public ScrollBarOptions? ScrollBars { get; init; }

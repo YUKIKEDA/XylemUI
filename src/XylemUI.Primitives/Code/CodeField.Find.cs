@@ -39,6 +39,11 @@ public static partial class Primitive
         private Element FindPart(Func<FindBarLook, Element> bar)
         {
             _finder = new TextFinder(_buffer, Found);
+            if (_options.FindWorker is { } worker)
+            {
+                _finder.Worker = worker;
+            }
+
             Scope.OnCleanup(_finder.Stop);
             _findAnnouncer = BurstAnnouncer.Use(_tree, AnnouncePriority.Normal, strings =>
                 _matchCount.Peek() == 0 ? strings.NoResultsFound : strings.FindCount(_match.Peek(), _matchCount.Peek())
@@ -116,6 +121,11 @@ public static partial class Primitive
         // field stays where it is.
         private bool OpenFind(bool seed, bool focus)
         {
+            if (seed || !Finding)
+            {
+                _findFrom = _editor.Selection.Start;
+            }
+
             bool seeded = false;
             if (seed && Seed() is { IsCollapsed: false } part)
             {
