@@ -116,7 +116,7 @@ public sealed class GalleryPageTests
     /// <summary>
     /// Each sample of the title bar opens a window of the Gallery's own whose title bar is the sample's; a second press opens no
     /// second window, and the windows stay open when the page is left, as WinUI Gallery's sample window does (Issue #1795,
-    /// issuecomment-8299466529).
+    /// issuecomment-8299466529 and issuecomment-8302397122).
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -158,6 +158,55 @@ public sealed class GalleryPageTests
         Assert.Equal(4, again);
         Assert.Equal(4, app.Windows.Count);
         Assert.Empty(app.TakeExceptions());
+    }
+
+    /// <summary>
+    /// The title bar of the window the heights sample opened follows the select while the window is open (Issue #1795).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The Gallery headless in English, on the page of TitleBar.
+    ///
+    /// Steps:
+    /// - Press the third "Show window" button; read the windows and the height of the new window's title bar. Choose "Expanded" in
+    ///   the page's select; read them again. Choose "Compact"; read them again.
+    ///
+    /// Expected:
+    /// - Two windows each time; the bar 32 high, then 48, then 32.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task TitleBarHeightsSample_SelectChanged_OpenWindowsBarFollows()
+    {
+        (HeadlessApp app, GalleryNavigation nav, _, _) = await StartAsync(GallerySettings.Load(null), Options());
+        await using HeadlessApp owned = app;
+        var seen = new List<string>();
+        nav.Open("part:TitleBar");
+        _ = app.PumpAndSettle();
+        app.Pointer.Click(app.FindByRole(SemanticsRole.Button, "Show window")[2]);
+        _ = app.PumpAndSettle();
+        Read();
+        Choose("Expanded");
+        Choose("Compact");
+
+        Assert.Equal(["2 32", "2 48", "2 32"], seen);
+        Assert.Empty(app.TakeExceptions());
+
+        void Choose(string height)
+        {
+            app.Pointer.Click(app.FindByRole(SemanticsRole.ComboBox)[^1]);
+            _ = app.PumpAndSettle();
+            app.Pointer.Click(app.FindAll(height)[^1]);
+            _ = app.PumpAndSettle();
+            Read();
+        }
+
+        void Read()
+        {
+            HeadlessWindow window = app.Windows[^1];
+            Element bar = window.FindByRole(SemanticsRole.TitleBar)[0];
+            seen.Add(app.Windows.Count + " " + window.AccessibilityOf(bar).Bounds.Height);
+        }
     }
 
     /// <summary>

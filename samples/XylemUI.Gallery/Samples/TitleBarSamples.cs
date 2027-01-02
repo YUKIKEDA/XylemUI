@@ -48,13 +48,27 @@ internal static class TitleBarSamples
     }
 
     /// <summary>
-    /// Makes a select of the bar's height, 32 or 48, and a button that opens a window whose title bar has it.
+    /// Makes a select of the bar's height, 32 or 48, and a button that opens a window whose title bar has it; the open window's bar
+    /// follows the select.
     /// </summary>
     /// <returns>The sample.</returns>
     public static Element Heights()
     {
         var height = Signal.Create(TitleBarHeight.Compact);
-        return Column(Fluent.Select(height, HeightList, static h => Text(h.ToString())), Opener(() => Bar(TitleContent(), height.Get())))
+        IReadOnlySignal<bool> expanded = Computed.Create(() => height.Get() == TitleBarHeight.Expanded);
+        return Column(
+                Fluent.Select(height, HeightList, static h => Text(h.ToString())),
+                Opener(() =>
+                    Column(
+                        Show(
+                            expanded,
+                            static () => Fluent.TitleBar(TitleContent(), new TitleBarStyle { Height = TitleBarHeight.Expanded }),
+                            static () => Fluent.TitleBar(TitleContent(), new TitleBarStyle { Height = TitleBarHeight.Compact })
+                        ),
+                        Line()
+                    )
+                )
+            )
             .Gap(12)
             .AlignItems(AlignItems.FlexStart);
     }
@@ -74,10 +88,10 @@ internal static class TitleBarSamples
 
     // The window's content: the bar over a line of text.
     private static Element Bar(Element content, TitleBarHeight height) =>
-        Column(
-            Fluent.TitleBar(content, new TitleBarStyle { Height = height }),
-            Text("The window's content. Drag the title bar to move the window.").Padding(16)
-        );
+        Column(Fluent.TitleBar(content, new TitleBarStyle { Height = height }), Line());
+
+    // The line under the bar.
+    private static Element Line() => Text("The window's content. Drag the title bar to move the window.").Padding(16);
 
     // The app's icon and its title.
     private static Element TitleContent() =>
