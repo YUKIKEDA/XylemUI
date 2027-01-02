@@ -545,6 +545,160 @@ public sealed class VirtualUnlimitedTests(UiThreadFixture ui)
     }
 
     /// <summary>
+    /// A move by index to a row that the app added just before, past the range the page had, shows that row in the same frame.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The scene with 100 rows, of 20 with that estimate, or of 20, 50, and 35 in turn with none.
+    ///
+    /// Steps:
+    /// - Give the list 200 items, scroll to the row 150 with its top at the window's, and run one frame; run 2 more.
+    ///
+    /// Expected:
+    /// - After each, the row's top is at the window's, and rows cover the window.
+    /// </remarks>
+    /// <param name="even">Whether the rows are all of 20.</param>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ScrollToIndex_ToARowJustAdded_ShowsIt(bool even) =>
+        ui.Invoke(() =>
+        {
+            using Scene scene = even ? new Scene(100, static _ => 20) : new Scene(100, Uneven, estimate: null);
+            scene.RunFrame();
+            scene.SetItems([.. Enumerable.Range(0, 200)]);
+            scene.List.ScrollToIndex(150, ScrollAlign.Top);
+            scene.RunFrame();
+            Assert.Contains(150, scene.Live(0));
+            (float, (bool, bool)) first = (MathF.Round(scene.TopOf(150)), scene.Covers(0));
+            scene.RunFrame();
+            scene.RunFrame();
+
+            Assert.Equal(((0f, (true, true)), (0f, (true, true))), (first, (MathF.Round(scene.TopOf(150)), scene.Covers(0))));
+        });
+
+    /// <summary>
+    /// A list with a maximum scrolls itself also while its rows are shorter than that: a scroll of the page up does not stop it from
+    /// following its end once they are longer.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The scene with 3 rows of 20 in a list of at most 100 that follows its end.
+    ///
+    /// Steps:
+    /// - Scroll the page to 30, and up by 10 when told; add 5 items, a frame after each.
+    ///
+    /// Expected:
+    /// - The list's own position is 60, its end, it follows, and the page stays where it was.
+    /// </remarks>
+    /// <param name="up">Whether the page is scrolled up.</param>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ListWithAMaximum_ShorterThanIt_FollowsItsOwnEnd(bool up) =>
+        ui.Invoke(() =>
+        {
+            using var scene = new Scene(3, static _ => 20, max: 100, after: 1_000, change: static o => o with { FollowEnd = true });
+            scene.RunFrame();
+            scene.ScrollTo(30);
+            if (up)
+            {
+                scene.ScrollBy(-10);
+            }
+
+            float page = scene.Offset;
+            for (int i = 0; i < 5; i++)
+            {
+                scene.Add();
+            }
+
+            Assert.Equal((60f, true, page), (scene.List.Scroll.OffsetValue.Y, scene.List.IsFollowing.Get(), scene.Offset));
+        });
+
+    /// <summary>
+    /// Where the boxes around a list are in the cases of <see cref="ListInABoundedBox_ScrollsItself_AlsoWhileItsRowsAreShorter"/>.
+    /// </summary>
+    public enum Around
+    {
+        /// <summary>The list grows and shrinks in a column of 2,000.</summary>
+        TallBox,
+
+        /// <summary>The list shrinks in a column of at most 1,200.</summary>
+        Maximum,
+
+        /// <summary>The list shrinks in a column that shrinks in a column of 1,100.</summary>
+        ShrinkingColumn,
+
+        /// <summary>The list grows in a column of 2,000, and does not shrink: with more rows it is as long as they are.</summary>
+        GrowsOnly,
+
+        /// <summary>The list is in a row of a column as long as its content, in the page that scrolls.</summary>
+        Page,
+    }
+
+    /// <summary>
+    /// A list whose length a box anywhere around it bounds makes the rows of its own box, also after it was short, and scrolls itself
+    /// when it has more; only one that nothing bounds makes the rows that show in the page alone.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The scene with 50 rows of 20 in the boxes of the case, after a box of 200 in the page of 300.
+    ///
+    /// Steps:
+    /// - Read the number of rows made; give the list 3 items, and 50 again; read it; give it 200 items; read the range of the list's own
+    ///   scrolling.
+    ///
+    /// Expected:
+    /// - The bounded boxes are longer than the 50 rows: all are made each time, and the range is 4,000 less the bound. Where
+    ///   nothing bounds the list, 10 rows or 11 are made, and the range is 0.
+    /// </remarks>
+    /// <param name="around">The boxes around the list.</param>
+    /// <param name="range">The list's own range with 200 rows.</param>
+    [Theory]
+    [InlineData(Around.TallBox, 2_000f)]
+    [InlineData(Around.Maximum, 2_800f)]
+    [InlineData(Around.ShrinkingColumn, 2_900f)]
+    [InlineData(Around.GrowsOnly, 0f)]
+    [InlineData(Around.Page, 0f)]
+    public void ListInABoundedBox_ScrollsItself_AlsoWhileItsRowsAreShorter(Around around, float range) =>
+        ui.Invoke(() =>
+        {
+            using var scene = new Scene(
+                50,
+                static _ => 20,
+                place: list =>
+                    around switch
+                    {
+                        Around.TallBox => Column(list.FlexGrow(1).FlexShrink(1)).Height(2_000).FlexShrink(0),
+                        Around.GrowsOnly => Column(list.FlexGrow(1)).Height(2_000).FlexShrink(0),
+                        Around.Maximum => Column(list.FlexShrink(1)).MaxHeight(1_200).FlexShrink(0),
+                        Around.ShrinkingColumn => Column(Column(list.FlexShrink(1)).MinHeight(0)).Height(1_100).FlexShrink(0),
+                        _ => Column(Row(list)).FlexShrink(0),
+                    }
+            );
+            scene.RunFrame();
+            int first = scene.Made().Count;
+            scene.SetItems([0, 1, 2]);
+            scene.RunFrame();
+            scene.SetItems([.. Enumerable.Range(0, 50)]);
+            scene.RunFrame();
+            int again = scene.Made().Count;
+            scene.SetItems([.. Enumerable.Range(0, 200)]);
+            scene.RunFrame();
+
+            Assert.Equal(range, scene.List.Scroll.MaxOffsetValue.Y, 0.5f);
+            Assert.Equal(first, again);
+            if (around is Around.GrowsOnly or Around.Page)
+            {
+                Assert.InRange(first, 10, 11);
+            }
+            else
+            {
+                Assert.Equal(50, first);
+            }
+        });
+
+    /// <summary>
     /// Items put in before the rows that show do not move them, and at the page's start they push the rows down as in any part.
     /// </summary>
     /// <remarks>
@@ -766,6 +920,8 @@ public sealed class VirtualUnlimitedTests(UiThreadFixture ui)
             Func<int, float>? second = null,
             float? inner = null,
             float own = 0,
+            float max = 0,
+            Func<Element, Element>? place = null,
             Func<VirtualOptions, VirtualOptions>? change = null
         )
         {
@@ -810,6 +966,13 @@ public sealed class VirtualUnlimitedTests(UiThreadFixture ui)
                     {
                         lists = lists.Height(own);
                     }
+
+                    if (max > 0)
+                    {
+                        lists = lists.MaxHeight(max);
+                    }
+
+                    lists = place?.Invoke(lists) ?? lists;
 
                     Element end = Box().Height(after).FlexShrink(0);
                     _after = end.Node;

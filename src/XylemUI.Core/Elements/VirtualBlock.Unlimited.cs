@@ -160,10 +160,25 @@ internal sealed partial class VirtualBlock<T, TKey>
         }
 
         IsHolding = false;
-        if (_hasPending && _rows.TryGetValue(_pendingKey!, out Row? target) && target.Live)
+        if (!_hasPending || !EstimateKnown)
+        {
+            return;
+        }
+
+        if (_rows.TryGetValue(_pendingKey!, out Row? target) && target.Live)
         {
             _hasPending = false;
             _ = ScrollAround(target.Index, _pendingAlign, byLayout: true);
+            return;
+        }
+
+        // The range did not let the row show when the move was made: the move again in the range of this layout, whose row the next
+        // frame makes.
+        ReadShown();
+        if (PendingShown() is null)
+        {
+            int index = IndexOfKey(_pendingKey!);
+            _hasPending = index >= 0 && ScrollAround(index, _pendingAlign, byLayout: true);
         }
     }
 
@@ -259,7 +274,9 @@ internal sealed partial class VirtualBlock<T, TKey>
         }
 
         ScrollState state = _tree.ScrollStateFor(scroller);
-        float range = OffsetOnAxis(_tree.ScrollRangeOf(scroller));
+
+        // The rows added since the last layout make the container's range longer.
+        float range = OffsetOnAxis(_tree.ScrollRangeOf(scroller)) + Math.Max(0, ScrollableEnd() - ViewportLength());
         float offset = Math.Clamp(OffsetOnAxis(state.OffsetValue) + target - start, 0, range);
         Vector2 next = _horizontal ? state.OffsetValue with { X = offset } : state.OffsetValue with { Y = offset };
         return byLayout ? state.Correct(next) : state.SetOffset(next, ScrollSource.App);

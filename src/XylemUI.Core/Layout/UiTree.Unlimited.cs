@@ -10,6 +10,64 @@ namespace XylemUI;
 internal sealed partial class UiTree
 {
     /// <summary>
+    /// Returns whether something other than a box's content bounds its length along an axis: a length or a maximum written on it, or a
+    /// container with such a bound that stretches or shrinks it. A list in such a box scrolls itself, also while its rows are
+    /// shorter than the box.
+    /// </summary>
+    /// <param name="box">A live box.</param>
+    /// <param name="horizontal">Whether the axis is the horizontal one.</param>
+    /// <returns>Whether its length is bounded.</returns>
+    internal bool IsLengthGiven(NodeHandle box, bool horizontal)
+    {
+        for (NodeHandle at = box; ; )
+        {
+            ref UiNode n = ref Nodes.GetRef(at);
+            ref readonly LayoutStyle s = ref n.Layout.Style;
+            NodeHandle parent = n.Parent;
+            if (parent.IsNone || !(horizontal ? s.Width : s.Height).IsAuto || !(horizontal ? s.MaxWidth : s.MaxHeight).IsAuto)
+            {
+                return true;
+            }
+
+            if (s.Position == Position.Absolute)
+            {
+                // Only two insets give a box out of the flow its length.
+                return horizontal ? !s.Inset.Left.IsAuto && !s.Inset.Right.IsAuto : !s.Inset.Top.IsAuto && !s.Inset.Bottom.IsAuto;
+            }
+
+            ref readonly LayoutStyle around = ref Nodes.GetRef(parent).Layout.Style;
+            switch (around.Algorithm)
+            {
+                case LayoutAlgorithm.Flex { Props: var flex } when horizontal == flex.Direction is FlexDirection.Row or FlexDirection.RowReverse:
+                    // Along the line, an item longer than its share keeps its content's length unless it shrinks under it.
+                    bool shrinks =
+                        s.FlexShrink > 0
+                        && (s.OverflowX >= Overflow.Hidden || s.OverflowY >= Overflow.Hidden || !(horizontal ? s.MinWidth : s.MinHeight).IsAuto);
+                    if (!shrinks)
+                    {
+                        return false;
+                    }
+
+                    break;
+                case LayoutAlgorithm.Flex { Props: var flex }:
+                    if ((s.AlignSelf ?? flex.AlignItems).Keyword is not (AlignItemsKeyword.Normal or AlignItemsKeyword.Stretch))
+                    {
+                        return false;
+                    }
+
+                    break;
+                case LayoutAlgorithm.Block when !horizontal:
+                    return false;
+                case LayoutAlgorithm.Grid when (horizontal ? around.OverflowX : around.OverflowY) >= Overflow.Hidden:
+                    // The rows of a grid that scrolls grow with what is in them.
+                    return false;
+            }
+
+            at = parent;
+        }
+    }
+
+    /// <summary>
     /// Returns the part of a box that shows along an axis: what every box around it that clips its children leaves, up to its render
     /// root. Another box drawn over it is not counted.
     /// </summary>

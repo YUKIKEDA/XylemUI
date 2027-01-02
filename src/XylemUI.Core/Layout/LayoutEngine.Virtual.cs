@@ -84,7 +84,7 @@ internal static partial class LayoutEngine
         float lengthBefore = host.ContentLength();
 
         // Half a pixel for the box's rounding.
-        host.NoteLength((horizontal ? style.Width : style.Height).IsAuto && main + 0.5f >= mainInset + lengthBefore);
+        host.NoteLength(main + 0.5f >= mainInset + lengthBefore && !tree.IsLengthGiven(handle, horizontal));
 
         // A box that also scrolls across gives each row its content's length across when it is longer than the content box's, and
         // scrolls across as far as the widest row laid out (design §3.4, "行 B4 で広げること", row B4's round 1, question 15).
