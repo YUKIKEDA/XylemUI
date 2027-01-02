@@ -234,9 +234,19 @@ internal sealed unsafe class WebPage : INativeView
         uint topColor = GetPixel(screen, top.x, top.y);
         uint pageColor = GetPixel(screen, page.x, page.y);
         _ = ReleaseDC(HWND.NULL, screen);
+
+        // The pixels count only when the window is in front and both points are on it: another window over it reads as its own.
+        bool front = GetForegroundWindow() == _window;
+        bool onWindow = GetAncestor(WindowFromPoint(top), GA.GA_ROOT) == _window && GetAncestor(WindowFromPoint(page), GA.GA_ROOT) == _window;
+        Line("client", string.Create(CultureInfo.InvariantCulture, $"{client.right}x{client.bottom}"));
+        Line("foreground", front ? "yes" : "no");
+        Line("points_on_window", onWindow ? "yes" : "no");
         Line("pixel_line", Rgb(topColor));
         Line("pixel_page", Rgb(pageColor));
-        Line("page_shown", (pageColor & 0xFFFFFF) == 0x404040 && (topColor & 0xFFFFFF) != 0x404040 ? "yes" : "no");
+        Line(
+            "page_shown",
+            front && onWindow && (pageColor & 0xFFFFFF) == 0x404040 && (topColor & 0xFFFFFF) != 0x404040 ? "yes" : "no"
+        );
         Finish();
     }
 

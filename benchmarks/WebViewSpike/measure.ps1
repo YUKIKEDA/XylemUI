@@ -5,8 +5,8 @@ is what a WebView2 page adds to an app, the static loader with it.
 
 .DESCRIPTION
 For each variant: deletes the project's bin and obj, publishes it for win-x64 in Release with ILC's map file, and reports the
-executable's size and the warnings of the publish. The map is copied next to the executable, to split a size that grew by what added
-it (aot rule).
+executable's size and the warnings of the publish. The map is copied next to the executable, with the linker's map
+(WebViewSpike.link.map), to split a size that grew by what added it (aot rule).
 
 .PARAMETER OutRoot
 The folder the variants are published under, one folder each.
@@ -32,7 +32,17 @@ foreach ($variant in $Variants) {
     }
 
     $out = Join-Path $OutRoot $variant
-    $log = dotnet publish $project -c Release -r win-x64 -o $out "-p:WebViewSpikeVariant=$variant" -p:IlcGenerateMapFile=true 2>&1
+    New-Item -ItemType Directory -Force $out | Out-Null
+
+    # The linker reads LINK from the environment: its map gives the size of each native object, the static loader's among them.
+    $env:LINK = "/MAP:$(Join-Path $out 'WebViewSpike.link.map')"
+    try {
+        $log = dotnet publish $project -c Release -r win-x64 -o $out "-p:WebViewSpikeVariant=$variant" -p:IlcGenerateMapFile=true 2>&1
+    }
+    finally {
+        Remove-Item Env:LINK
+    }
+
     if ($LASTEXITCODE -ne 0) {
         $log | Select-Object -Last 30
         throw "The publish of $variant failed."
@@ -45,6 +55,6 @@ foreach ($variant in $Variants) {
         variant  = $variant
         bytes    = (Get-Item (Join-Path $out 'WebViewSpike.exe')).Length
         warnings = $warnings.Count
-        files    = @(Get-ChildItem -Path $out -File | Where-Object { $_.Extension -ne '.pdb' -and $_.Name -notlike '*.map.xml' } | ForEach-Object { $_.Name })
+        files    = @(Get-ChildItem -Path $out -File | Where-Object { $_.Extension -ne '.pdb' -and $_.Name -notlike '*.map.xml' -and $_.Name -notlike '*.link.map' } | ForEach-Object { $_.Name })
     } | ConvertTo-Json -Compress
 }

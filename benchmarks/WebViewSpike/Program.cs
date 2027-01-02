@@ -24,5 +24,7 @@ internal static class Program
 #endif
     }
 
-    private static Element View(Element lower) => Column(Text("XylemUI draws this line; the page is below.").Padding(16), lower).FlexGrow(1);
+    // The lower part has a height of its own: the window's root does not stretch the column, so a part that only grew had a height of 0
+    // (the first run on a PC with a screen reported "resized 1000x0").
+    private static Element View(Element lower) => Column(Text("XylemUI draws this line; the page is below.").Padding(16), lower.Height(480));
 }
