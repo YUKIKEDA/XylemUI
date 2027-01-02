@@ -6143,8 +6143,8 @@ Rejected:
 
 Decision（[2026-12-27 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1934#issuecomment-8121175962)。設計書 §13.1「DatePicker と TimePicker」の a11y）:
   開いた時に「日付の選択」か「時間の選択」を 1 度だけ読ませ、それ以上は読まない。そのために、開く面から役 Dialog を外す。
-  名前は、最初の列の名前の前に付け、フォーカスがその列を離れたら外す（提案（オーナーの確認待ち））。
-  面を、名前の無い Group にする（提案（オーナーの確認待ち））。名前を付けると、NVDA が名前を 2 度読む。
+  名前は、最初の列の名前の前に付け、フォーカスがその列を離れたら外す（オーナーの決定と、2027-01-02 にナレーターで聞いた結果（[Issue #1934 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1934#issuecomment-8297687690)）から導いた）。
+  面を、名前の無い Group にする（オーナーの決定と、2027-01-02 にナレーターで聞いた結果（[Issue #1934 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1934#issuecomment-8297687690)）から導いた）。名前を付けると、NVDA が名前を 2 度読む。
 
 Reason:
   役 Dialog の面を開くと、ナレーターは中身を自分で読み進み、選んでいない「1995年、1996年…」を読む。役 Dialog を外した形は、どれも 25 秒待って黙っていた（[4 つの形の聞き比べ](https://github.com/YUKIKEDA/XylemUI/issues/1934#issuecomment-8121149428)）。日付や時刻の全体は、開く前に欄が読む。
