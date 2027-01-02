@@ -47,7 +47,7 @@ public sealed class PopupOverNativeViewTests(UiThreadFixture ui) : IDisposable
             {
                 shows.Set(show);
                 Settle(scene);
-                read.Add((CoverageOf(scene.Window.List), CoverageOf(Assert.Single(scene.Tree.Popups.Opened).List)));
+                read.Add((CoverageOf(scene.Window.List), CoverageOf(Assert.Single(scene.Tree.MainWindow.Popups.Opened).List)));
             }
 
             GlyphCoverage over = layers ? GlyphCoverage.Gray : GlyphCoverage.Rgb;
@@ -100,7 +100,7 @@ public sealed class PopupOverNativeViewTests(UiThreadFixture ui) : IDisposable
 
             (GlyphCoverage, GlyphCoverage) Read()
             {
-                IReadOnlyList<PopupHandle> popups = scene.Tree.Popups.Opened;
+                IReadOnlyList<PopupHandle> popups = scene.Tree.MainWindow.Popups.Opened;
                 Assert.Equal(2, popups.Count);
                 return (CoverageOf(popups[0].List), CoverageOf(popups[1].List));
             }
@@ -131,14 +131,14 @@ public sealed class PopupOverNativeViewTests(UiThreadFixture ui) : IDisposable
             scene.Draw();
             Check();
             Settle(scene);
-            PopupHandle popup = Assert.Single(scene.Tree.Popups.Opened);
+            PopupHandle popup = Assert.Single(scene.Tree.MainWindow.Popups.Opened);
             popup.NeedsBuild = true;
             scene.Draw();
             Check();
 
             void Check()
             {
-                DisplayList list = Assert.Single(scene.Tree.Popups.Opened).List;
+                DisplayList list = Assert.Single(scene.Tree.MainWindow.Popups.Opened).List;
                 GlyphInstance glyph = Assert.Single(list.Glyphs.ToArray());
                 Assert.True(glyph.Width > 0);
                 Assert.Equal(
