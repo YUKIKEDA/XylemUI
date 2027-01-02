@@ -63,7 +63,8 @@ internal readonly record struct LayoutCacheKey(
     /// Returns the key of a measuring run's <paramref name="input"/> for <paramref name="node"/>. A run that asks for one axis of a
     /// node whose width reads no height input (<see cref="HeightReads"/>) is keyed as the same run without its height input, and
     /// a min-content available height as a max-content one, so that the runs of one width at many heights share one entry. A result is stored under this key; a lookup tries
-    /// the exact key first (<see cref="Exact"/>) and this one after a miss (<see cref="TryWithoutHeight"/>).
+    /// this key first where the node is known to read no height, and otherwise the exact key first and this one after a miss
+    /// (<see cref="Lookup"/>).
     /// </summary>
     /// <param name="tree">The tree that holds <paramref name="node"/>.</param>
     /// <param name="handle">The node's handle.</param>
@@ -95,22 +96,33 @@ internal readonly record struct LayoutCacheKey(
     }
 
     /// <summary>
-    /// Returns the exact key of <paramref name="input"/> for a lookup that tries the key without the height only after a miss
-    /// (<see cref="TryWithoutHeight"/>). A node that read no height before its last change finds its flag first, which drops the
-    /// entries kept under keys without the height if it reads the height now: an exact key could match one of them.
+    /// Returns the key a lookup of <paramref name="input"/> tries first. A node known to read no height, asked for one axis with a
+    /// height input its key drops, gets the key without the height, the one its results are stored under: the exact key would miss.
+    /// Any other node gets the exact key, and <paramref name="exact"/> tells the lookup to try the key without the height after a
+    /// miss (<see cref="TryWithoutHeight"/>); the flag is read only there, so that a lookup that hits pays nothing for it. A node
+    /// that read no height before its last change finds its flag first, which drops the entries kept under keys without the height
+    /// if it reads the height now: an exact key could match one of them.
     /// </summary>
     /// <param name="tree">The tree that holds <paramref name="node"/>.</param>
     /// <param name="handle">The node's handle.</param>
     /// <param name="node">The node the input is for.</param>
     /// <param name="input">The layout input.</param>
-    /// <returns>The exact key.</returns>
-    public static LayoutCacheKey Exact(UiTree tree, NodeHandle handle, in UiNode node, in LayoutInput input)
+    /// <param name="exact">Whether the key is the exact key.</param>
+    /// <returns>The key to try first.</returns>
+    public static LayoutCacheKey Lookup(UiTree tree, NodeHandle handle, in UiNode node, in LayoutInput input, out bool exact)
     {
-        if (node.Layout.HeightReads == HeightReads.UnknownWasNo)
+        switch (node.Layout.HeightReads)
         {
-            _ = Find(tree, handle);
+            case HeightReads.No when input.Axis != RequestedAxis.Both && Drops(in node, in input):
+                exact = false;
+                LayoutInput same = Equivalent(in node, in input);
+                return Of(in node, in same);
+            case HeightReads.UnknownWasNo:
+                _ = Find(tree, handle);
+                break;
         }
 
+        exact = true;
         return Of(in node, in input);
     }
 
