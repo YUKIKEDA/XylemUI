@@ -34,7 +34,9 @@ public sealed partial class DisplayList
     /// <param name="y">The top edge.</param>
     /// <param name="width">The width.</param>
     /// <param name="height">The height.</param>
-    internal void NativeView(INativeView view, float x, float y, float width, float height)
+    /// <param name="node">The node that takes the pointer over the part, where the part is seen (<see cref="HitTestAt"/>); none for a part
+    /// the pointer passes, and inside a subtree that takes no pointer.</param>
+    internal void NativeView(INativeView view, float x, float y, float width, float height, NodeHandle node = default)
     {
         ArgumentNullException.ThrowIfNull(view);
         if (BadEdge(x, y, width, height) is { } name)
@@ -50,7 +52,72 @@ public sealed partial class DisplayList
         }
 
         Vector4 edges = Edges(x, y, width, height);
-        _nativeViews[_nativeViewCount++] = new NativeViewEntry(view, edges.X, edges.Y, edges.Z - edges.X, edges.W - edges.Y, _state, _clipLayer);
+        _nativeViews[_nativeViewCount++] = new NativeViewEntry(view, edges.X, edges.Y, edges.Z - edges.X, edges.W - edges.Y, _state, _clipLayer)
+        {
+            Node = HitsSuppressed ? default : node,
+        };
+    }
+
+    /// <summary>
+    /// Finds the place of the part a node shows, and what takes a point of the window into the part's box.
+    /// </summary>
+    /// <param name="node">The node.</param>
+    /// <param name="toBox">Takes a point of the window's client area (physical pixels) to the box's physical pixels before the transforms
+    /// around it, from its top left.</param>
+    /// <returns>The part; <see langword="null"/> when the list has none of the node, or a transform flattens it.</returns>
+    internal INativeView? FindNativeView(NodeHandle node, out Matrix3x2 toBox)
+    {
+        for (int i = _nativeViewCount - 1; i >= 0; i--)
+        {
+            ref readonly NativeViewEntry entry = ref _nativeViews![i];
+            if (entry.Node != node)
+            {
+                continue;
+            }
+
+            Matrix3x2 inverse = Matrix3x2.Identity;
+            if (entry.State >= 0 && !Matrix3x2.Invert(_scopes!.States[entry.State].Transform, out inverse))
+            {
+                break;
+            }
+
+            toBox = inverse * Matrix3x2.CreateTranslation(-entry.Left, -entry.Top);
+            return entry.View;
+        }
+
+        toBox = default;
+        return null;
+    }
+
+    // The node of the front-most part seen at a point; none when no part that takes the pointer is there. The compositor shows a part
+    // over the list's whole picture, so a clip that cuts out does not hide it, and a part with no opacity is not seen.
+    private NodeHandle NativeViewAt(Vector2 point)
+    {
+        for (int i = _nativeViewCount - 1; i >= 0; i--)
+        {
+            ref readonly NativeViewEntry entry = ref _nativeViews![i];
+            if (entry.Node.IsNone || entry.Opacity <= 0)
+            {
+                continue;
+            }
+
+            var box = new HitTestEntry(
+                entry.Node,
+                entry.Left,
+                entry.Top,
+                entry.Left + entry.Width,
+                entry.Top + entry.Height,
+                default,
+                entry.State,
+                entry.Group
+            );
+            if (Holds(box, point, cuts: false))
+            {
+                return entry.Node;
+            }
+        }
+
+        return default;
     }
 
     // The parts are let go, so that a list drawn without them keeps none alive.

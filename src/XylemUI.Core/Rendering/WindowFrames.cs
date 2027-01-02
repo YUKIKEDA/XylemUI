@@ -356,6 +356,28 @@ internal sealed partial class WindowFrames
     }
 
     /// <summary>
+    /// Finds the native view a node shows in the last display lists, the window's or an open popup's
+    /// (<see cref="DisplayList.FindNativeView"/>).
+    /// </summary>
+    /// <param name="node">The node.</param>
+    /// <param name="toBox">Takes a point of the window's client area to the view's box.</param>
+    /// <returns>The view; <see langword="null"/> when the node shows none.</returns>
+    internal INativeView? FindNativeView(NodeHandle node, out Matrix3x2 toBox)
+    {
+        INativeView? view = _list.FindNativeView(node, out toBox);
+        if (view is null && _window.Popups.Count > 0)
+        {
+            IReadOnlyList<PopupHandle> open = _window.Popups.Opened;
+            for (int i = 0; i < open.Count && view is null; i++)
+            {
+                view = open[i].List.FindNativeView(node, out toBox);
+            }
+        }
+
+        return view;
+    }
+
+    /// <summary>
     /// Returns the display list of the render root a node is in: the window's, or its popup's.
     /// </summary>
     /// <param name="node">A live node.</param>

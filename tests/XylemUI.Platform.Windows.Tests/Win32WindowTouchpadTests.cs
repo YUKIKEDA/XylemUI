@@ -52,6 +52,45 @@ public sealed unsafe class Win32WindowTouchpadTests(UiThreadFixture ui)
         });
 
     /// <summary>
+    /// A touchpad's contact over a native view is left to the wheel's messages, which the view scrolls by (design §5.0.6).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A hidden window with a fake viewport; pointer 7 a touchpad.
+    ///
+    /// Steps:
+    /// - Send <c>DM_POINTERHITTEST</c> for 7 with a hit test that finds a view, and again with one that finds none.
+    ///
+    /// Expected:
+    /// - The viewport got the second contact alone. The hit test was asked both times.
+    /// </remarks>
+    [Fact]
+    public void PointerHitTest_OverANativeView_LeavesTheContact() =>
+        ui.Invoke(() =>
+        {
+            using var window = new Win32Window("touchpad", 200, 100);
+            var viewport = new FakeViewport();
+            window.UseTouchpadViewport(viewport);
+            window.PointerReader = new TypeReader { Types = { [7] = POINTER_INPUT_TYPE.PT_TOUCHPAD } };
+            bool view = true;
+            int asked = 0;
+            window.NativeViewHitTest = (_, _) =>
+            {
+                asked++;
+                return view;
+            };
+
+            _ = SendMessageW(window.Hwnd, DmPointerHitTest, 7, 0);
+            int over = viewport.Contacts.Count;
+            view = false;
+            _ = SendMessageW(window.Hwnd, DmPointerHitTest, 7, 0);
+
+            Assert.Equal(0, over);
+            Assert.Equal([7u], viewport.Contacts);
+            Assert.Equal(2, asked);
+        });
+
+    /// <summary>
     /// The viewport's states and translations make a pan's start, its updates in logical pixels, and its end, delivered with the
     /// frame's time when the frame updates the gestures; the OS's inertia gives no update, and its end moves the content back once,
     /// whose own changes are no pan (Flutter's <c>TestGesture</c> and <c>TestInertiaCamcelNotSentAtInertiaEnd</c>).

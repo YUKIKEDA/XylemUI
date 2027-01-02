@@ -133,8 +133,8 @@ public readonly ref struct DrawingContext
     /// </exception>
     public void HitRegion(float x, float y, float width, float height, in CornerRadii radii) => _list.HitRegion(_node, x, y, width, height, radii);
 
-    /// <inheritdoc cref="DisplayList.NativeView(INativeView, float, float, float, float)"/>
-    internal void NativeView(INativeView view, float x, float y, float width, float height) => _list.NativeView(view, x, y, width, height);
+    /// <inheritdoc cref="DisplayList.NativeView(INativeView, float, float, float, float, NodeHandle)"/>
+    internal void NativeView(INativeView view, float x, float y, float width, float height) => _list.NativeView(view, x, y, width, height, _node);
 
     /// <inheritdoc cref="DisplayList.PushOpacity(float)"/>
     /// <returns>The scope, whose <see cref="DrawingScope.Dispose"/> ends the group.</returns>
