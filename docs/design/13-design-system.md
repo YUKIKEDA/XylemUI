@@ -1760,7 +1760,7 @@ public static Element Viewbox(Element content, ImageFit fit = ImageFit.Contain);
     | 角丸 | 上の 2 つの角だけ 8（`OverlayCornerRadius`） | TX 297・562 行目 |
     | タブの間の線 | 幅 1、上下に 8 の余白 | TX 553 行目、TR 266 行目 |
     | 閉じるボタン | 32×24、字の大きさ 12、角丸 4、左に 4 | TR 248〜252 行目、TX 179 行目 |
-    | スクロールのボタン | 32×24、字の大きさ 8、角丸 4 | TR 255〜257 行目、TX 586 行目 |
+    | スクロールのボタン | 32×24、角丸 4。矢印は、WinUI の字の大きさ 8 の Segoe の矢印（幅 8、高さ 6 の三角）と同じ大きさにし、同梱の Fluent System Icons の Caret の Filled 16 を 16 画素で描く（決定、[Issue #1795 のコメント 8302975721](https://github.com/YUKIKEDA/XylemUI/issues/1795#issuecomment-8302975721)。前と後の絵を見せて承認） | TR 255〜257 行目、TX 586 行目 |
     | 選ばれたタブの足の曲線 | 半径 4 の外向きの曲線を両の下端に付け、中身の線とつなぐ | TX 547〜551 行目、`TabViewItem.cpp` 98〜123 行目 |
 
   - Expander（WinUI。`ER` は `controls/dev/Expander/Expander_themeresources.xaml`、`EX` は同じ所の `Expander.xaml`）
