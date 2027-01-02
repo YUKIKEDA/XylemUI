@@ -422,6 +422,8 @@ public sealed class StartupCloseTests(UiThreadFixture ui)
 
         public void SetEnabled(bool enabled) { }
 
+        public void SetOwner(IPlatformWindow owner) { }
+
         public void RequestClose() { }
 
         public void Minimize() { }

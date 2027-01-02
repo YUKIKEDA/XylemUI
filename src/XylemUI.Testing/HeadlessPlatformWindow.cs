@@ -38,6 +38,7 @@ internal sealed class HeadlessPlatformWindow(
 ) : IPlatformWindow
 {
     private readonly List<HeadlessAnnouncement> _announcements = [];
+    private HeadlessPlatformWindow? _owner = owner;
     private ScreenPoint _position = options.Position
         ?? owner?.Center((int)MathF.Ceiling(options.Width * scale), (int)MathF.Ceiling(options.Height * scale))
         ?? new ScreenPoint((int)screen.X, (int)screen.Y);
@@ -83,7 +84,7 @@ internal sealed class HeadlessPlatformWindow(
     /// <summary>
     /// Gets a value indicating whether the window is minimized, or hidden with a window above it that is, as the OS hides it.
     /// </summary>
-    public bool IsHidden => _state == WindowState.Minimized || owner is { IsHidden: true };
+    public bool IsHidden => _state == WindowState.Minimized || _owner is { IsHidden: true };
 
     /// <inheritdoc/>
     public float ScaleFactor => scale;
@@ -251,6 +252,18 @@ internal sealed class HeadlessPlatformWindow(
 
     /// <inheritdoc/>
     public void SetEnabled(bool enabled) => IsEnabled = enabled;
+
+    /// <inheritdoc/>
+    public void SetOwner(IPlatformWindow owner)
+    {
+        _owner = (HeadlessPlatformWindow)owner;
+        window.TakeOwner(_owner.HeadlessWindow);
+    }
+
+    /// <summary>
+    /// Gets the window the tests see.
+    /// </summary>
+    public HeadlessWindow HeadlessWindow => window;
 
     /// <inheritdoc/>
     public Vector2 ClientToScreen(Vector2 clientPoint) => clientPoint + Corner;

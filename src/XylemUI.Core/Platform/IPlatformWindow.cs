@@ -163,6 +163,14 @@ internal interface IPlatformWindow : IDisposable
     void SetEnabled(bool enabled);
 
     /// <summary>
+    /// Gives a window that another one owns another owner: it stays above the new one and hides while that one is minimized (design
+    /// §2.7, "別の窓へ移す時"). It keeps its place on the screen, and no window is activated. As <see cref="SetState"/>, it is not called
+    /// in the reactive flow or in a frame.
+    /// </summary>
+    /// <param name="owner">The window that owns it from now on.</param>
+    void SetOwner(IPlatformWindow owner);
+
+    /// <summary>
     /// Returns a point of the client area as a point of the screen, both in physical pixels.
     /// </summary>
     /// <param name="clientPoint">The point, from the client area's top left.</param>

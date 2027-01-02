@@ -55,6 +55,9 @@ internal sealed class WindowCore : IDisposable
     // The windows this one owns that wait to open (WhenOwns), and what keeps it from taking input: its open modal windows and file
     // dialog.
     private List<Action>? _waiting;
+
+    // What waits for the window's handle (WhenHandled).
+    private List<Action<bool>>? _unhandled;
     private int _modals;
 
     /// <summary>
@@ -134,6 +137,11 @@ internal sealed class WindowCore : IDisposable
     /// Gets a value indicating whether the OS window closed (<see cref="WindowClosed"/>), which it can also do while it opens.
     /// </summary>
     public bool IsClosed { get; private set; }
+
+    /// <summary>
+    /// Gets a value indicating whether the window closed or failed to open: it owns no window from then on.
+    /// </summary>
+    internal bool IsGone => IsClosed || _disposed;
 
     /// <summary>
     /// Gets a value indicating whether the window takes the pointer and the keyboard: not while a modal window that it owns or its file
@@ -441,6 +449,38 @@ internal sealed class WindowCore : IDisposable
     }
 
     /// <summary>
+    /// Runs a callback once it is known whether the window opens: now, or when it has its handle, before it shows
+    /// (<see cref="Handled"/>), or fails to open (<see cref="Dispose"/>).
+    /// </summary>
+    /// <param name="callback">The callback, given whether the window is open.</param>
+    public void WhenHandled(Action<bool> callback)
+    {
+        if (Handle is null && !IsGone)
+        {
+            (_unhandled ??= []).Add(callback);
+        }
+        else
+        {
+            callback(!IsGone);
+        }
+    }
+
+    /// <summary>
+    /// Runs what waited for the window's handle, in order.
+    /// </summary>
+    public void Handled()
+    {
+        if (_unhandled is { } callbacks)
+        {
+            _unhandled = null;
+            foreach (Action<bool> callback in callbacks)
+            {
+                callback(!IsGone);
+            }
+        }
+    }
+
+    /// <summary>
     /// Opens the owned windows that waited, when the window has its handle and shows.
     /// </summary>
     public void OpenWaiting()
@@ -689,6 +729,9 @@ internal sealed class WindowCore : IDisposable
         finally
         {
             UiWindow.Release();
+
+            // What waits for a window that failed to open waits no more.
+            Handled();
         }
     }
 

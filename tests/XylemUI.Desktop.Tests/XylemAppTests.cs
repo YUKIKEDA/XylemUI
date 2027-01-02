@@ -511,6 +511,8 @@ public sealed class XylemAppTests(UiThreadFixture ui)
 
         public void SetEnabled(bool enabled) => inner.SetEnabled(enabled);
 
+        public void SetOwner(IPlatformWindow owner) => inner.SetOwner(owner);
+
         public bool HearsAnnouncements => inner.HearsAnnouncements;
 
         public void Announce(string message, AnnouncePriority priority) => inner.Announce(message, priority);

@@ -20,6 +20,12 @@ internal sealed class OwnedWindow
     private bool _waits;
     private bool _disabledOwner;
 
+    // Inside AppCore.OpenOwnedWindow, which opens the window for the owner it began with.
+    private bool _opens;
+
+    // The window that is to own this one, while this one cannot change its owner yet (MoveTo).
+    private WindowCore? _next;
+
     private OwnedWindow(WindowCore owner, Signal<bool> isOpen, Func<Element> render, OwnedWindowOptions options, ScopeRef opener, ScopeRef scope)
     {
         Owner = owner;
@@ -33,7 +39,7 @@ internal sealed class OwnedWindow
     /// <summary>
     /// Gets the core of the window that owns this one.
     /// </summary>
-    public WindowCore Owner { get; }
+    public WindowCore Owner { get; private set; }
 
     /// <summary>
     /// Gets the root function.
@@ -57,13 +63,15 @@ internal sealed class OwnedWindow
     /// <param name="isOpen">Whether the window is open.</param>
     /// <param name="render">The root function.</param>
     /// <param name="options">The window.</param>
-    public static void Create(WindowCore owner, Signal<bool> isOpen, Func<Element> render, OwnedWindowOptions options)
+    /// <returns>The block, which moves with the part that declares the window (<see cref="MoveTo"/>).</returns>
+    public static OwnedWindow Create(WindowCore owner, Signal<bool> isOpen, Func<Element> render, OwnedWindowOptions options)
     {
         ScopeRef opener = XylemUI.Scope.CurrentRef;
+        OwnedWindow window = null!;
         _ = XylemUI.Scope.Create(
             () =>
             {
-                var window = new OwnedWindow(owner, isOpen, render, options, opener, XylemUI.Scope.CurrentRef);
+                window = new OwnedWindow(owner, isOpen, render, options, opener, XylemUI.Scope.CurrentRef);
                 XylemUI.Scope.OnCleanup(window.CloseWithoutAsking);
 
                 // Before the window opens, whose first state is the signal's value then.
@@ -90,6 +98,38 @@ internal sealed class OwnedWindow
             },
             "Window"
         );
+        return window;
+    }
+
+    /// <summary>
+    /// Takes that the part that declares the window moved to another window, which owns it from now on (design §2.7,
+    /// "別の窓へ移す時"). An open window stays open. A modal one keeps its owner, which waits for its answer, until it closes, and opens
+    /// over the new one after that.
+    /// </summary>
+    /// <param name="owner">The core of the window the part is in now.</param>
+    public void MoveTo(WindowCore owner)
+    {
+        _next = owner == Owner ? null : owner;
+        if (_next is not null && !_opens && !(Options.IsModal && _handle is { IsOpen: true }))
+        {
+            // Until the new owner has its handle, as while its root function runs, the window stays with the old one.
+            owner.WhenHandled(opened =>
+            {
+                if (_next != owner)
+                {
+                    return;
+                }
+
+                if (opened)
+                {
+                    TakeNext();
+                }
+                else
+                {
+                    _next = null;
+                }
+            });
+        }
     }
 
     /// <summary>
@@ -145,7 +185,7 @@ internal sealed class OwnedWindow
         catch
         {
             // The window closes: its owner takes input again.
-            Closed();
+            EnableOwner();
             throw;
         }
     }
@@ -156,10 +196,16 @@ internal sealed class OwnedWindow
     /// </summary>
     public void Closed()
     {
-        if (_disabledOwner)
+        EnableOwner();
+        if (_next is { } next)
         {
-            _disabledOwner = false;
-            Owner.RemoveModal();
+            _next = null;
+
+            // The window to move to may have closed while the modal one waited for its answer: a closed one opens no window.
+            if (!next.IsGone)
+            {
+                Owner = next;
+            }
         }
     }
 
@@ -208,6 +254,15 @@ internal sealed class OwnedWindow
         }
     }
 
+    private void EnableOwner()
+    {
+        if (_disabledOwner)
+        {
+            _disabledOwner = false;
+            Owner.RemoveModal();
+        }
+    }
+
     private void Change(bool open)
     {
         if (!open)
@@ -222,7 +277,38 @@ internal sealed class OwnedWindow
             }
 
             _waits = true;
-            Owner.WhenOwns(Open);
+            OpenWithOwner();
+        }
+    }
+
+    // Opens the window once its owner shows. The window may have another owner by then, which opens it.
+    private void OpenWithOwner()
+    {
+        WindowCore owner = Owner;
+        owner.WhenOwns(() =>
+        {
+            if (_waits && Owner == owner)
+            {
+                Open();
+            }
+        });
+    }
+
+    private void TakeNext()
+    {
+        WindowCore owner = _next!;
+        _next = null;
+        if (_handle is { IsOpen: true } handle)
+        {
+            handle.App.MoveOwnedWindow(handle, () => Owner = owner);
+        }
+        else
+        {
+            Owner = owner;
+            if (_waits)
+            {
+                OpenWithOwner();
+            }
         }
     }
 
@@ -259,12 +345,8 @@ internal sealed class OwnedWindow
 
     private void Open()
     {
-        if (!_waits)
-        {
-            return;
-        }
-
         _waits = false;
+        _opens = true;
         try
         {
             _handle = Owner.Handle!.App.OpenOwnedWindow(this);
@@ -275,6 +357,15 @@ internal sealed class OwnedWindow
             // open the window again.
             ErrorReporting.Report(exception, ExceptionSource.Window, XylemUI.Scope.NameOf(Scope));
             return;
+        }
+        finally
+        {
+            _opens = false;
+            if (_next is { } next)
+            {
+                // The root function moved the part.
+                MoveTo(next);
+            }
         }
 
         FollowSignals();

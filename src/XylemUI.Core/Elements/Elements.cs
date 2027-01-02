@@ -428,7 +428,7 @@ public static class Elements
                 Height = Length.Px(0),
             }
         );
-        OwnedWindow.Create(owner, isOpen, render, options);
+        _ = OwnedWindow.Create(owner, isOpen, render, options);
         return anchor;
     }
 

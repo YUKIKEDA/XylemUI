@@ -374,6 +374,8 @@ public sealed class OpenWindowFailureTests(UiThreadFixture ui)
 
         public void SetEnabled(bool enabled) => IsEnabled = enabled;
 
+        public void SetOwner(IPlatformWindow owner) { }
+
         public bool HearsAnnouncements => false;
 
         public void Announce(string message, AnnouncePriority priority) { }
