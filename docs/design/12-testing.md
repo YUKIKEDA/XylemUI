@@ -33,7 +33,7 @@
 3. UI キュー（`UiMessage` と `SynchronizationContext` に積まれた `await` の継続、§2.12）
 4. 予約済みのタイマー
 
-`Task.Run` 等でスレッドプールに投げた処理は待たない。フレームワークの管理下にないためである。テストで待つ必要がある場合は、その `Task` をテストコードから明示的に `await` してから `PumpAndSettle()` を呼ぶ。無限アニメーション等で静止しない場合に備えて、反復の上限（既定 1,000 回、`HeadlessOptions.MaxIterations`。フレームもタイマーも 1 回と数える）を超えたら失敗させる。
+`Task.Run` 等でスレッドプールに投げた処理は待たない。フレームワークの管理下にないためである。絵のデコード（§5.0.4）も `PumpAndSettle` は待たない。絵を読んでいる間の部品を試せるようにするためである。画素を読み戻す時だけは待つ（§12.3「比較」）。テストで待つ必要がある場合は、その `Task` をテストコードから明示的に `await` してから `PumpAndSettle()` を呼ぶ。無限アニメーション等で静止しない場合に備えて、反復の上限（既定 1,000 回、`HeadlessOptions.MaxIterations`。フレームもタイマーも 1 回と数える）を超えたら失敗させる。
 
 **1 回の反復（P02a の Grill、Issue #456）:** UI キューを空にする。予約したフレームがあれば、時計を 1 フレーム分（`HeadlessOptions.FrameInterval`、既定 1/60 秒）進めて 1 フレーム回す。無ければ、次のタイマーの時刻まで時計を飛ばしてそのタイマーを動かす（GPUI の `advance_clock_to_next_timer` と同じ。zed v1.25.3 の `crates/scheduler/src/test_scheduler.rs` 442〜449 行目）。どちらも無く UI キューも空なら静止とする。上限を超えたら `InvalidOperationException` を投げ、残っている待ちの種類を書く。時間を決めて進める `Pump(TimeSpan)` も出す（Flutter の `pump(duration)`、`flutter_test` 3.47.8 の `lib/src/binding.dart` 2249〜2265 行目）。
 
@@ -61,6 +61,8 @@ Assert.Single(app.FindAll("clicks: 1"));   // 文字で探す（§12.5「鍵」�
 **フォント:** テストモードでは OS のフォント解決を使わず、**テスト用のフォント**（§4.5 の「テストのフォント」、Noto Sans JP の ASCII とテストで使う日本語のサブセット）だけで描く（テスト用の `IFontProvider`、`XylemUI.Testing` の `TestFontProvider`。フォントは `XylemUI.Testing` に埋め込み、文字が初めて出るときに開くので、文字の無い木は HarfBuzz の無い OS でも動く。行 P02a）。製品の同梱フォントは基本ラテン文字だけなので、Latin / CJK のゴールデンテストを描けない（PR #146 のレビュー）。CI イメージの更新で OS のフォントが変わると、WARP を使っていてもゴールデン画像がずれるためである。
 
 **比較:** ゴールデン画像との比較は、チャンネルごとの差の許容値と、差のある画素数の上限の2つで判定する。`await app.MatchesGoldenAsync("counter.png")` は、合わなければ例外を投げ、実際の画像と差の画像を結果のフォルダに書く。ゴールデンはテストのプロジェクトの `Goldens/` に置き、環境変数 `XYLEMUI_UPDATE_GOLDENS=1` のときは比べずに書き直す（Flutter の `--update-goldens`、Zed の `UPDATE_BASELINE`）。ゴールデンの場所は、`XylemUI.Testing` が配る MSBuild の targets が、テストのプロジェクトのフォルダをテストのアセンブリの属性（`AssemblyMetadata`）に埋め込み、そこから読む。`[CallerFilePath]` は使わない。リポジトリの CI は `ContinuousIntegrationBuild` と `Deterministic` でソースのパスを `/_/` に書き換えるので、呼んだファイルのパスから元のフォルダに戻れないためである（PR #465 のレビュー）。属性に入るのはビルドしたマシンのテストのプロジェクトの絶対パスなので、ビルドしたマシンとは別のマシンでテストを走らせる形（ビルドの成果物を渡す）では見つからない。今の CI はビルドと実行が同じジョブである（PR #469 のレビュー）。ゴールデンは CI の Windows の画像（`windows-latest`）の WARP で作り、手元の Windows の版で合わないときの扱いは `CONTRIBUTING.md` に書く。環境変数が無く、ゴールデンも無いときは、作らずに失敗にする。CI で黙って通らないためである。合わなかったときの実際の画像と差の画像は、テストの出力のフォルダ（`AppContext.BaseDirectory`）の `GoldenFailures/` に書き、CI は失敗したジョブでそれを成果物に載せる。既定の許容差は、チャンネルごとに ±2、それを超える画素は 0 個で、呼ぶときに変えられる。Zed のアプリの比較は ±2 で 99 % の画素（zed v1.25.3 の `crates/zed/src/visual_test_runner.rs` 139 行目、784〜835 行目）、Flutter の `LocalFileComparator` は完全一致である（`flutter_test` 3.47.8 の `lib/src/_goldens_io.dart` 95〜108 行目）。WARP は同じ版なら同じ結果を出すので、超えてよい画素は 0 から始める。最初のゴールデンは Counter と Todo の 2 枚である（P02a2 の Grill）。WARP のバージョンや、グリフを描く DirectWrite のバージョンが変わった場合はゴールデン画像を更新する（§5.0.3）。
+
+**絵のデコードを待つ（Issue #2399、オーナーの決定、[Issue #2399 のコメント 8299420306](https://github.com/YUKIKEDA/XylemUI/issues/2399#issuecomment-8299420306)）:** `MatchesGoldenAsync` と `SaveScreenshotAsync` は、画素を読み戻す前に、アプリの窓の要素が待っている絵のデコードが終わるまで、実時間で待つ（上限 30 秒。越えたら `InvalidOperationException`）。待つ間は UI キューを回し、デコードの結果を受け取る。終わったら、結果が頼んだフレームを、仮想の時計を進めずに 1 回回す。デコードはスレッドプールで走るので、待たないと、ゴールデンがデコードの速さで変わる（チャットの見本のゴールデンが、絵の無いフレームで落ちた。Issue #2399）。テストがデコードの関数を差し替える口（`ImageDecodeQueue.DecodeForTests`）はプロセス全体に効くので、差し替える試験は、自分の物でない読み込み元を、そのまま本物のデコード（`DecodeSource`）へ渡す。
 
 **PNG:** PNG の書き出しと読み込みは、BCL の `ZLibStream`（deflate）を使って自前で書く。RGBA 8bit・非インターレースの最小限の実装とし、追加の依存は持たない。読み込みは、行 T9 で色のグリフのために書いたマネージドのデコーダ（`XylemUI.Testing` の `PngDecoder`）で、3 つの OS で読む。製品の PNG は IM1 から Wuffs で読む（§5.0.4）が、Wuffs を含む shim を Linux と macOS で作るのは行 P04・P06 なので、それまでゴールデン画像はこのデコーダで読み、P04・P06 で Imaging に替えて消す（IM1 の Grill の Q11、Issue #743）
 
@@ -206,7 +208,7 @@ Core の中に、フレームの段と無効化の道から呼ぶ口を 1 つ置
   - ビルドへは、コンパイラの機能の名前（`Features`）で伝える。生成器は、木のノードを見る時に、意味を調べる前にこれを見るので、ほかのビルドは遅くならない（作り手の選択）
   - 差し替える関数の名前は、呼び出しのあるメンバー（引数の型まで）、呼ぶ関数、その中での順番で決め、行では決めない。ホットリロードは、変えていないメソッドを作り直さないので、行で名付けると、別の呼び出しの行が出る（#1752 と同じ）
 - **選んだ部品の覚え方:** ノードの番号と世代のほかに、作った場所と、同じ場所で作られた兄弟の中の順を持つ。作り直した木（行 H1 のホットリロード、`Show` の作り直し）で、同じ部品を選び直せる
-- **数えない物:** 道具の画面の窓、窓に重ねる枠とグラフは、木、検索、フレームの合計、記録に入れない。重ねる物を描く時間は、別の段「道具」として出す
+- **数えない物:** 道具の画面の窓、窓に重ねる枠とグラフは、木、検索、フレームの合計、記録に入れない。重ねる物を描く時間は、別の段「道具」として出す。フレームの合計と「遅い」の比べ方からは引く（行 DT4c で直した）
 
 フレームの時間で比べたもの:
 
@@ -300,7 +302,7 @@ xylemui-devtools mcp
 `--` の後ろは、`--` で始まっていても文字として読む（例: type -- --json）
 ```
 
-- **相手のアプリ:** 1 つだけ動いていれば、それを使う。2 つ以上なら、一覧を出して止まり、`--app` で選ばせる（決定）。`--app` の無い時は、環境変数 `XYLEMUI_DEVTOOLS_APP` を読む（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1771#issuecomment-8065818266)）。同じ名前のアプリが 2 つある時は、番号で選ぶ。数字だけの値は、プロセスの番号と読む
+- **相手のアプリ:** 1 つだけ動いていれば、それを使う。2 つ以上なら、一覧を出して止まり、`--app` で選ばせる（決定）。`--app` の無い時は、環境変数 `XYLEMUI_DEVTOOLS_APP` を読む（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1771#issuecomment-8065818266)）。同じ名前のアプリが 2 つある時は、番号で選ぶ。数字だけの値は、プロセスの番号と読む。番号で選んだ時は、その番号の口だけにつなぐ（作り手の選択、Issue #2012）。ほかのアプリが止まっていても、待たされないためである。その口が無いか、答えない時だけ、ほかの口にもつなぎ、選べるアプリの一覧を誤りに付ける
 - **`click` の相手:** `42.7` の形はノードの番号と読む。その形の文字を持つノードは、`find` で番号を調べて押す
 - **出力:** 既定は人が読む文字（決定）で、木は字下げで、一覧は表で出す。`--json` を付けると、答えを 1 つの JSON で標準出力に出す。失敗も JSON で出す。文字の形は変わることがあるので、スクリプトは `--json` を使う。`--json` の無い時の誤りの文は、標準エラーに出す
 - **終わりの番号（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1771#issuecomment-8065818837)）:** 0 は成功、1 は命令の失敗（見つからない、2 つ以上見つかった、押す所に別の物が重なっている）、2 は書き方の誤り、3 はつなぐ相手が決まらない（動いていない、2 つ以上ある、つながらない、話し方の版が違う）。道具が出す誤りの種類は `usage`、`no_app`、`many_apps`、`refused`（アプリが断った。管理者として動くアプリか、別の利用者のアプリ）、`no_connection`、`other_protocol`、`cannot_write` で、ほかはアプリの答えのままである。アプリが 30 秒答えなければ `no_connection` にする（作り手の選択）
@@ -437,7 +439,7 @@ src\Todo.cs:42 App.Todo.Row  42.7 #row
   - 作った行を入れていないビルド（Release や、道具を残した NativeAOT の発行）では、分けられないので、全部を出し、ボタンを使えなくする
 - **窓が 2 つ以上ある時（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2029#issuecomment-8088222479)）:** 1 つの木に、開いている全部の窓を並べる。持ち主のある窓も並ぶ。フレームのグラフは、選んだ部品の窓の物である
 - **木を新しくする時（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2029#issuecomment-8088321530)）:** アプリの木が変わったら、自動で新しくする。1 秒に 5 回までである。変わっていなければ何もしない。選んだ部品と、開いた枝は保つ。選んだ部品が消えたら、「選んだ部品の覚え方」で選び直し、見つからない間は、消えたことを出す
-  - 木は、見えている行の分だけ部品を作る（§3.4）。値の欄も、同じ上限で新しくする（[決定](https://github.com/YUKIKEDA/XylemUI/pull/2089#issuecomment-8094556016)）。グラフも同じである（**提案、オーナーの確認待ち**）
+  - 木は、見えている行の分だけ部品を作る（§3.4）。値の欄も、同じ上限で新しくする（[決定](https://github.com/YUKIKEDA/XylemUI/pull/2089#issuecomment-8094556016)）。グラフも同じである（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2299#issuecomment-8282807222)）
 - **検索:** `find_all` と同じ鍵（テスト ID か文字）で探す。Enter を押した時に探し、もう一度押すと次へ進む（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2033#issuecomment-8090206704)）。打っている間は、木の開き方と選択は変わらない。何番目の結果か（`1 of 3`）を欄の横に出し、無ければ `No part` と出す。最後の次は、最初へ戻る。隠している中の部品に当たった時は、中の部品も出す形に切り替えて選ぶ（[決定](https://github.com/YUKIKEDA/XylemUI/pull/2089#issuecomment-8094556016)）。フォーカスは欄に残るので、読み上げソフトには、結果と、見つけた部品の行の文字を知らせる（例: `1 of 3, Button "Save" #save`。[決定](https://github.com/YUKIKEDA/XylemUI/pull/2089#issuecomment-8094556016)）
 - **見た目（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2033#issuecomment-8090206369)）:** 左が木、右が選んだ部品の値で、幅は半分ずつである。窓は 1000×700 で開く。作った場所は `ファイル:行` のリンクにし、作ったメソッドの名前は、その下の行に薄い字で出す
   - 木の行は、種類、名前か文字、`#テスト ID` の順である（例: `Button "Save" #save`。[決定](https://github.com/YUKIKEDA/XylemUI/pull/2089#issuecomment-8094556016)）。役の無い部品は、配置の種類（`Column`、`Row` など）で呼ぶ（導いた。上の「見た目」で見せた画像がこの形である）
@@ -446,6 +448,62 @@ src\Todo.cs:42 App.Todo.Row  42.7 #row
   - 探すのは、押した時だけである。動いているエディターが 2 つ以上あれば、Visual Studio、VS Code、VS Code Insiders、VSCodium、Cursor、Rider の順で使う。環境変数のプログラムが動かなければ、ほかは試さず、理由を出して場所を写す。行の渡し方を知らないプログラムには、ファイルだけを渡す。バッチファイル（`.cmd` と `.bat`）は動かさず、理由を出す（ここまで、[決定](https://github.com/YUKIKEDA/XylemUI/pull/2089#issuecomment-8094556016)）。シェルは通さず、引数の一覧で渡す。パスの中の文字が、命令として読まれないようにするためである
 - **値を試す（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2029#issuecomment-8088222841)）:** 値の欄に打つと、`set_style` と同じ仕組みで、アプリの見た目が変わる。取り消しと、`style_changes` の一覧も画面に出す。行 DT6 で入れる。形は、下の「画面で値を試す」にある
 - **描き直した理由（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2029#issuecomment-8088223192)）:** 画面の「記録」のボタンを押した時に始まり、もう一度押すと終わって、結果が出る。対象は、選んだ部品の窓である。端末や AI の記録が動いている間は、始められないことを出す（1 つのアプリで同時に動く記録は 1 つ、という行 DT3 の決まり）。5 分で止まることも、道具の窓を閉じたら止めて捨てることも、口の記録と同じである
+
+**フレームのグラフの形（行 DT4c）**
+
+道具の窓の中のグラフと、アプリの窓に重ねるグラフは、同じ棒を使う。出すのは、`frames` のまとめに入るフレームだけである（導いた。「どれも命令と同じ数を出す」から）。
+
+- **棒（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2299#issuecomment-8282807222)）:** 1 フレームに 1 本で、2 つに積む。下がフレームの時間、上がその前の一番長いアプリの処理 1 つである。足した高さが「遅い」の印と同じ時間なので、棒が線を超える時と、印が付く時が一致する
+  - 青がフレーム、灰色がアプリの処理、赤が遅いフレームである（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2299#issuecomment-8282807222)）。遅い棒も、下を濃い赤、上を薄い赤にして、どちらが長いかを見せる（作り手の選択）
+- **縦の目盛り（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2299#issuecomment-8282807222)）:** 画面の更新間隔の 2 倍で固定する。1 枚だけ長いフレームが来ても、ほかの棒と線が動かないからである。超えた棒は上の端で切り、切った印を付ける。更新間隔の高さに線を 1 本引く。間隔が分からない時は 33.3 ms までとし、線は引かない（作り手の選択）
+- **道具の窓のグラフ:** 下の端に幅いっぱいで、初めの高さは 160 である。境目をドラッグすると変わる（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2299#issuecomment-8282807222)）。96 より低くはならない（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2299#issuecomment-8283752973)）
+  - 残している 600 枚の全部を出し、見えきらない分は横にスクロールする（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2299#issuecomment-8282807222)）。右端に居る間は新しいフレームに付いていき、ほかの所に居る間は、見ている棒が動かない（作り手の選択）
+  - 更新は 1 秒に 5 回までで、変わっていなければ 0 回である（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2299#issuecomment-8282807222)）
+  - 棒を押すと、そのフレームを選び、流れを止めて `Pause` を入れる。下に、段ごとの時間、アプリの処理、GPU、割り当て、layout の回数を出す。`Pause` を切ると、今に戻る。止まるのは表示だけで、記録は続く（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2299#issuecomment-8282807222)）。別の窓の部品を選ぶと、止めていたのも終わる（作り手の選択）
+  - 棒にポインタを乗せると、番号と時間を出す。←と→、Home、End で選び、Esc で選ぶのをやめる（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2299#issuecomment-8283752973)）
+  - 支援技術には、名前 `Frames` のスライダーとして出し、値は `Frame 1234, 18.4 ms, slow` の形にする（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2299#issuecomment-8283752973)）
+  - ハイコントラストでは、システムの色だけを使い、遅い棒の下に印を付ける（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2299#issuecomment-8283752973)）
+- **重ねるグラフ:** 選んだ部品の窓の右上に、360×64 で出す。新しい 120 枚を、暗い半透明の地に描く。95 % の値と最大を文字で付ける（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2299#issuecomment-8282807222)）。色は、枠と同じに、どのテーマでも同じである（作り手の選択）
+  - 窓が狭い時は、古いフレームから省く（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2299#issuecomment-8283752973)）
+  - ポップアップより手前に描く。文字は、棒の高さの値で、1 秒に 5 回まで新しくする（作り手の選択）
+  - 出す時、消す時、別の窓へ移る時だけ、「道具」の印のフレームを 1 つ頼む。描いている途中のフレームの時間はまだ決まらないので、出るのは 1 つ前のフレームまでである（導いた。「自分ではフレームを頼まない」から）
+- **文言（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2299#issuecomment-8282807222)）:** 見出しは `Frames`、ボタンは `Pause`、フレームが無い時は `No frames yet` である。フレームの前のアプリの処理は `Before the frame` と出す（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2299#issuecomment-8283752973)）
+
+比べたもの:
+
+| | Chrome（devtools-frontend 15245625 の `TimelineFlameChartDataProvider.ts`。記録した後に見る） | Flutter（DevTools 7dc4b4f3 の `flutter_frames_chart.dart` と、Flutter 737ba8f8） | Avalonia 12.1.4（重ねるグラフだけ） |
+| --- | --- | --- | --- |
+| 棒 | 1 フレームに箱 1 つ（954〜983 行目） | UI とラスターの 2 本（535〜595 行目） | 折れ線（`FrameTimeGraph.cs` 112〜133 行目） |
+| 数 | 記録した分 | 道具の側は全部を横スクロール（313〜317 行目）。重ねる側は 120（`stopwatch_dl.cc` 18 行目） | 360（`CompositionTargetOverlays.cs` 65 行目） |
+| 縦 | 時間は箱の幅 | 更新間隔の 2 倍で切る（225〜231 行目）。重ねる側は 3 倍（`stopwatch_dl.cc` 33〜36 行目） | 一番長い物に合わせる（`FrameTimeGraph.cs` 97 行目） |
+| 止める | 読んでいない | Pause と Resume（416〜431 行目） | 読んだ所には無い |
+| 重ねる場所 | ブラウザーが描く（`OverlayModel.ts` 263・264 行目） | 上の端に幅いっぱい（`app.dart` 1745 行目） | 右上に 360×64（`CompositionTargetOverlays.cs` 156・157 行目） |
+
+**描き直した理由の一覧の形（行 DT4d）**
+
+中身は `invalidations` の結果と同じで、並びも同じである（導いた。「どれも命令と同じ数を出す」から）。
+
+- **置き場所（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2029#issuecomment-8285150432)）:** 右半分の `Values`、`Changes` の横の、3 つ目の切り替え `Redraws` である。記録のボタンは、その切り替えの一番上に置く（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2330#issuecomment-8287725080)）
+- **記録の対象:** 始めた時に選んでいた部品の窓である。記録の間に別の窓の部品を選んでも、変わらない（導いた。「対象は、選んだ部品の窓」から）。結果の上に、窓の名前、記録した秒、変化の数を出す（例: `Window "Main": 12.3 s, 340 changes`。[決定](https://github.com/YUKIKEDA/XylemUI/issues/2330#issuecomment-8287725080)）
+- **記録の間（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2029#issuecomment-8285150432)）:** 経った秒と変化の数だけを出し、一覧は出さない。例は `Recording… 12 s, 340 changes` である（文の形は記録中の絵で[決定](https://github.com/YUKIKEDA/XylemUI/issues/2330#issuecomment-8287725080)）。秒は 1 秒ごとに新しくする（作り手の選択）
+- **1 件の形（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2029#issuecomment-8285150432)）:** 2 行と、部品の例を 3 つまで並べる
+  - 1 行目は、`ファイル:行` のリンクと、書いたメソッドの名前である。アプリの行の無い変化は、`From XylemUI: animation` のように、何がしたかを出す（作り手の選択）
+  - 2 行目は、書いた回数、部品の数、フレームの数、種類ごとの変化の数である。例は `12 writes, 30 parts, 8 frames: layout 20, paint 10` である（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2330#issuecomment-8287725080)）
+- **押した時（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2029#issuecomment-8285150432)）:** 場所を押すと、木の「作った場所」と同じ決まりでエディターを開く。開けない時の知らせは、この切り替えの中に出す（作り手の選択）。部品の例を押すと、木でその部品を選ぶ。今は無い部品には `not shown now` と出し、押せなくする
+- **残す長さ（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2029#issuecomment-8285150432)）:** 結果は、次の記録を始めるまで残す。消すボタンは置かない。道具の窓を閉じると捨てる
+- **文言（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2029#issuecomment-8285150432)）:** 端末や AI の記録が動いている時は `A recording from the terminal or an agent is running`、5 分で止まった時は `Stopped after 5 minutes`、古い変化を捨てた時は `Dropped 120 older changes`、1 件も無い時は `No part was drawn again` である
+- **読み上げ:** 記録を終えた時に、`Recorded 12 lines of code, 340 changes` を 1 度知らせる（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2330#issuecomment-8287725080)）
+- **キー:** 記録を始めるキーは付けない（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2330#issuecomment-8287725080)）。アプリのキーとぶつからないからである
+
+比べたもの:
+
+| | Flutter DevTools（9636171a の `rebuild_stats.dart`） | React DevTools（599f5cd0 の `Profiler/`） | Avalonia（11.3.0） |
+| --- | --- | --- | --- |
+| 始めと終わり | 数える切り替え 1 つ（126 行目） | 1 つのボタン、`Start profiling` と `Stop profiling`、Ctrl+E（`RecordToggle.js` 36 行目） | 理由の一覧は無い。描き直した四角を重ねる切り替え（`MainViewModel.cs` 118〜121 行目） |
+| 記録の間 | 表が変わり続ける | 「記録中」の画面だけ（`Profiler.js` 127・128 行目） | — |
+| 1 件 | 部品、回数、`file:line` の 1 行（80〜90 行目）。回数の多い順（186 行目） | 部品ごとの「Why did this render?」（`WhatChanged.js` 59〜142 行目） | — |
+| 押した時 | エディターで開く（230 行目） | 読んでいない | — |
+| 消す | Clear（118 行目） | Clear。記録中は押せない（`ClearProfilingDataButton.js` 32〜34 行目） | — |
 
 **画面で値を試す（行 DT6）**
 

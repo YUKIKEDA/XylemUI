@@ -236,13 +236,20 @@ public static partial class Primitive
             });
         }
 
-        // Backspace or Left in the text: to the last chip at the start of the text with no selection, else the key's own action.
+        // Backspace or Left in the text: to the last chip with no selection, from the start of the text, or, for Left in a text read
+        // right to left, from its end, which is the side the chips are on; else the key's own action.
         private void FocusLastChip(in ActionEvent<TokenFieldActions.FocusLastChip> e)
         {
             NodeHandle last = _tree.Nodes.GetRef(_chips).LastChild;
-            if (!last.IsNone && _editing.Selection == default && _editing.Current.Composition is null && _tree.Focus.CanFocus(last))
+            int beside = !e.Action.Deletes && _editing.ReadsRightToLeft?.Invoke() == true ? _editing.Current.Text.Length : 0;
+            if (
+                !last.IsNone
+                && _editing.Selection == new TextSelection(beside, beside)
+                && _editing.Current.Composition is null
+                && _tree.WindowOfPart(_field).Focus.CanFocus(last)
+            )
             {
-                _ = _tree.Focus.Focus(last);
+                _ = _tree.WindowOfPart(_field).Focus.Focus(last);
                 return;
             }
 
@@ -306,7 +313,7 @@ public static partial class Primitive
                 return;
             }
 
-            NodeHandle focused = _tree.Focus.Focused;
+            NodeHandle focused = _tree.WindowOfPart(_field).Focus.Focused;
             if (!focused.IsNone && _tree.IsInSubtree(focused, chip))
             {
                 NodeHandle after = _tree.Nodes.GetRef(chip).NextSibling;
@@ -315,7 +322,7 @@ public static partial class Primitive
                     !after.IsNone ? after
                     : !before.IsNone ? before
                     : _field;
-                _ = _tree.Focus.Focus(to);
+                _ = _tree.WindowOfPart(_field).Focus.Focus(to);
             }
 
             var next = new List<T>(now.Count - 1);
@@ -355,7 +362,7 @@ public static partial class Primitive
             NodeHandle before = Before(chip);
             if (!before.IsNone)
             {
-                _ = _tree.Focus.Focus(before);
+                _ = _tree.WindowOfPart(_field).Focus.Focus(before);
             }
         }
 
@@ -370,7 +377,7 @@ public static partial class Primitive
             }
 
             NodeHandle after = _tree.Nodes.GetRef(chip).NextSibling;
-            _ = _tree.Focus.Focus(after.IsNone ? _field : after);
+            _ = _tree.WindowOfPart(_field).Focus.Focus(after.IsNone ? _field : after);
         }
 
         // The chip a node is in: the child of the row on its way up; none outside the row.

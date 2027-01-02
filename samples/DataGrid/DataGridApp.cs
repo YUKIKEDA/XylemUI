@@ -9,10 +9,11 @@ namespace DataGrid;
 /// The app of the check of row DG1's data grid with a screen reader (design §13.1, "編集できる表", "キーボードのフォーカス"): a grid of
 /// four files with the columns Name, Kind, and Size, so that what a screen reader reads at each move of the current cell can be
 /// compared with the cells. The grid is the Fluent one, whose current cell draws the focus ring: the check reads its roles and its
-/// focus, which the look does not change. With "--wide", twelve more columns follow, so that the grid scrolls across and its current
-/// cell can be scrolled out of the range of columns it makes (design §3.4, "2 軸の仮想化の残り"): the check of the current cell that the
-/// grid keeps there. Then the window announces "Name column: only the current cell" when the grid lets go of the other cells of Name,
-/// so that the check knows the column left the range.
+/// focus, which the look does not change. Its columns move by their headers, so that what is read of a move can be checked too. With
+/// "--wide", twelve more columns follow, so that the grid scrolls across and its current cell can be scrolled out of the range of
+/// columns it makes (design §3.4, "2 軸の仮想化の残り"): the check of the current cell that the grid keeps there. Then the window announces
+/// "Name column: only the current cell" when the grid lets go of the other cells of Name, so that the check knows the column left the
+/// range.
 /// </summary>
 public static class DataGridApp
 {
@@ -81,11 +82,24 @@ public static class DataGridApp
             columns.Add(TextColumn("Note " + number, file => file.Name + " " + number));
         }
 
+        Signal<IReadOnlyList<TableColumn<FileRow, string>>> shown = Signal.Create<IReadOnlyList<TableColumn<FileRow, string>>>(columns);
         return Fluent.DataGrid(
             Signal.Create<IReadOnlyList<FileRow>>(Rows),
             static file => file.Name,
-            Signal.Create<IReadOnlyList<TableColumn<FileRow, string>>>(columns),
-            selection
+            shown,
+            selection,
+            new DataGridOptions<FileRow, string, string>
+            {
+                MoveColumnRequested = (key, index) =>
+                {
+                    List<TableColumn<FileRow, string>> list = [.. shown.Get()];
+                    int from = list.FindIndex(column => column.Key == key);
+                    TableColumn<FileRow, string> moved = list[from];
+                    list.RemoveAt(from);
+                    list.Insert(index, moved);
+                    shown.Set(list);
+                },
+            }
         );
     }
 

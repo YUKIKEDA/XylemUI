@@ -12,7 +12,7 @@ namespace XylemUI;
 /// nothing.
 /// </summary>
 /// <remarks>
-/// It belongs to the UI thread, as the tree does. The tree asks for a frame (<see cref="UiTree.FrameNeeded"/>) when work is first
+/// It belongs to the UI thread, as the tree does. The tree asks for a frame (<see cref="UiWindow.FrameNeeded"/>) when work is first
 /// queued after a frame started, so work queued while a frame is drawn asks for the next one. Effects need no step of their own:
 /// they have run when the batch that set their signals closed (design §2.2).
 /// </remarks>
@@ -30,6 +30,9 @@ internal sealed partial class WindowFrames
     // is laid out again in the same frame, and the requests left after the last are the next frame's (design §3.4.1, "layout が出す値を
     // Signal に書く時"; Avalonia's LayoutManager.MaxPasses, 10).
     private const int MaxLayoutPasses = 10;
+
+    // Beside the number of scopes DrawResolved pushed: the last is a clip to a path.
+    private const int CutToPath = 1 << 8;
 
     private readonly UiWindow _window;
     private readonly UiTree _tree;
@@ -535,6 +538,7 @@ internal sealed partial class WindowFrames
 
         // The pictures copied since the start of the frame: what a frame callback drew may be shown in its own frame (design §5.0.5).
         pictures |= _window.Rows.Surfaces.Count > 0 && ExternalSurface.ShowNewest(_window.Rows.Surfaces);
+        pictures |= ReplacesStandIns();
         bool rootsChanged = _window.TakePopupsChanged();
         bool changed = layout || _window.PaintUpdates.Count > 0 || rootsChanged || captured;
         bool overlay = _overlayChanged && DevToolsSupport.IsSupported;
@@ -584,6 +588,8 @@ internal sealed partial class WindowFrames
             return;
         }
 
+        _ = ReplacesStandIns();
+
         // Before the present, after which the back buffer has no defined content. A publish without the developer tools leaves it out.
         if (DevToolsSupport.IsSupported && _capture is not null)
         {
@@ -593,7 +599,7 @@ internal sealed partial class WindowFrames
             }
 
             // The picture had none of the overlay: what is presented has.
-            if (Overlay is not null && !_targetLost)
+            if (HasOverlays && !_targetLost)
             {
                 _ = Build(main: false, redraw: true);
             }
@@ -603,7 +609,7 @@ internal sealed partial class WindowFrames
         // its animated images ask for no next frame, which would be dropped too (design §5.0.2, "インスタンスのバッファの上限"). The
         // frame is presented at once when the GPU has finished the one presented before; otherwise the scheduler presents it when
         // the GPU has, handling the window's messages meanwhile (design §2.11, "待つ順"). The scheduler reads the event either way,
-        // and after the present it tells when the GPU finishes this frame (row R2's 2 ms rule).
+        // and after the present it tells when the GPU finishes this frame (row R2, the margin of the late start).
         if (!_target.DroppedLastDraw)
         {
             _unpresented = true;
@@ -851,6 +857,24 @@ internal sealed partial class WindowFrames
         return layout;
     }
 
+    // Whether what the target drew in place of something it could not draw yet can be drawn as it is now (design §5.0, "The first path").
+    // Until then the next frame is asked for, which draws nothing when nothing else changed.
+    private bool ReplacesStandIns()
+    {
+        if (!_target.DrewStandIns)
+        {
+            return false;
+        }
+
+        if (_target.CanReplaceStandIns)
+        {
+            return true;
+        }
+
+        RequestFrame();
+        return false;
+    }
+
     // Builds the lists that changed and draws them all, the window's first. With the window's, every popup's is built too, since
     // their frames were placed again; with a popup's alone, the atlas does not start a frame, so that the glyphs the other lists drew
     // with stay in it (design §7.3, "Display lists"). When another window's glyphs took the room of this one's since, every list is
@@ -859,10 +883,10 @@ internal sealed partial class WindowFrames
     {
         IReadOnlyList<PopupHandle> open = _window.Popups.Opened;
         int count = 1 + open.Count;
-        if (_drawn.Length <= count)
+        if (_drawn.Length < count + 2)
         {
-            // One more than the lists, for the developer tools' overlay.
-            Array.Resize(ref _drawn, Math.Max(count + 1, _drawn.Length * 2));
+            // Two more than the lists, for the developer tools' overlay and graph.
+            Array.Resize(ref _drawn, Math.Max(count + 2, _drawn.Length * 2));
         }
 
         // Until another window starts a frame of the atlas, the plots of this window's lists are used in the current one, and none of
@@ -879,8 +903,9 @@ internal sealed partial class WindowFrames
                 return false;
             }
 
-            // The popups' new glyphs may have taken the room of the lists that were not built.
-            main = shared && _atlas.Generation != _atlasGeneration;
+            // The popups' new glyphs may have taken the room of the lists that were not built. So may a path, which the target paints into
+            // the atlas as it draws: in a frame another window started, only the glyphs of the lists built in it are kept.
+            main = shared && (_atlas.Generation != _atlasGeneration || AnyPath(open));
         }
         else
         {
@@ -900,11 +925,11 @@ internal sealed partial class WindowFrames
         CollectDrawn(open);
 
         // Not in the picture the tools take.
-        if (Overlay is not null && _capture is null && DevToolsSupport.IsSupported)
+        if (HasOverlays && _capture is null && DevToolsSupport.IsSupported)
         {
             int lists = count;
             long before = _atlas.Generation;
-            count = AddOverlay(Overlay, lists);
+            count = AddOverlays(lists);
             built = true;
             if (!main && shared && _atlas.Generation != before)
             {
@@ -912,7 +937,7 @@ internal sealed partial class WindowFrames
                 main = true;
                 BuildAll(open, shared);
                 CollectDrawn(open);
-                count = AddOverlay(Overlay, lists);
+                count = AddOverlays(lists);
             }
         }
 
@@ -995,6 +1020,24 @@ internal sealed partial class WindowFrames
         for (int i = 0; i < open.Count; i++)
         {
             if (open[i].NeedsBuild)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private bool AnyPath(IReadOnlyList<PopupHandle> open)
+    {
+        if (_list.Paths.Length > 0)
+        {
+            return true;
+        }
+
+        for (int i = 0; i < open.Count; i++)
+        {
+            if (open[i].List.Paths.Length > 0)
             {
                 return true;
             }
@@ -1323,7 +1366,7 @@ internal sealed partial class WindowFrames
 
         _settleDue = TimeSpan.MaxValue;
         _motion.ClearDeadline();
-        _tree.MarkRootsToBuild();
+        _window.MarkRootsToBuild();
     }
 
     /// <summary>
@@ -1362,7 +1405,7 @@ internal sealed partial class WindowFrames
         try
         {
             _window.CachedImages.TargetRecreated();
-            foreach (ISubtreePictures pictures in _tree.Pictures)
+            foreach (ISubtreePictures pictures in _window.Pictures)
             {
                 pictures.PicturesLost();
             }
@@ -1547,11 +1590,11 @@ internal sealed partial class WindowFrames
                 box = drawn.Apply(box);
             }
 
-            // A child of a strip's item that stays at the visible start of its span is moved across with its subtree, drawn and hit
-            // there (design §3.4, "項目の中の子を、見えている始まりの端に留める"), with no layout.
+            // A child of a strip's item or of a cell that stays at the visible start of its span is moved across with its subtree,
+            // drawn and hit there (design §3.4, "項目の中の子を、見えている始まりの端に留める"), with no layout.
             if (_tree.SpanPins > 0 && _tree.SpanPinOf(handle) is not null)
             {
-                box = new Rect(box.X + SpansHost.PinShiftOf(_tree, handle), box.Y, box.Width, box.Height);
+                box = new Rect(box.X + SpanPin.ShiftOf(_tree, handle), box.Y, box.Width, box.Height);
             }
 
             PseudoStyles? styles = visual.States;
@@ -1607,8 +1650,13 @@ internal sealed partial class WindowFrames
         ref UiNode after = ref _tree.Nodes.GetRef(handle);
         if (!hitsOnly && after.Text is { } leaf)
         {
-            Edges inset = leaf.PaddingBorder;
-            DrawText(leaf, box.X + inset.Left, box.Y + inset.Top, TextColor(leaf, visual, text));
+            // Asked before the text's own data is read, which takes longer than the check (design §5.0, "Lines beside the clip").
+            Vector4 clip = _building.ClipOfText();
+            if (!IsTextBeside(clip, leaf, box.X, box.Y, after.Layout.Rect))
+            {
+                Edges inset = leaf.PaddingBorder;
+                DrawText(leaf, box.X + inset.Left, box.Y + inset.Top, TextColor(leaf, visual, text), clip);
+            }
         }
 
         ref UiNode container = ref _tree.Nodes.GetRef(handle);
@@ -1671,10 +1719,18 @@ internal sealed partial class WindowFrames
 
         if ((rest & 2) != 0)
         {
+            // The node's own ring is seen whole: its clip to a path ends first (design §5.0, "An element's clip to a path").
+            if ((pushed & CutToPath) != 0)
+            {
+                _building.Pop();
+                pushed = (pushed & ~CutToPath) - 1;
+            }
+
             RingEntry ringed = _rings[--_ringCount];
             DrawInnerRing(ringed.Node, ringed.Box);
         }
 
+        pushed &= ~CutToPath;
         if (pushed >= ShadowsPushed)
         {
             PopShadows();
@@ -1871,8 +1927,8 @@ internal sealed partial class WindowFrames
 
     // A node with a look of its state or a scope: its values, with the hovered, the pressed, and the focus styles laid over them where
     // the node is in that state, each over the look of the same state of its group's mark where the mark is in it; the transform,
-    // the cut-out, and the opacity pushed around the subtree; then its box. Returns the scopes pushed, plus ShadowsPushed when the node
-    // says which shadows its text has.
+    // the cut-out, the opacity, and the clip to a path pushed around the subtree; then its box. Returns the scopes pushed, with CutToPath
+    // when the last is the path's, plus ShadowsPushed when the node says which shadows its text has.
     [MethodImpl(MethodImplOptions.NoInlining)]
     private int DrawResolved(NodeHandle handle, NodeVisual visual, PseudoState state, Edges border, Rect box, ref Color text, ref bool hitsOnly)
     {
@@ -1950,21 +2006,32 @@ internal sealed partial class WindowFrames
         // The cut-out goes inside the transform, which moves it with the node, and around the opacity's group, so that a layer of
         // the group is cut once as it is composited rather than child by child (design §5.0, "The clip that cuts out"). It is pushed
         // under an opacity of 0 too, for the hit regions.
-        if (visual.ClipOut is { } cut)
+        NodeClips? clips = visual.Clips;
+        if (clips?.CutOut is { } cut)
         {
             Rect at = cut.Box;
             _building.PushClipOut(box.X + at.X, box.Y + at.Y, at.Width, at.Height, cut.Radii);
             pushed++;
         }
 
+        PathGeometry? path = clips is { IsCutToPath: true } ? ClipPathOf(handle, clips, new Size(box.Width, box.Height)) : null;
         if (opacity == 0)
         {
             hitsOnly = true;
         }
-        else if (opacity < 1 && !hitsOnly)
+        else if (opacity < 1 && !hitsOnly && !(path is not null && RingOf(handle) is null))
         {
             _building.PushOpacity(opacity);
             pushed++;
+            opacity = 1;
+        }
+
+        // The clip to a path is the innermost, so that the node's ring can be drawn outside it and take the opacity. With no ring, the layer
+        // of the clip takes the opacity itself. It is pushed under an opacity of 0 too, for the hit regions.
+        if (path is not null)
+        {
+            _building.PushClip(path, new Vector2(box.X, box.Y), hitsOnly ? 1 : opacity);
+            pushed = (pushed + 1) | CutToPath;
         }
 
         if (!hitsOnly)
@@ -1979,6 +2046,29 @@ internal sealed partial class WindowFrames
         }
 
         return pushed;
+    }
+
+    // The path a node is cut to, written again for its size when that changed. An exception goes to ErrorReporting, as a draw function's
+    // does, and the path before stays.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private PathGeometry? ClipPathOf(NodeHandle handle, NodeClips clips, Size size)
+    {
+        if (clips.HasShape)
+        {
+            try
+            {
+                if (clips.Update(size))
+                {
+                    ErrorReporting.Succeeded(ExceptionSource.Paint, _tree, handle);
+                }
+            }
+            catch (Exception exception) when (exception is not InvariantViolationException)
+            {
+                ErrorReporting.Report(exception, ExceptionSource.Paint, null, _tree, handle);
+            }
+        }
+
+        return clips.Path;
     }
 
     // The box of a node with its own values, read here so that their copies are not in DrawNode's frame.
@@ -2082,14 +2172,66 @@ internal sealed partial class WindowFrames
 
     // A pseudo-state's ring just inside the border (design §13.1, "The two remaining parts of focus-visible"): the ring of the
     // strongest state that sets one, in the order the looks lie over each other, as a border of the ring's width around the padding
-    // box, rounded by the inner radii (the outer ones less the border, as the clip of the children). It is drawn inside the box the
-    // layout gave, so it changes no layout (§11.6, Invariant 14).
+    // box, rounded by the inner radii (the outer ones less the border, as the clip of the children); a ring with insets lies that far
+    // further in on each side, each corner less the smaller inset of its two sides (Issue #1800, after WinUI's FocusVisualMargin,
+    // FocusRectManager.cpp lines 68 to 89, whose margin is the same on every side). It is drawn inside the box the layout gave, so it changes no layout (§11.6, Invariant 14).
     [MethodImpl(MethodImplOptions.NoInlining)]
     private void DrawInnerRing(NodeHandle handle, Rect box)
     {
+        if (RingOf(handle) is not { Width: > 0 } inside)
+        {
+            return;
+        }
+
+        ref UiNode node = ref _tree.Nodes.GetRef(handle);
+        Edges border = node.Layout.Border;
+        CornerRadii outer = node.Visual!.DrawnRadii;
+        float i = inside.Inset;
+        float insetLeft = inside.InsetLeft ?? i;
+        float insetRight = inside.InsetRight ?? i;
+        float width = Math.Max(0, box.Width - border.Left - border.Right - insetLeft - insetRight);
+        float height = Math.Max(0, box.Height - border.Top - border.Bottom - (2 * i));
+        var inner = new CornerRadii(
+            Math.Max(0, outer.TopLeft - Math.Max(border.Left, border.Top) - Math.Min(insetLeft, i)),
+            Math.Max(0, outer.TopRight - Math.Max(border.Right, border.Top) - Math.Min(insetRight, i)),
+            Math.Max(0, outer.BottomRight - Math.Max(border.Right, border.Bottom) - Math.Min(insetRight, i)),
+            Math.Max(0, outer.BottomLeft - Math.Max(border.Left, border.Bottom) - Math.Min(insetLeft, i))
+        );
+
+        // The two rings' far edges on whole pixels, each ring at least a pixel (row W3, design §6.1.1): two rings of 1.5 are 2 and 1.
+        float scale = _building.Scale;
+        float w = PixelThickness.Snap(inside.Width, scale);
+        var edge = new Border(new BorderWidths(w, w, w, w), new Paint(inside.Color));
+        _building.FillRect(box.X + border.Left + insetLeft, box.Y + border.Top + i, width, height, new Paint(default(Color)), inner, edge);
+
+        // The second color, a ring just inside the first (as wide unless its own width is given), rounded by the radii less the first
+        // ring's width.
+        if (inside.Inside is { } second && (inside.InsideWidth ?? inside.Width) is > 0 and float written)
+        {
+            float w2 = MathF.Max(1, PixelThickness.Round((inside.Width + written) * scale) - PixelThickness.Round(inside.Width * scale)) / scale;
+            var within = new CornerRadii(
+                Math.Max(0, inner.TopLeft - w),
+                Math.Max(0, inner.TopRight - w),
+                Math.Max(0, inner.BottomRight - w),
+                Math.Max(0, inner.BottomLeft - w)
+            );
+            var secondEdge = new Border(new BorderWidths(w2, w2, w2, w2), new Paint(second));
+            float x = box.X + border.Left + insetLeft + w;
+            float y = box.Y + border.Top + i + w;
+            _building.FillRect(x, y, Math.Max(0, width - (2 * w)), Math.Max(0, height - (2 * w)), new Paint(default(Color)), within, secondEdge);
+        }
+    }
+
+    // The ring of the strongest state of a node that sets one, or null.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private InnerRing? RingOf(NodeHandle handle)
+    {
         ref UiNode node = ref _tree.Nodes.GetRef(handle);
         PseudoState state = node.Pseudo;
-        PseudoStyles styles = node.Visual!.States!;
+        if (node.Visual!.States is not { } styles)
+        {
+            return null;
+        }
 
         // The group looks lie just under the node's own looks of the same states, as in DrawResolved, and are read the same way.
         GroupStyles? group = styles.Grouped ? styles.Group : null;
@@ -2115,44 +2257,7 @@ internal sealed partial class WindowFrames
             }
         }
 
-        if (ring is not { Width: > 0 } inside)
-        {
-            return;
-        }
-
-        Edges border = node.Layout.Border;
-        CornerRadii outer = node.Visual.DrawnRadii;
-        float width = Math.Max(0, box.Width - border.Left - border.Right);
-        float height = Math.Max(0, box.Height - border.Top - border.Bottom);
-        var inner = new CornerRadii(
-            Math.Max(0, outer.TopLeft - Math.Max(border.Left, border.Top)),
-            Math.Max(0, outer.TopRight - Math.Max(border.Right, border.Top)),
-            Math.Max(0, outer.BottomRight - Math.Max(border.Right, border.Bottom)),
-            Math.Max(0, outer.BottomLeft - Math.Max(border.Left, border.Bottom))
-        );
-
-        // The two rings' far edges on whole pixels, each ring at least a pixel (row W3, design §6.1.1): two rings of 1.5 are 2 and 1.
-        float scale = _building.Scale;
-        float w = PixelThickness.Snap(inside.Width, scale);
-        var edge = new Border(new BorderWidths(w, w, w, w), new Paint(inside.Color));
-        _building.FillRect(box.X + border.Left, box.Y + border.Top, width, height, new Paint(default(Color)), inner, edge);
-
-        // The second color, a ring just inside the first (as wide unless its own width is given), rounded by the radii less the first
-        // ring's width.
-        if (inside.Inside is { } second && (inside.InsideWidth ?? inside.Width) is > 0 and float written)
-        {
-            float w2 = MathF.Max(1, PixelThickness.Round((inside.Width + written) * scale) - PixelThickness.Round(inside.Width * scale)) / scale;
-            var within = new CornerRadii(
-                Math.Max(0, inner.TopLeft - w),
-                Math.Max(0, inner.TopRight - w),
-                Math.Max(0, inner.BottomRight - w),
-                Math.Max(0, inner.BottomLeft - w)
-            );
-            var secondEdge = new Border(new BorderWidths(w2, w2, w2, w2), new Paint(second));
-            float x = box.X + border.Left + w;
-            float y = box.Y + border.Top + w;
-            _building.FillRect(x, y, Math.Max(0, width - (2 * w)), Math.Max(0, height - (2 * w)), new Paint(default(Color)), within, secondEdge);
-        }
+        return ring;
     }
 
     private void DrawBox(BoxShadow? shadow, in CornerRadii radii, Paint? background, Paint? borderPaint, Edges border, Rect box)
@@ -2205,10 +2310,10 @@ internal sealed partial class WindowFrames
     internal void DrawLaidText(TextLayout layout, float x, float y, Color color)
     {
         TextLeaf text = layout.Leaf;
-        bool under = HasShadows(text) && DrawUnderText(text, x, y);
+        bool under = HasShadows(text) && DrawUnderText(text, x, y, _building.ClipOfText());
         if (text.LineBreaks is not { Committed: >= 0 } cache || text.Selection is { IsEmpty: false } || text.Ranges is not null)
         {
-            DrawText(text, x, y, color, under);
+            DrawText(text, x, y, color, _building.ClipOfText(), under);
             return;
         }
 
@@ -2237,17 +2342,26 @@ internal sealed partial class WindowFrames
         if (text.Shaped?.Result is not { } result || lines.Length != 1)
         {
             placed?.Forget();
-            DrawText(text, x, y, color, under);
+            DrawText(text, x, y, color, _building.ClipOfText(), under);
             return;
         }
 
         LaidLine line = lines[0];
+        (float height, float baseline) = LayoutEngine.TextLine(text, result, line.Span);
+        float left = x + text.LineLeft(line.Width);
+        Vector4 clip = _building.ClipOfText();
+        VerifyLineOverhang(text);
+        if (IsBeside(clip, left, y, left + line.Width, y + height) && IsLineBeside(clip, text, left, y, line.Width, height))
+        {
+            return;
+        }
+
+        left -= line.HangsLeft;
         placed ??= layout.Placed = new PlacedLine();
         placed.BreakWidth = entry.Width;
         placed.LineWidth = line.Width;
         placed.HangsLeft = line.HangsLeft;
-        placed.Baseline = LayoutEngine.TextLine(text, result, line.Span).Baseline;
-        float left = x + text.FirstPen(line);
+        placed.Baseline = baseline;
         _building.DrawLineAndKeep(
             placed,
             entry.Layout.Glyphs.Slice(line.GlyphStart, line.GlyphCount),
@@ -2259,16 +2373,16 @@ internal sealed partial class WindowFrames
             color,
             coverage,
             aliased,
-            Near(entry.Layout, 0, result, left)
+            Near(entry.Layout, 0, result, left, clip)
         );
     }
 
     // The lines of the width the layout committed, from the content box's top left, each at its baseline and its left edge.
-    private void DrawText(TextLeaf text, float left, float y, Color color) =>
-        DrawText(text, left, y, color, HasShadows(text) && DrawUnderText(text, left, y));
+    private void DrawText(TextLeaf text, float left, float y, Color color, in Vector4 clip) =>
+        DrawText(text, left, y, color, clip, HasShadows(text) && DrawUnderText(text, left, y, clip));
 
     // The same, with what goes under the text (DrawUnderText) drawn already or not.
-    private void DrawText(TextLeaf text, float left, float y, Color color, bool under)
+    private void DrawText(TextLeaf text, float left, float y, Color color, in Vector4 clip, bool under)
     {
         ShapingResult? result = text.Shaped?.Result;
         LineBreakCache? cache = text.LineBreaks;
@@ -2277,6 +2391,7 @@ internal sealed partial class WindowFrames
             return;
         }
 
+        VerifyLineOverhang(text);
         LineBreakEntry entry = cache[cache.Committed];
         LineLayoutResult layout = entry.Layout;
 
@@ -2292,8 +2407,16 @@ internal sealed partial class WindowFrames
             (float height, float baseline) = LayoutEngine.TextLine(text, result, line.Span);
 
             // Each line from its left edge, which the alignment places (design §4.12).
-            float x = left + text.FirstPen(line);
-            GlyphWindow near = Near(layout, i, result, x);
+            float x = left + text.LineLeft(line.Width);
+            if (IsBeside(clip, x, top, x + line.Width, top + height) && IsLineBeside(clip, text, x, top, line.Width, height))
+            {
+                top += height;
+                continue;
+            }
+
+            // Its first glyph is left of that by what hangs there.
+            x -= line.HangsLeft;
+            GlyphWindow near = Near(layout, i, result, x, clip);
 
             // The last line of a text trimmed at its end holds the lines hidden after it too, behind its ellipsis (design §4.13).
             int reach = trim.Trimmed ? Math.Max(line.Span.End, trim.HiddenEnd) : line.Span.End;

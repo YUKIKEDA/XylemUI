@@ -39,7 +39,7 @@ public sealed class AutoCompleteTests
     {
         await using Scene scene = await Scene.StartAsync(new AutoCompleteOptions<string> { Placeholder = "Fruit", Filter = ByStart });
         (int, int) roles = (scene.App.FindByRole(SemanticsRole.Edit).Count, scene.App.FindByRole(SemanticsRole.ComboBox).Count);
-        byte role = Win32Accessibility.RoleOf(scene.App.Tree.Accessibility.Find(scene.Field.Node)!);
+        byte role = Win32Accessibility.RoleOf(scene.App.Tree.MainWindow.Accessibility.Find(scene.Field.Node)!);
         _ = scene.App.Keyboard.Type("ap");
         _ = scene.App.PumpAndSettle();
         AccessibilityNodeInfo field = scene.App.AccessibilityOf(scene.Field);
@@ -223,7 +223,7 @@ public sealed class AutoCompleteTests
         _ = scene.App.Keyboard.Press(Key.Tab);
         _ = scene.App.PumpAndSettle();
 
-        Assert.Equal((0, "ch", true), (scene.App.Popups.Count, scene.Text.Peek(), scene.App.Tree.Focus.Focused == scene.After.Node));
+        Assert.Equal((0, "ch", true), (scene.App.Popups.Count, scene.Text.Peek(), scene.App.Tree.MainWindow.Focus.Focused == scene.After.Node));
     }
 
     /// <summary>
@@ -250,7 +250,7 @@ public sealed class AutoCompleteTests
         {
             english = [.. scene.App.FindByRole(SemanticsRole.Button).Select(b => scene.App.AccessibilityOf(b).Name)];
             _ = scene.App.Keyboard.Press(Key.Tab);
-            after = scene.App.Tree.Focus.Focused == scene.After.Node;
+            after = scene.App.Tree.MainWindow.Focus.Focused == scene.After.Node;
         }
 
         string?[] japanese;
@@ -294,7 +294,7 @@ public sealed class AutoCompleteTests
         _ = scene.App.PumpAndSettle();
         scene.App.Pointer.Click(scene.App.FindByRole(SemanticsRole.Button)[0]);
         _ = scene.App.PumpAndSettle();
-        (bool, string[]) opened = (scene.App.Tree.Focus.Focused == scene.Field.Node, scene.Shown());
+        (bool, string[]) opened = (scene.App.Tree.MainWindow.Focus.Focused == scene.Field.Node, scene.Shown());
         _ = scene.App.Keyboard.Press(Key.End);
         _ = scene.App.Keyboard.Type("e");
         _ = scene.App.PumpAndSettle();
@@ -741,7 +741,7 @@ public sealed class AutoCompleteTests
         Assert.Equal(1, scene.TypeAndWait("zz", row));
         _ = scene.App.Keyboard.Press(key, modifiers);
         _ = scene.App.PumpAndSettle();
-        (bool, int, bool) after = (scene.Read(row).Length == 1, scene.Escapes, scene.App.Tree.Focus.Focused == scene.After.Node);
+        (bool, int, bool) after = (scene.Read(row).Length == 1, scene.Escapes, scene.App.Tree.MainWindow.Focus.Focused == scene.After.Node);
 
         if (key == Key.Escape)
         {
@@ -919,7 +919,7 @@ public sealed class AutoCompleteTests
 
         public async ValueTask DisposeAsync()
         {
-            App.Tree.Focus.Lose(Field.Node);
+            App.Tree.MainWindow.Focus.Lose(Field.Node);
             _ = App.PumpAndSettle();
             await App.DisposeAsync();
         }

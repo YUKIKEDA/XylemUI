@@ -233,7 +233,7 @@ public sealed partial class AnimationTests(UiThreadFixture ui)
         ui.Invoke(() =>
         {
             using var scene = new Scene();
-            scene.Tree.Animations.ReduceMotion = true;
+            scene.Tree.MainWindow.Animations.ReduceMotion = true;
             Animation animation = null!;
             scene.Mount(() =>
             {
@@ -506,6 +506,50 @@ public sealed partial class AnimationTests(UiThreadFixture ui)
         });
 
     /// <summary>
+    /// A look's opacity of none, which a style keeps as the bits of a NaN, keeps the node's own: the transition runs from the node's
+    /// 1 to the hovered look's 0.5 and back, and no NaN reaches the interpolation.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A box of 40 x 40 with a red background, a hovered look of opacity 0.5, and a transition of the opacity, 100 ms, linear.
+    ///
+    /// Steps:
+    /// - Move the pointer onto it; frames at +0, +50, and +100. Move the pointer off; frames at +0 and +50.
+    ///
+    /// Expected:
+    /// - At +50 a group of 0.75, at +100 one of 0.5; off it, at +50 a group of 0.75 again.
+    /// </remarks>
+    [Fact]
+    public void Transition_OfTheOpacity_RunsFromALookOfNone() =>
+        ui.Invoke(() =>
+        {
+            using var scene = new Scene();
+            scene.Mount(() =>
+                Box()
+                    .Width(40)
+                    .Height(40)
+                    .Background(new Paint(Red))
+                    .Hovered(new PaintStyle { Opacity = 0.5f })
+                    .Transition(NodeProperties.Opacity, TimeSpan.FromMilliseconds(100))
+            );
+            scene.Frame(0);
+
+            scene.Move(20, 20);
+            scene.Frame(0);
+            scene.Frame(50);
+            List<float> half = scene.Opacities();
+            scene.Frame(50);
+            List<float> ended = scene.Opacities();
+            scene.Move(150, 90);
+            scene.Frame(0);
+            scene.Frame(50);
+
+            Assert.Equal(0.75f, Assert.Single(half), 0.001f);
+            Assert.Equal(0.5f, Assert.Single(ended), 0.001f);
+            Assert.Equal(0.75f, Assert.Single(scene.Opacities()), 0.001f);
+        });
+
+    /// <summary>
     /// Only paint values transition: a value that changes the layout or no look throws.
     /// </summary>
     /// <remarks>
@@ -549,7 +593,7 @@ public sealed partial class AnimationTests(UiThreadFixture ui)
         ui.Invoke(() =>
         {
             using var scene = new Scene();
-            scene.Tree.Animations.ReduceMotion = true;
+            scene.Tree.MainWindow.Animations.ReduceMotion = true;
             var paint = Signal.Create<Paint>(Red);
             scene.Mount(() => Box().Width(10).Height(10).Background(paint).Transition(NodeProperties.Background, TimeSpan.FromMilliseconds(100)));
 
@@ -764,7 +808,7 @@ public sealed partial class AnimationTests(UiThreadFixture ui)
 
             _ = PerformanceAssert.DoesNotAllocate(1_000, _ => scene.Frame(16));
             Assert.True(animation.IsAnimating);
-            Assert.Equal(1, scene.Tree.Animations.Count - 1);
+            Assert.Equal(1, scene.Tree.MainWindow.Animations.Count - 1);
         });
 
     /// <summary>
@@ -904,7 +948,7 @@ public sealed partial class AnimationTests(UiThreadFixture ui)
         ui.Invoke(() =>
         {
             using var scene = new Scene();
-            scene.Tree.Animations.ReduceMotion = true;
+            scene.Tree.MainWindow.Animations.ReduceMotion = true;
             var shown = Signal.Create(true);
             scene.Mount(() =>
                 Column(

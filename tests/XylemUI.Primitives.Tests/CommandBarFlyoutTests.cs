@@ -130,7 +130,7 @@ public sealed class CommandBarFlyoutTests
         await using Scene scene = await Scene.StartAsync([Button("a")], [Button("s")], FlyoutShowMode.Transient);
         scene.Open();
         _ = scene.App.AccessibilityOf(scene.More);
-        AccessibilityTree tree = scene.App.Tree.Accessibility;
+        AccessibilityTree tree = scene.App.Tree.MainWindow.Accessibility;
         tree.SetExpanded(tree.Find(scene.More.Node)!, open: true);
         _ = scene.App.PumpAndSettle();
         (bool, bool?) expanded = (scene.ListShown(), scene.MoreExpanded());
@@ -141,7 +141,7 @@ public sealed class CommandBarFlyoutTests
         await using Scene always = await Scene.StartAsync([Button("a")], [Button("s")], alwaysExpanded: true);
         always.Open();
         _ = always.App.AccessibilityOf(always.Editor);
-        AccessibilityNode? alwaysMore = always.App.Tree.Accessibility.Find(always.More.Node);
+        AccessibilityNode? alwaysMore = always.App.Tree.MainWindow.Accessibility.Find(always.More.Node);
 
         Assert.Equal((true, (bool?)true), expanded);
         Assert.Equal((false, (bool?)false), collapsed);
@@ -824,7 +824,7 @@ public sealed class CommandBarFlyoutTests
         public void ExpandMore(bool open)
         {
             _ = App.AccessibilityOf(More);
-            AccessibilityTree tree = App.Tree.Accessibility;
+            AccessibilityTree tree = App.Tree.MainWindow.Accessibility;
             tree.SetExpanded(tree.Find(More.Node)!, open);
             _ = App.PumpAndSettle();
         }
@@ -832,8 +832,8 @@ public sealed class CommandBarFlyoutTests
         // Whether the flyout's popup is of Transient, whether the focus has a scope for it, and the count of popups of Transient.
         public (bool Transient, bool Scope, int Count) ShowState()
         {
-            PopupHandle popup = App.Tree.Popups.PopupContaining(More.Node)!;
-            return (popup.Options.IsTransientShow, App.Tree.Focus.HasScope(popup.Root), App.Tree.Popups.TransientCount);
+            PopupHandle popup = App.Tree.MainWindow.Popups.PopupContaining(More.Node)!;
+            return (popup.Options.IsTransientShow, App.Tree.MainWindow.Focus.HasScope(popup.Root), App.Tree.MainWindow.Popups.TransientCount);
         }
 
         public bool IsDisabled(Element item) => App.Tree.Nodes.GetRef(item.Node).Input is { Disabled: true };
@@ -844,7 +844,7 @@ public sealed class CommandBarFlyoutTests
 
         public string FocusedName()
         {
-            NodeHandle focused = App.Tree.Focus.Focused;
+            NodeHandle focused = App.Tree.MainWindow.Focus.Focused;
             return focused == Editor.Node ? "editor"
                 : focused == Other.Node ? "other"
                 : focused == More.Node ? "More"

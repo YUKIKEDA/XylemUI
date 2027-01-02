@@ -300,7 +300,7 @@ public sealed class ScheduleCreateTests
 
         Assert.Equal(["b"], deleted);
         _ = Assert.Single(scene.Find("It has started."));
-        Assert.Equal(scene.Box("b").Node, scene.App.Tree.Focus.Focused);
+        Assert.Equal(scene.Box("b").Node, scene.App.Tree.MainWindow.Focus.Focused);
     }
 
     /// <summary>

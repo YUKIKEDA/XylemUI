@@ -313,7 +313,7 @@ public sealed class ScrollRangeReuseTests(UiThreadFixture ui)
             Assert.Equal(30, tree.MaxScrollOffsetOf(inner).Height);
             height = 120;
             Invalidation.Invalidate(tree, leaf, ChangeKind.Size);
-            Assert.Equal(fixedBox, Assert.Single(tree.LayoutRoots).Node);
+            Assert.Equal(fixedBox, Assert.Single(tree.MainWindow.LayoutRoots).Node);
             LayoutEngine.RunLayoutPass(tree);
             long before = tree.OverflowFinds;
 

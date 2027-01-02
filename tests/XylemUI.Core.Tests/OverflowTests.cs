@@ -183,7 +183,7 @@ public sealed class OverflowTests(UiThreadFixture ui)
             using var scene = new Scene();
             var state = new OverflowState();
             Element[] items = scene.MountRow(state, OverflowFrom.End, out Element button);
-            AccessibilityTree accessibility = scene.Tree.Accessibility;
+            AccessibilityTree accessibility = scene.Tree.MainWindow.Accessibility;
             accessibility.Start();
             accessibility.Update();
             scene.Input.SetActive(true);
@@ -229,15 +229,15 @@ public sealed class OverflowTests(UiThreadFixture ui)
             Element[] items = scene.MountRow(state, from, out Element button);
             NodeHandle beside = items[from == OverflowFrom.End ? 4 : 0].Node;
             scene.Input.SetActive(true);
-            Assert.True(scene.Tree.Focus.Focus(beside));
+            Assert.True(scene.Tree.MainWindow.Focus.Focus(beside));
             scene.Frame();
-            Assert.Equal(beside, scene.Tree.Focus.Focused);
+            Assert.Equal(beside, scene.Tree.MainWindow.Focus.Focused);
 
             scene.ResizeTo(200);
-            Assert.Equal(button.Node, scene.Tree.Focus.Focused);
+            Assert.Equal(button.Node, scene.Tree.MainWindow.Focus.Focused);
 
             scene.ResizeTo(300);
-            Assert.Equal(beside, scene.Tree.Focus.Focused);
+            Assert.Equal(beside, scene.Tree.MainWindow.Focus.Focused);
         });
 
     /// <summary>
@@ -266,12 +266,12 @@ public sealed class OverflowTests(UiThreadFixture ui)
             Element[] items = scene.MountRow(state, from, out _);
             NodeHandle kept = items[from == OverflowFrom.End ? 0 : 4].Node;
             scene.Input.SetActive(true);
-            Assert.True(scene.Tree.Focus.Focus(kept));
+            Assert.True(scene.Tree.MainWindow.Focus.Focus(kept));
             scene.Frame();
 
             scene.ResizeTo(200);
             Assert.Equal(2, state.HiddenCountValue);
-            Assert.Equal(kept, scene.Tree.Focus.Focused);
+            Assert.Equal(kept, scene.Tree.MainWindow.Focus.Focused);
         });
 
     /// <summary>
@@ -308,12 +308,12 @@ public sealed class OverflowTests(UiThreadFixture ui)
                 return Row([Row(inner).OverflowButton(), .. items]).OverflowItems(state, OverflowFrom.Start);
             });
             scene.Input.SetActive(true);
-            Assert.True(scene.Tree.Focus.Focus(items[0].Node));
+            Assert.True(scene.Tree.MainWindow.Focus.Focus(items[0].Node));
             scene.Frame();
 
             scene.ResizeTo(200);
             Assert.True(scene.Tree.Nodes.GetRef(items[0].Node).HidesSubtree);
-            Assert.Equal(inner.Node, scene.Tree.Focus.Focused);
+            Assert.Equal(inner.Node, scene.Tree.MainWindow.Focus.Focused);
         });
 
     /// <summary>
@@ -354,12 +354,12 @@ public sealed class OverflowTests(UiThreadFixture ui)
                 });
                 scene.Input.SetActive(true);
                 NodeHandle focused = itemsFocusable ? items[4].Node : button.Node;
-                Assert.True(scene.Tree.Focus.Focus(focused));
+                Assert.True(scene.Tree.MainWindow.Focus.Focus(focused));
                 scene.Frame();
 
                 scene.ResizeTo(itemsFocusable ? 200 : 300);
                 Assert.True(scene.Tree.Nodes.GetRef(focused).HidesSubtree);
-                Assert.True(scene.Tree.Focus.Focused.IsNone);
+                Assert.True(scene.Tree.MainWindow.Focus.Focused.IsNone);
             }
         });
 
@@ -432,7 +432,7 @@ public sealed class OverflowTests(UiThreadFixture ui)
             Resize(1, 100);
             Assert.Equal(0, state.HiddenCountValue);
 
-            accessibility = scene.Tree.Accessibility;
+            accessibility = scene.Tree.MainWindow.Accessibility;
             accessibility.Start();
             for (int i = 0; i < 20; i++)
             {
@@ -476,7 +476,7 @@ public sealed class OverflowTests(UiThreadFixture ui)
             using var scene = new Scene();
             var state = new OverflowState();
             Element[] items = scene.MountRow(state, OverflowFrom.End, out Element button);
-            AccessibilityTree accessibility = scene.Tree.Accessibility;
+            AccessibilityTree accessibility = scene.Tree.MainWindow.Accessibility;
             accessibility.Start();
             for (int i = 0; i < 20; i++)
             {
@@ -1393,14 +1393,14 @@ public sealed class OverflowTests(UiThreadFixture ui)
     // The indices of the nodes Tab focuses, from the first, the given number of times.
     private static int[] TabOrder(Scene scene, NodeHandle[] nodes, int tabs)
     {
-        Assert.True(scene.Tree.Focus.Focus(nodes[0]));
+        Assert.True(scene.Tree.MainWindow.Focus.Focus(nodes[0]));
         scene.Frame();
-        var order = new List<int> { Array.IndexOf(nodes, scene.Tree.Focus.Focused) };
+        var order = new List<int> { Array.IndexOf(nodes, scene.Tree.MainWindow.Focus.Focused) };
         for (int i = 0; i < tabs - 1; i++)
         {
             _ = scene.Input.Handle(new KeyInput(KeyEventKind.Down, Key.Tab, PhysicalKey.None, default, KeyModifiers.None, false, TimeSpan.Zero));
             scene.Frame();
-            order.Add(Array.IndexOf(nodes, scene.Tree.Focus.Focused));
+            order.Add(Array.IndexOf(nodes, scene.Tree.MainWindow.Focus.Focused));
         }
 
         return [.. order];

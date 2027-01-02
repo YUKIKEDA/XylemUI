@@ -415,7 +415,7 @@ public static class Elements
         ArgumentNullException.ThrowIfNull(render);
         options ??= new OwnedWindowOptions();
         options.ToWindowOptions().Verify(nameof(options));
-        if (CurrentTree().Window is not { } owner || AppCore.Current is null)
+        if (CurrentTree().MainWindow.Core is not { } owner || AppCore.Current is null)
         {
             throw new InvalidOperationException("Window is made in a window of an app that runs (XylemApp.Run): it is opened by the app.");
         }

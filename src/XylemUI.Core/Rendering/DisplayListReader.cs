@@ -1,3 +1,4 @@
+using System.Numerics;
 using XylemUI.Text;
 
 namespace XylemUI;
@@ -27,6 +28,9 @@ public ref struct DisplayListReader
     private readonly ReadOnlySpan<StateRecord> _states;
     private readonly ReadOnlySpan<ClipCommand> _clips;
     private readonly ReadOnlySpan<ImageRecord> _images;
+    private readonly ReadOnlySpan<PathRecord> _paths;
+    private readonly ReadOnlySpan<PathShadowRecord> _pathShadows;
+    private readonly DisplayList _list;
     private int _command;
     private int _rect;
     private int _color;
@@ -39,6 +43,8 @@ public ref struct DisplayListReader
     private int _group;
     private int _state;
     private int _image;
+    private int _path;
+    private int _pathShadow;
     private CommandTag? _current;
 
     /// <summary>
@@ -63,6 +69,9 @@ public ref struct DisplayListReader
         _states = list.States;
         _clips = list.Clips;
         _images = list.Images;
+        _paths = list.Paths;
+        _pathShadows = list.PathShadows;
+        _list = list;
         Brushes = list.Brushes;
     }
 
@@ -102,6 +111,8 @@ public ref struct DisplayListReader
                 || _group != _groups.Length
                 || _state != _states.Length
                 || _image != _images.Length
+                || _path != _paths.Length
+                || _pathShadow != _pathShadows.Length
             )
             {
                 Invariant.Fail("A display list stream has data left after its last command.");
@@ -259,7 +270,16 @@ public ref struct DisplayListReader
         ref readonly GroupRecord record = ref _groups[_group++];
         float width = MathF.Max(0, record.Right - record.Left);
         float height = MathF.Max(0, record.Bottom - record.Top);
-        return new GroupCommand(width > 0 ? record.Left : 0, height > 0 ? record.Top : 0, width, height, record.Alpha, record.Layer, record.Clip);
+        if (record.Path >= 0)
+        {
+            // The paths are in the order they were written, and a clip's is written at its start.
+            _path++;
+        }
+
+        return new GroupCommand(width > 0 ? record.Left : 0, height > 0 ? record.Top : 0, width, height, record.Alpha, record.Layer, record.Clip)
+        {
+            Path = record.Path,
+        };
     }
 
     /// <summary>
@@ -312,6 +332,24 @@ public ref struct DisplayListReader
     }
 
     /// <summary>
+    /// Reads the current command as a path (row R5).
+    /// </summary>
+    /// <returns>The path; it is valid until the display list is written again.</returns>
+    internal PathCommand ReadPath()
+    {
+        if (_current != CommandTag.Path)
+        {
+            Invariant.Fail("ReadPath was called for a command that is not a Path.");
+        }
+
+        _current = null;
+        Color color = Unpack(_colors[_color++]);
+        ref readonly PathRecord record = ref _paths[_path++];
+        _list.GetPath(record, out ReadOnlySpan<PathVerb> verbs, out ReadOnlySpan<Vector2> points);
+        return new PathCommand(in record, _path - 1, _list.Scale, color, verbs, points);
+    }
+
+    /// <summary>
     /// Reads the current command as a run of stretched glyphs (row T14).
     /// </summary>
     /// <param name="color">The color of the run.</param>
@@ -328,6 +366,23 @@ public ref struct DisplayListReader
         ReadOnlySpan<StretchedGlyph> glyphs = _stretched.Slice(_stretch, _stretchedLengths[_stretchedRun++]);
         _stretch += glyphs.Length;
         return glyphs;
+    }
+
+    /// <summary>
+    /// Reads the current command as the shadow of a path (row R5).
+    /// </summary>
+    /// <returns>The shadow; it is valid until the display list is written again.</returns>
+    internal PathShadowCommand ReadPathShadow()
+    {
+        if (_current != CommandTag.PathShadow)
+        {
+            Invariant.Fail("ReadPathShadow was called for a command that is not a PathShadow.");
+        }
+
+        _current = null;
+        Color color = Unpack(_colors[_color++]);
+        _path += 2;
+        return new PathShadowCommand(_path - 2, in _paths[_path - 2], in _paths[_path - 1], in _pathShadows[_pathShadow++], color);
     }
 
     /// <summary>

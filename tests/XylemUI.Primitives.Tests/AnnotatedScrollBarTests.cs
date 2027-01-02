@@ -1106,7 +1106,7 @@ public sealed class AnnotatedScrollBarTests
         }
 
         scene.Wheel(100, 100, 50);
-        bool laidOut = scene.App.Tree.LayoutRoots.Count > 0;
+        bool laidOut = scene.App.Tree.MainWindow.LayoutRoots.Count > 0;
         _ = scene.App.PumpAndSettle();
         for (int i = 0; i < 100; i++)
         {

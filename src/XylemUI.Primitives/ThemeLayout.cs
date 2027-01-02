@@ -27,7 +27,7 @@ internal static class ThemeLayout
     /// Asks the next frame to scroll an element into view, without the focus.
     /// </summary>
     /// <param name="element">The element, which may be placed later in the frame.</param>
-    public static void BringIntoView(Element element) => element.Tree!.Focus.BringIntoView(element.Node);
+    public static void BringIntoView(Element element) => element.Tree!.WindowOfElement(element.Node).Focus.BringIntoView(element.Node);
 
     /// <summary>
     /// Makes an element a column as wide as the room up to a width, whose height may go below its content's: Fluent v9's dialog
@@ -91,7 +91,7 @@ internal static class ThemeLayout
         _ = Effect.Create(() =>
         {
             // A window that is not active keeps its focused node, whose signal is then false.
-            bool keeps = focused.Get() || box.Tree!.Focus.Focused == box.Node;
+            bool keeps = focused.Get() || box.Tree!.WindowOf(box.Node).Focus.Focused == box.Node;
             _ = box.Focusable(state.MaxOffset.Get().Y > 0 || keeps);
         });
     }
@@ -113,6 +113,19 @@ internal static class ThemeLayout
         }
 
         return element;
+    }
+
+    /// <summary>
+    /// Gives an element a least width unless its least width is already larger: a least width in pixels below it, or none, becomes
+    /// it; a larger one, or one the app gave in another unit, stays (a settings row's editor, Issue #2414).
+    /// </summary>
+    /// <param name="element">The element.</param>
+    /// <param name="width">The least width, in pixels.</param>
+    /// <returns>The same element.</returns>
+    public static Element AtLeastWide(Element element, float width)
+    {
+        Length least = element.Tree!.WrittenStyleOf(element.Node).MinWidth;
+        return least.IsAuto || (least.Kind == LengthKind.Px && least.Value < width) ? element.MinWidth(width) : element;
     }
 
     /// <summary>

@@ -15,12 +15,14 @@ namespace XylemUI;
 /// <param name="editors">What starts the editor.</param>
 /// <param name="folder">The folder the window's place is kept in.</param>
 /// <param name="tried">The values that are tried on the app, also by the commands.</param>
+/// <param name="recordingTime">The clock of the recordings, the one the commands' recordings have.</param>
 internal sealed partial class ToolScreen(
     Func<IReadOnlyList<InspectedWindow>> windows,
     UiDispatcher dispatcher,
     IEditorPrograms editors,
     string folder,
-    TriedParts tried
+    TriedParts tried,
+    TimeProvider recordingTime
 )
 {
     // The space at the sides of the values, as wide as the padding of a hyperlink button: the link's text starts where the others do.
@@ -107,11 +109,11 @@ internal sealed partial class ToolScreen(
     public void Open(InspectedWindow from)
     {
         UiTree app = from.Core.Tree;
-        _time = app.Time;
+        _time = from.Core.UiWindow.Time;
         tried.Changed += TriedChanged;
         Read();
         Follow();
-        NodeHandle focused = app.Focus.Focused;
+        NodeHandle focused = from.Core.UiWindow.Focus.Focused;
         Select(from, app.Nodes.IsAlive(focused) ? focused : from.Core.RootNode);
         WindowPlacement? place = ToolPlacement.Read(folder);
         var options = new WindowOptions("XylemUI DevTools", place?.Width ?? 1000, place?.Height ?? 700)
@@ -219,22 +221,25 @@ internal sealed partial class ToolScreen(
     /// <summary>
     /// Opens the line that made the selected part in an editor, or puts it in the clipboard and says so.
     /// </summary>
-    internal void OpenPlace()
+    internal void OpenPlace() => OpenPlace(_place.Peek(), _message);
+
+    // A line of the app's code in an editor, or in the clipboard; what happened goes to the message.
+    private void OpenPlace(ChangePlace? at, Signal<string> message)
     {
-        if (_place.Peek() is not { File: { } file } place)
+        if (at is not { File: { } file } place)
         {
             return;
         }
 
         if (EditorLauncher.Open(editors, file, place.Line) is not { } reason)
         {
-            _message.Set(string.Empty);
+            message.Set(string.Empty);
             return;
         }
 
         string where = string.Create(CultureInfo.InvariantCulture, $"{file}:{place.Line}");
         bool copied = _clipboard?.SetText(where) ?? false;
-        _message.Set(reason + (copied ? " Copied " : " The clipboard did not take ") + where + ".");
+        message.Set(reason + (copied ? " Copied " : " The clipboard did not take ") + where + ".");
     }
 
     /// <summary>
@@ -292,13 +297,15 @@ internal sealed partial class ToolScreen(
     {
         foreach (InspectedWindow window in windows())
         {
-            window.Core.Tree.Popups.KeepsOpen = keeps;
+            window.Core.UiWindow.Popups.KeepsOpen = keeps;
         }
     }
 
     private void Stop()
     {
+        StopRecording();
         Picker.Close();
+        LeaveOverlay();
         KeepPopups(false);
         tried.Changed -= TriedChanged;
         _timer?.Dispose();
@@ -434,6 +441,7 @@ internal sealed partial class ToolScreen(
     private void ShowSelected()
     {
         ShowChanges();
+        ShowFrames();
         _styles.Show(_selected);
         if (_selected is not { } row)
         {
@@ -449,7 +457,7 @@ internal sealed partial class ToolScreen(
         }
 
         UiTree tree = row.Window.Core.Tree;
-        List<(string Path, int Level, string Name, string Text)> values = PartValues.Of(tree, row.Node);
+        List<(string Path, int Level, string Name, string Text)> values = PartValues.Of(row.Window.Core.UiWindow, row.Node);
         if (!_values.Peek().SequenceEqual(values))
         {
             _values.Set(values);
@@ -536,12 +544,13 @@ internal sealed partial class ToolScreen(
                                 Post(ReadAgain);
                             })
                             .Disabled(Computed.Create(() => !_tellsParts.Get()))
-                            .TestId("library")
+                            .TestId("library"),
+                        OverlayButton()
                     )
                     .Gap(8)
                     .Padding(8)
                     .AlignItems(AlignItems.Center),
-                split.FlexGrow(1).FlexShrink(1).MinHeight(0)
+                WithGraph(split, quiet).FlexGrow(1).FlexShrink(1).MinHeight(0)
             )
             .WidthFraction(1)
             .HeightFraction(1);
@@ -562,7 +571,7 @@ internal sealed partial class ToolScreen(
                 Elements.Text(() => _label.Get()).FontWeight(new FontWeight(600)).TextTrimming(TextTrimming.End).TestId("part"),
                 Show(hasFile, () =>
                     Fluent
-                        .HyperlinkButton(Elements.Text(() => PlaceText(_place.Get())), () => Post(OpenPlace))
+                        .HyperlinkButton(Elements.Text(() => PlaceText(_place.Get())), () => Post(() => OpenPlace()))
                         .AlignSelf(AlignItems.FlexStart)
                         .Margin(-Inset, 0, 0, 0)
                         .TestId("place")

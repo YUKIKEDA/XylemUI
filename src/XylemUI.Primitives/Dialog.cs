@@ -177,7 +177,12 @@ public static partial class Primitive
             tree,
             anchor,
             isOpen,
-            () => Backdrop(tree, isOpen, content, options(), strings, side, keepsOpen, out made),
+            () =>
+            {
+                // Content that throws leaves the surface of the opening before, which has gone.
+                made = null;
+                return Backdrop(tree, isOpen, content, options(), strings, side, keepsOpen, out made);
+            },
             popup,
             _ => made?.FocusFirst()
         );
@@ -305,5 +310,5 @@ public static partial class Primitive
 
     // The first focusable node of the dialog takes the focus; with none, the focus stays empty, as the dialog's modal scope left it when it
     // opened (design §7.2, IsModal).
-    private static void FocusContent(UiTree tree) => _ = tree.Focus.MoveToTabEnd(last: false);
+    private static void FocusContent(UiWindow window) => _ = window.Focus.MoveToTabEnd(last: false);
 }

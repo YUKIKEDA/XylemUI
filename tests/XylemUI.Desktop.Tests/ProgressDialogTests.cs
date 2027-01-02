@@ -280,12 +280,12 @@ public sealed class ProgressDialogTests
             return finish.Task;
         });
         _ = app.PumpAndSettle();
-        app.Tree.Focus.Lose(app.Tree.Focus.Focused);
+        app.Tree.MainWindow.Focus.Lose(app.Tree.MainWindow.Focus.Focused);
         _ = app.Keyboard.Press(Key.Escape);
         _ = app.PumpAndSettle();
         Element cancel = Assert.Single(app.FindByRole(SemanticsRole.Button, "Cancel"));
         (bool NoFocus, bool Disabled, bool Cancelled, int Popups) afterEsc = (
-            app.Tree.Focus.Focused.IsNone,
+            app.Tree.MainWindow.Focus.Focused.IsNone,
             app.AccessibilityOf(cancel).IsDisabled,
             token.IsCancellationRequested,
             app.Popups.Count

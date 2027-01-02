@@ -138,7 +138,7 @@ public sealed class UiTreeMoveTests(UiThreadFixture ui)
             tree.SetStyle(leaf, tree.Nodes.GetRef(leaf).Layout.Style with { Width = Length.Px(30), Height = Length.Px(30) });
             tree.SetStyle(moved, tree.Nodes.GetRef(moved).Layout.Style with { Width = Length.Px(60) });
             LayoutEngine.RunLayoutPass(tree);
-            int left = tree.LayoutRoots.Count;
+            int left = tree.MainWindow.LayoutRoots.Count;
             tree.InsertAfter(box, a, moved);
             LayoutEngine.RunLayoutPass(tree);
 

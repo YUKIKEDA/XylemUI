@@ -53,6 +53,39 @@ internal enum SchedulePart : byte
     /// <summary>The handle at an end of an appointment that a touch selected.</summary>
     Handle,
 
+    /// <summary>The first row of a timeline, with the heads of the days and the hours, over the rows as they scroll.</summary>
+    TimelineHeader,
+
+    /// <summary>The place of the head of a column beside the time, in a timeline's first row.</summary>
+    TimelineColumnHeader,
+
+    /// <summary>The band at the end of such a head that a press drags the column's width from.</summary>
+    TimelineColumnGrip,
+
+    /// <summary>The head of a day over a timeline, as wide as the day.</summary>
+    TimelineDayHeader,
+
+    /// <summary>The label of an hour over a timeline, as wide as the hour.</summary>
+    TimelineHour,
+
+    /// <summary>A row of a timeline, with the resource's names and its appointments.</summary>
+    TimelineRow,
+
+    /// <summary>A resource's name or another text beside the time, which stays as the time scrolls: it has a ground of its own.</summary>
+    TimelineCell,
+
+    /// <summary>The heading of a group of a timeline, a row that takes the focus.</summary>
+    TimelineGroup,
+
+    /// <summary>The place of a group's name, over all the columns beside the time.</summary>
+    TimelineGroupName,
+
+    /// <summary>A time that a folded group has an appointment in.</summary>
+    TimelineBusy,
+
+    /// <summary>The line of the time it is now in a timeline, of no width at its time.</summary>
+    TimelineNow,
+
     /// <summary>The times that a drag or the keys chose, in a day or over the days of the all-day row.</summary>
     Range,
 }

@@ -51,12 +51,12 @@ public sealed class RadioGroupTests
             _ = scene.App.Focus(scene.Before);
 
             _ = scene.App.Keyboard.Press(Key.Tab);
-            NodeHandle entered = scene.App.Tree.Focus.Focused;
+            NodeHandle entered = scene.App.Tree.MainWindow.Focus.Focused;
             _ = scene.App.Keyboard.Press(Key.Tab);
             _ = scene.App.PumpAndSettle();
 
             Assert.Equal(scene.RadioOf(expected).Node, entered);
-            Assert.Equal(scene.After.Node, scene.App.Tree.Focus.Focused);
+            Assert.Equal(scene.After.Node, scene.App.Tree.MainWindow.Focus.Focused);
         }
     }
 
@@ -86,7 +86,7 @@ public sealed class RadioGroupTests
         foreach (Key key in new[] { Key.Right, Key.Down, Key.Right, Key.Left, Key.Up, Key.Up })
         {
             _ = scene.App.Keyboard.Press(key);
-            seen.Add((value.Get(), scene.App.Tree.Focus.Focused == scene.RadioOf(value.Peek()!).Node));
+            seen.Add((value.Get(), scene.App.Tree.MainWindow.Focus.Focused == scene.RadioOf(value.Peek()!).Node));
         }
 
         _ = scene.App.PumpAndSettle();
@@ -119,15 +119,15 @@ public sealed class RadioGroupTests
         _ = scene.App.Focus(scene.RadioOf("a"));
 
         _ = scene.App.Keyboard.Press(Key.Right, KeyModifiers.Control);
-        (string?, NodeHandle) afterRight = (value.Get(), scene.App.Tree.Focus.Focused);
+        (string?, NodeHandle) afterRight = (value.Get(), scene.App.Tree.MainWindow.Focus.Focused);
         _ = scene.App.Keyboard.Press(Key.Left, KeyModifiers.Control);
         _ = scene.App.Keyboard.Press(Key.Left, KeyModifiers.Control);
-        (string?, NodeHandle) afterLeft = (value.Get(), scene.App.Tree.Focus.Focused);
+        (string?, NodeHandle) afterLeft = (value.Get(), scene.App.Tree.MainWindow.Focus.Focused);
         _ = scene.App.Keyboard.Press(Key.Down, KeyModifiers.Control);
-        (string?, NodeHandle) afterDown = (value.Get(), scene.App.Tree.Focus.Focused);
+        (string?, NodeHandle) afterDown = (value.Get(), scene.App.Tree.MainWindow.Focus.Focused);
         _ = scene.App.Keyboard.Press(Key.Up, KeyModifiers.Control);
         _ = scene.App.Keyboard.Press(Key.Up, KeyModifiers.Control);
-        (string?, NodeHandle) afterUp = (value.Get(), scene.App.Tree.Focus.Focused);
+        (string?, NodeHandle) afterUp = (value.Get(), scene.App.Tree.MainWindow.Focus.Focused);
         _ = scene.App.Focus(scene.RadioOf("c"));
         _ = scene.App.Keyboard.Press(Key.Enter);
         string? afterEnter = value.Get();
@@ -173,7 +173,7 @@ public sealed class RadioGroupTests
         {
             _ = scene.App.Focus(scene.Before);
             _ = scene.App.Keyboard.Press(Key.Tab);
-            NodeHandle entered = scene.App.Tree.Focus.Focused;
+            NodeHandle entered = scene.App.Tree.MainWindow.Focus.Focused;
             _ = scene.App.Keyboard.Press(Key.Left);
             _ = scene.App.PumpAndSettle();
 
@@ -186,7 +186,7 @@ public sealed class RadioGroupTests
         {
             _ = later.App.Focus(later.Before);
             _ = later.App.Keyboard.Press(Key.Tab);
-            return later.App.Tree.Focus.Focused;
+            return later.App.Tree.MainWindow.Focus.Focused;
         }
 
         _ = later.RadioOf("a").Disabled(true);
@@ -226,14 +226,14 @@ public sealed class RadioGroupTests
         {
             _ = scene.App.Focus(scene.Before);
             _ = scene.App.Keyboard.Press(Key.Tab);
-            return scene.App.Tree.Focus.Focused;
+            return scene.App.Tree.MainWindow.Focus.Focused;
         }
 
         scene.App.Tree.SetStyle(a.Node, scene.App.Tree.Nodes.GetRef(a.Node).Layout.Style with { Hidden = true });
         _ = scene.App.PumpAndSettle();
         NodeHandle whileHidden = Enter();
         _ = scene.App.Keyboard.Press(Key.Tab);
-        NodeHandle next = scene.App.Tree.Focus.Focused;
+        NodeHandle next = scene.App.Tree.MainWindow.Focus.Focused;
         scene.App.Tree.SetStyle(a.Node, scene.App.Tree.Nodes.GetRef(a.Node).Layout.Style with { Hidden = false });
         _ = scene.App.PumpAndSettle();
         NodeHandle shownAgain = Enter();
@@ -368,7 +368,7 @@ public sealed class RadioGroupTests
 
         Assert.Equal([true, true, true], disabled);
         Assert.Null(value.Get());
-        Assert.Equal(scene.After.Node, scene.App.Tree.Focus.Focused);
+        Assert.Equal(scene.After.Node, scene.App.Tree.MainWindow.Focus.Focused);
     }
 
     /// <summary>
@@ -394,7 +394,7 @@ public sealed class RadioGroupTests
         _ = scene.App.Focus(scene.Before);
 
         _ = scene.App.Keyboard.Press(Key.Tab);
-        NodeHandle entered = scene.App.Tree.Focus.Focused;
+        NodeHandle entered = scene.App.Tree.MainWindow.Focus.Focused;
         var seen = new List<string?>();
         for (int i = 0; i < 3; i++)
         {

@@ -52,6 +52,25 @@ public static partial class Primitive
     }
 
     /// <summary>
+    /// The value a drag of a tab carries.
+    /// </summary>
+    /// <typeparam name="TKey">The type of a tab's key.</typeparam>
+    /// <param name="home">What the drag belongs to: the tab's strip, so that no other strip takes it, or the dock of the strip.</param>
+    /// <param name="key">The tab's key.</param>
+    internal sealed class TabDrag<TKey>(object home, TKey key)
+    {
+        /// <summary>
+        /// Gets what the drag belongs to.
+        /// </summary>
+        public object Home { get; } = home;
+
+        /// <summary>
+        /// Gets the tab's key.
+        /// </summary>
+        public TKey Key { get; } = key;
+    }
+
+    /// <summary>
     /// One tab strip: its tabs by key and by node, the key it selected last, and the list it was selected in.
     /// </summary>
     /// <typeparam name="T">The type of an item.</typeparam>
@@ -156,6 +175,28 @@ public static partial class Primitive
         /// </summary>
         public Action<TKey>? Closing { get; set; }
 
+        /// <summary>
+        /// Gets or sets what a drag of a tab belongs to: a strip takes the tabs of the strips with the same home, and by default its
+        /// own alone. A dock sets it, with <see cref="Takes"/> and <see cref="Arrived"/>, before <see cref="Build"/>.
+        /// </summary>
+        public object? Home { get; set; }
+
+        /// <summary>
+        /// Gets or sets whether the strip takes the tab of another strip of its home.
+        /// </summary>
+        public Func<TKey, bool>? Takes { get; set; }
+
+        /// <summary>
+        /// Gets or sets what is told when a tab of another strip is dropped on this one, with the place it takes: the place of the
+        /// tab it is dropped on, else after the last one.
+        /// </summary>
+        public Action<TKey, int>? Arrived { get; set; }
+
+        /// <summary>
+        /// Gets the strip's node, around the tabs, the scroll buttons, and what leads and trails them.
+        /// </summary>
+        public NodeHandle Frame { get; private set; }
+
         private bool Horizontal => settings.Orientation == SemanticsOrientation.Horizontal;
 
         private bool Manual => settings.Selection == TabSelection.Manual;
@@ -251,16 +292,17 @@ public static partial class Primitive
             }
 
             Element strip = Horizontal ? Row([.. parts]) : Column([.. parts]);
+            Frame = strip.Node;
             if (settings.MoveRequested is not null)
             {
                 // A tab dropped on the strip off the tabs goes to the last place (zed's pane.rs lines 3716 to 3719). A tab that cannot
                 // be chosen is disabled, and a disabled node takes no drop, so a drop on it comes here and takes its place.
                 NodeHandle box = strip.Node;
                 _ = strip.DropTarget(
-                    new DropTargetOptions<TabDrag>
+                    new DropTargetOptions<TabDrag<TKey>>
                     {
-                        CanDrop = IsOurs,
-                        Drop = (in DragEvent<TabDrag> e) => MoveTo(e.Value.Key, PlaceAt(box, e.Position)),
+                        CanDrop = CanDrop,
+                        Drop = (in DragEvent<TabDrag<TKey>> e) => DropAt(e.Value.Key, PlaceAt(box, e.Position)),
                     }
                 );
             }
@@ -304,6 +346,13 @@ public static partial class Primitive
             next = found < 0 ? default! : key(_items[found]);
             return found >= 0;
         }
+
+        /// <summary>
+        /// Returns whether a node of the strip is an empty part of it: no tab, no button, and nothing the app put around the tabs.
+        /// </summary>
+        /// <param name="node">The node.</param>
+        /// <returns>Whether it is the strip's own box.</returns>
+        public bool IsBlank(NodeHandle node) => node == Frame || node == List || node == _tree.Nodes.GetRef(List).Parent;
 
         /// <summary>
         /// Gets the node of the selected tab, or none before it is made.
@@ -363,7 +412,7 @@ public static partial class Primitive
                 return false;
             }
 
-            if (_tabs.TryGetValue(k, out Tab? tab) && _tree.IsInSubtree(_tree.Focus.Focused, tab.Node))
+            if (_tabs.TryGetValue(k, out Tab? tab) && _tree.IsInSubtree(_tree.WindowOfPart(List).Focus.Focused, tab.Node))
             {
                 (_refocus, _hasRefocus) = (k, true);
             }
@@ -395,7 +444,21 @@ public static partial class Primitive
             return _tree.FromParent(node, at) - (new Vector2(box.X, box.Y) + _tree.StuckShiftOf(node));
         }
 
-        // The place of the tab under a point of the strip, else the last place.
+        // A tab dropped on a place, or off the tabs (-1): one of this strip goes there, or last; another strip's comes in there, or
+        // after the last tab.
+        private void DropAt(TKey k, int place)
+        {
+            if (_indexOf.ContainsKey(k))
+            {
+                MoveTo(k, place < 0 ? _items.Count - 1 : place);
+            }
+            else
+            {
+                Arrived?.Invoke(k, place < 0 ? _items.Count : place);
+            }
+        }
+
+        // The place of the tab under a point of the strip, else -1.
         private int PlaceAt(NodeHandle strip, Vector2 point)
         {
             // The point in the coordinates of the node that holds the tabs: the scroll and the zoom of each box on the way down taken
@@ -414,11 +477,12 @@ public static partial class Primitive
                 }
             }
 
-            return _items.Count - 1;
+            return -1;
         }
 
-        // Whether a drag is of a tab of this strip.
-        private bool IsOurs(TabDrag drag) => ReferenceEquals(drag.Strip, this);
+        // Whether the strip takes a drag: of a tab of its own, or of another strip of its home that it says it takes.
+        private bool CanDrop(TabDrag<TKey> drag) =>
+            ReferenceEquals(drag.Home, Home ?? this) && (_indexOf.ContainsKey(drag.Key) || Takes?.Invoke(drag.Key) == true);
 
         // The items or the key changed: a key no item has is replaced, and the tabs show the key selected.
         private void Sync()
@@ -446,7 +510,7 @@ public static partial class Primitive
 
                 if (_revealOnChange && _selectedTab is { } shown)
                 {
-                    _tree.Focus.BringIntoView(shown.Node);
+                    _tree.WindowOfPart(List).Focus.BringIntoView(shown.Node);
                 }
 
                 (_hasRefocus, _revealOnChange) = (false, false);
@@ -601,7 +665,7 @@ public static partial class Primitive
                 if (next is not null)
                 {
                     next.Selected.Set(true);
-                    _tree.Focus.BringIntoView(next.Node);
+                    _tree.WindowOfPart(List).Focus.BringIntoView(next.Node);
                 }
             }
 
@@ -615,11 +679,11 @@ public static partial class Primitive
         // The tab selected after a close takes the focus, unless the focus went elsewhere meanwhile.
         private void FocusAfterClose(NodeHandle node)
         {
-            NodeHandle focused = _tree.Focus.Focused;
+            NodeHandle focused = _tree.WindowOfPart(List).Focus.Focused;
             bool lost = !_tree.Nodes.IsAlive(focused) || _tree.IsInSubtree(focused, List);
-            if (lost && focused != node && _tree.Focus.CanFocus(node))
+            if (lost && focused != node && _tree.WindowOfPart(List).Focus.CanFocus(node))
             {
-                _ = _tree.Focus.Focus(node);
+                _ = _tree.WindowOfPart(List).Focus.Focus(node);
             }
         }
 
@@ -675,20 +739,20 @@ public static partial class Primitive
                 if (CanMove(item.Get()))
                 {
                     _ = element.DragSource(
-                        () => new TabDrag(this, k),
+                        () => new TabDrag<TKey>(Home ?? this, k),
                         new DragSourceOptions { Preview = () => look(new TabLook<T>(item, selectedNow, enabled, closable, null), place, stepState) }
                     );
                 }
 
                 _ = element.DropTarget(
-                    new DropTargetOptions<TabDrag>
+                    new DropTargetOptions<TabDrag<TKey>>
                     {
-                        CanDrop = IsOurs,
-                        Drop = (in DragEvent<TabDrag> e) =>
+                        CanDrop = CanDrop,
+                        Drop = (in DragEvent<TabDrag<TKey>> e) =>
                         {
                             if (_indexOf.TryGetValue(k, out int place))
                             {
-                                MoveTo(e.Value.Key, place);
+                                DropAt(e.Value.Key, place);
                             }
                         },
                     }
@@ -698,7 +762,7 @@ public static partial class Primitive
             if (selectedNow.Peek())
             {
                 _selectedTab = tab;
-                _tree.Focus.BringIntoView(tab.Node);
+                _tree.WindowOfPart(List).Focus.BringIntoView(tab.Node);
             }
 
             UiTree tree = _tree;
@@ -735,9 +799,9 @@ public static partial class Primitive
         // A press: the tab takes the focus and is selected.
         private void Choose(Tab tab)
         {
-            if (_tree.Focus.Focused != tab.Node && _tree.Focus.CanFocus(tab.Node))
+            if (_tree.WindowOfPart(List).Focus.Focused != tab.Node && _tree.WindowOfPart(List).Focus.CanFocus(tab.Node))
             {
-                _ = _tree.Focus.Focus(tab.Node);
+                _ = _tree.WindowOfPart(List).Focus.Focus(tab.Node);
             }
 
             selected.Set(tab.Key);
@@ -781,9 +845,9 @@ public static partial class Primitive
                 return;
             }
 
-            if (_tree.Focus.Focused != to.Node)
+            if (_tree.WindowOfPart(List).Focus.Focused != to.Node)
             {
-                _ = _tree.Focus.Focus(to.Node);
+                _ = _tree.WindowOfPart(List).Focus.Focus(to.Node);
             }
 
             if (!Manual)
@@ -886,15 +950,6 @@ public static partial class Primitive
             _scroll.ScrollTo(
                 Horizontal ? new Vector2(Math.Clamp(offset.X + by, 0, max.X), offset.Y) : new Vector2(offset.X, Math.Clamp(offset.Y + by, 0, max.Y))
             );
-        }
-
-        // The value a drag of a tab carries: its strip, so that no other strip takes it (row DK1 moves tabs between strips), and its
-        // key.
-        private sealed class TabDrag(TabStripState<T, TKey> strip, TKey key)
-        {
-            public TabStripState<T, TKey> Strip { get; } = strip;
-
-            public TKey Key { get; } = key;
         }
 
         // A tab made: its key, its node, and its selected signal.

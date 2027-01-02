@@ -158,6 +158,54 @@ public sealed class FluentPropertyGridTests
     }
 
     /// <summary>
+    /// A number box, whose field has a message for the numbers it cannot read, keeps no line for it while it shows none: its row is
+    /// as tall as a text field's, and its name and reset button are on the editor's middle (Issue #2410). Both editors take the
+    /// row's least content width of 120, wider than their texts (Issue #2414).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The grid of "Width", a number box with a Reset, and "Name", a text field with a Reset, in one category.
+    ///
+    /// Steps:
+    /// - Settle; read both rows, Width's name, and both editors.
+    ///
+    /// Expected:
+    /// - The rows equally tall; the name's middle at the number box's middle; both editors 120 wide.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task NumberBox_NoMessageShown_RowAsTallAsATextFields_Both120Wide()
+    {
+        Signal<double?> width = Signal.Create<double?>(120);
+        Signal<string> name = Signal.Create("Rectangle 1");
+        PropertyItem[] items =
+        [
+            new("Width", "Layout", () => Fluent.NumberBox(width).TestId("Width")) { Reset = () => width.Set(100) },
+            new("Name", "Layout", () => Fluent.TextField(name).TestId("Name")) { Reset = () => name.Set("Rectangle") },
+        ];
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () => Fluent.PropertyGrid(Signal.Create<IReadOnlyList<PropertyItem>>(items), item => item.Name).Width(640).Height(560),
+            Options(Light) with
+            {
+                Width = 680,
+                Height = 600,
+            }
+        );
+        _ = app.PumpAndSettle();
+        FluentColors c = FluentTheme.Create(ThemeVariant.Light, Density.Standard, null).Colors;
+        Rect numbers = BoxOf(app, RowOf(app, "Width", c.ColorNeutralCardBackground));
+        Rect text = BoxOf(app, RowOf(app, "Name", c.ColorNeutralCardBackground));
+        Rect label = BoxOf(app, Text(app, "Width"));
+        Rect editor = BoxOf(app, app.Find("Width").Node);
+
+        Rect field = BoxOf(app, app.Find("Name").Node);
+
+        Assert.Equal(text.Height, numbers.Height, 0.5f);
+        Assert.Equal(editor.Y + (editor.Height / 2), label.Y + (label.Height / 2), 0.5f);
+        Assert.Equal((120f, 120f), (editor.Width, field.Width));
+    }
+
+    /// <summary>
     /// A row narrower than 476 wraps its editor below its name and description, as a settings row does: 8 below the text, at the
     /// row's content start.
     /// </summary>
@@ -507,7 +555,7 @@ public sealed class FluentPropertyGridTests
     private static NodeHandle Text(HeadlessApp app, string text)
     {
         NodeHandle found = default;
-        Walk(app.Tree.Root);
+        Walk(app.Tree.MainWindow.Root);
         return found.IsNone ? throw new InvalidOperationException(text) : found;
 
         void Walk(NodeHandle node)

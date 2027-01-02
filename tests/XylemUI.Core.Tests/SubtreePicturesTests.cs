@@ -81,8 +81,8 @@ public sealed class SubtreePicturesTests(UiThreadFixture ui)
             var target = new CapturingTarget();
             using var atlas = new GlyphAtlas(new NoGlyphs());
             var frames = new WindowFrames(tree, root, target, atlas, new CountingScheduler(), Gray);
-            ImageHandle image = tree.Images.Reserve(25, 10);
-            tree.Pictures.Add(new Pictures(due: f => f.Capture(box, image, 0.5f)));
+            ImageHandle image = tree.MainWindow.Images.Reserve(25, 10);
+            tree.MainWindow.Pictures.Add(new Pictures(due: f => f.Capture(box, image, 0.5f)));
 
             frames.Resize(new Size(200, 100), 2);
 
@@ -115,11 +115,11 @@ public sealed class SubtreePicturesTests(UiThreadFixture ui)
             var target = new CapturingTarget();
             using var atlas = new GlyphAtlas(new NoGlyphs());
             var frames = new WindowFrames(tree, root, target, atlas, new CountingScheduler(), Gray);
-            ImageHandle image = tree.Images.Reserve(50, 20);
+            ImageHandle image = tree.MainWindow.Images.Reserve(50, 20);
             bool due = false;
             int asked = 0;
             int live = 0;
-            tree.Pictures.Add(
+            tree.MainWindow.Pictures.Add(
                 new Pictures(
                     due: f =>
                     {
@@ -150,6 +150,132 @@ public sealed class SubtreePicturesTests(UiThreadFixture ui)
             Assert.Equal(4, asked);
         });
 
+    /// <summary>
+    /// A picture drawn again uses the shape of a dashed ellipse that it drew before.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A box that draws an ellipse with dashes, in a picture.
+    ///
+    /// Steps:
+    /// - Draw the picture in three frames.
+    ///
+    /// Expected:
+    /// - The three lists hold the same object, and it was not written again.
+    /// </remarks>
+    [Fact]
+    public void Capture_Again_KeepsTheShapesOfDashedCurves() =>
+        ui.Invoke(() =>
+        {
+            var tree = new UiTree();
+            NodeHandle root = tree.CreateNode(new LayoutStyle());
+            NodeHandle box = Box(tree, root, Fixed(50, 20));
+            var dashed = new Stroke(new Paint(Red), 2, Dash: new Dash(5, 3));
+            tree.SetDraw(box, (context, _) => context.DrawEllipse(25, 10, 20, 8, dashed));
+            var target = new CapturingTarget();
+            using var atlas = new GlyphAtlas(new NoGlyphs());
+            var frames = new WindowFrames(tree, root, target, atlas, new CountingScheduler(), Gray);
+            ImageHandle image = tree.MainWindow.Images.Reserve(50, 20);
+            tree.MainWindow.Pictures.Add(new Pictures(due: f => f.Capture(box, image, 1)));
+
+            frames.Resize(new Size(200, 100), 1);
+            frames.RunFrame();
+            frames.RunFrame();
+
+            Assert.Equal(3, target.Paths.Count);
+            Assert.All(target.Paths, path => Assert.Equal(target.Paths[0], path));
+        });
+
+    /// <summary>
+    /// Two pictures drawn in the same frames keep the shapes of both: the second does not let go what the first has drawn.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Two boxes that draw ellipses with dashes, of different sizes, each in a picture.
+    ///
+    /// Steps:
+    /// - Draw both pictures in each of three frames.
+    ///
+    /// Expected:
+    /// - Two shapes are made in all: each picture holds the same object in every frame, and none was written again.
+    /// </remarks>
+    [Fact]
+    public void Capture_OfTwoPictures_KeepsTheShapesOfBoth() =>
+        ui.Invoke(() =>
+        {
+            var tree = new UiTree();
+            NodeHandle root = tree.CreateNode(new LayoutStyle());
+            NodeHandle first = Box(tree, root, Fixed(50, 20));
+            NodeHandle second = Box(tree, root, Fixed(50, 20));
+            var dashed = new Stroke(new Paint(Red), 2, Dash: new Dash(5, 3));
+            tree.SetDraw(first, (context, _) => context.DrawEllipse(25, 10, 20, 8, dashed));
+            tree.SetDraw(second, (context, _) => context.DrawEllipse(25, 10, 16, 6, dashed));
+            var target = new CapturingTarget();
+            using var atlas = new GlyphAtlas(new NoGlyphs());
+            var frames = new WindowFrames(tree, root, target, atlas, new CountingScheduler(), Gray);
+            ImageHandle firstImage = tree.MainWindow.Images.Reserve(50, 20);
+            ImageHandle secondImage = tree.MainWindow.Images.Reserve(50, 20);
+            tree.MainWindow.Pictures.Add(
+                new Pictures(due: f =>
+                {
+                    f.Capture(first, firstImage, 1);
+                    f.Capture(second, secondImage, 1);
+                })
+            );
+
+            frames.Resize(new Size(200, 100), 1);
+            frames.RunFrame();
+            frames.RunFrame();
+
+            Assert.Equal(6, target.Paths.Count);
+            Assert.Equal(2, target.Paths.Distinct().Count());
+        });
+
+    /// <summary>
+    /// A picture of a part inside a node cut to a shape for its size asks for the shape at the node's own size alone.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A box of 200 x 100 with a look when the pointer is over it, cut to a shape for its size; in it a box of 50 x 20, in a picture.
+    ///
+    /// Steps:
+    /// - Draw two frames, each with the picture.
+    ///
+    /// Expected:
+    /// - The shape is asked for once, at 200 x 100.
+    /// </remarks>
+    [Fact]
+    public void Capture_InsideAShapeForTheSize_AsksForItAtTheNodesSize() =>
+        ui.Invoke(() =>
+        {
+            var tree = new UiTree();
+            NodeHandle root = tree.CreateNode(new LayoutStyle());
+            NodeHandle parent = Box(tree, root, Fixed(200, 100));
+            NodeHandle box = Box(tree, parent, Fixed(50, 20));
+            var asked = new List<Size>();
+            tree.SetHoveredStyle(parent, new PaintStyle { Background = Red });
+            tree.SetClip(
+                parent,
+                (path, size) =>
+                {
+                    asked.Add(size);
+                    _ = path.MoveTo(0, 0).LineTo(size.Width, 0).LineTo(0, size.Height).Close();
+                },
+                FillRule.NonZero
+            );
+            var target = new CapturingTarget();
+            using var atlas = new GlyphAtlas(new NoGlyphs());
+            var frames = new WindowFrames(tree, root, target, atlas, new CountingScheduler(), Gray);
+            ImageHandle image = tree.MainWindow.Images.Reserve(50, 20);
+            tree.MainWindow.Pictures.Add(new Pictures(due: f => f.Capture(box, image, 1)));
+
+            frames.Resize(new Size(200, 100), 1);
+            frames.RunFrame();
+
+            Assert.Equal(2, target.Captures.Count);
+            Assert.Equal([new Size(200, 100)], asked);
+        });
+
     private sealed class Pictures(Action<WindowFrames> due, Action<WindowFrames>? live = null) : ISubtreePictures
     {
         public void DrawDue(WindowFrames frames) => due(frames);
@@ -167,6 +293,9 @@ public sealed class SubtreePicturesTests(UiThreadFixture ui)
 
         public List<(ImageHandle Image, Color Clear, int Commands, float Scale)> Captures { get; } = [];
 
+        // The paths of the captures, each as it was written when it was captured.
+        public List<(PathGeometry Path, int Version)> Paths { get; } = [];
+
         // The rectangle the last capture starts with, in pixels.
         public FillRectCommand FirstRect { get; private set; }
 
@@ -175,6 +304,11 @@ public sealed class SubtreePicturesTests(UiThreadFixture ui)
         public void CaptureInto(DisplayList list, ImageHandle image, Color clearColor, GlyphAtlas atlas, TextureCache images)
         {
             Captures.Add((image, clearColor, list.CommandCount, list.Scale));
+            foreach (ref readonly PathRecord record in list.Paths)
+            {
+                Paths.Add((record.Path, record.Version));
+            }
+
             DisplayListReader reader = list.GetReader();
             if (reader.TryNext(out CommandTag tag) && tag == CommandTag.FillRect)
             {
