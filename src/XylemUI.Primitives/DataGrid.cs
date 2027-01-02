@@ -1215,14 +1215,14 @@ public static partial class Primitive
         private readonly IReadOnlySignal<bool>? _use24;
         private readonly Signal<int> _commits = Signal.Create(0);
 
+        // The kinds of the cell texts of each column a filter or a value list read (Kinds), for the items they were made of.
+        private readonly Dictionary<TColumnKey, Kinds> _kinds = new(ColumnKeys);
+
         // The sort the rows were ordered by last, to tell a change of it from the other changes.
         private IReadOnlyList<DataGridSort<TColumnKey>>? _sorted;
 
         // The filter the rows were last filtered by, to tell a new one from an items change.
         private IReadOnlyList<DataGridFilter<TColumnKey>>? _filtered;
-
-        // The kinds of the cell texts of each column a filter or a value list read (Kinds), for the items they were made of.
-        private readonly Dictionary<TColumnKey, Kinds> _kinds = new(ColumnKeys);
 
         public RowOrder(
             IReadOnlySignal<IReadOnlyList<T>> items,
@@ -1809,6 +1809,7 @@ public static partial class Primitive
             }
 
             (_sorted, _filtered) = (sort, filter);
+
             // The kinds of other items go, so as not to keep them.
             foreach (Kinds kinds in _kinds.Values)
             {
