@@ -100,6 +100,7 @@ internal static class StatusSamples
                         Words(static s => s.NameValue),
                         Fluent.Slider(value, new SliderOptions { Minimum = 0, Maximum = 1 }).Width(200).Named(static s => s.NameValue)
                     )
+                    .AlignItems(AlignItems.Center)
                     .Gap(12)
             )
             .Gap(12)
@@ -135,6 +136,7 @@ internal static class StatusSamples
                         Words(static s => s.NameValue),
                         Fluent.Slider(value, new SliderOptions { Minimum = 0, Maximum = 1 }).Width(200).Named(static s => s.NameValue)
                     )
+                    .AlignItems(AlignItems.Center)
                     .Gap(12)
             )
             .Gap(24)
@@ -165,6 +167,7 @@ internal static class StatusSamples
                         Words(static s => s.NameUsed),
                         Fluent.Slider(value, new SliderOptions { Minimum = 0, Maximum = 1 }).Width(200).Named(static s => s.NameUsed)
                     )
+                    .AlignItems(AlignItems.Center)
                     .Gap(12)
             )
             .Gap(12)
@@ -404,8 +407,8 @@ internal static class StatusSamples
     public static Element Card()
     {
         return Row(
-                Fluent.Skeleton(Fluent.SkeletonItem(SkeletonShape.Circle, 48)).NamedSkeleton(static s => s.NameLoadingPhoto),
-                Fluent.Skeleton(Fluent.SkeletonItem(), Fluent.SkeletonItem(size: 12)).Gap(8).FlexGrow(1).NamedSkeleton(static s => s.NameLoadingText)
+                Fluent.Skeleton(Fluent.SkeletonItem(SkeletonShape.Circle, 48)).Named(static s => s.NameLoadingPhoto),
+                Fluent.Skeleton(Fluent.SkeletonItem(), Fluent.SkeletonItem(size: 12)).Gap(8).FlexGrow(1).Named(static s => s.NameLoadingText)
             )
             .Gap(12)
             .AlignItems(AlignItems.Center)
@@ -423,7 +426,7 @@ internal static class StatusSamples
         {
             rows[i] = Column(
                     Text(Animations[i].ToString()),
-                    Fluent.Skeleton(Fluent.SkeletonItem(animation: Animations[i])).NamedSkeleton(static s => s.NameLoading)
+                    Fluent.Skeleton(Fluent.SkeletonItem(animation: Animations[i])).Named(static s => s.NameLoading)
                 )
                 .Gap(4)
                 .Width(320);

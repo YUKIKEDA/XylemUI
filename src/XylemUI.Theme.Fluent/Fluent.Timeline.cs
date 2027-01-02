@@ -28,7 +28,7 @@ public static partial class Fluent
     public static Element Timeline(params ReadOnlySpan<Element> items)
     {
         IReadOnlySignal<FluentTheme> theme = FluentTheme.UseForControl();
-        Element list = Elements.Column(items).Accessible(new AccessibilityInfo { Role = SemanticsRole.List });
+        Element list = Elements.Column(items).PartAccessible(new AccessibilityInfo { Role = SemanticsRole.List });
 
         // Compared with the values the part wrote last, not with the node's: the list is the element the app receives, so a gap the
         // app chained on it stays at a light and dark switch (PR #1573's review).
@@ -122,7 +122,7 @@ public static partial class Fluent
             _root = opposite
                 ? Elements.Grid([Track.Fr(1), Track.Px(TimelineIcon), Track.Fr(1)], [Track.Auto], timeColumn ?? Elements.Box(), gutter, body)
                 : Elements.Row(gutter, body.FlexGrow(1).MinWidth(0));
-            _ = _root.Accessible(new AccessibilityInfo { Role = SemanticsRole.ListItem });
+            _ = _root.PartAccessible(new AccessibilityInfo { Role = SemanticsRole.ListItem });
 
             // Compared with the values the part wrote last, not with the nodes': the item is the element the app receives and the
             // content is the app's, so a gap or a text style the app chained on them stays at a light and dark switch (PR #1573's
