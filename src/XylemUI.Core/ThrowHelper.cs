@@ -10,6 +10,13 @@ namespace XylemUI;
 internal static class ThrowHelper
 {
     /// <summary>
+    /// Throws <see cref="InvalidOperationException"/> for an element that is no node.
+    /// </summary>
+    [DoesNotReturn]
+    [StackTraceHidden]
+    internal static void ThrowElementIsNoNode() => throw new InvalidOperationException("The element is no node (default).");
+
+    /// <summary>
     /// Throws <see cref="InvalidOperationException"/> for a call from a thread that is not the UI thread.
     /// </summary>
     [DoesNotReturn]

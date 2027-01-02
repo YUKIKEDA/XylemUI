@@ -88,5 +88,13 @@ public readonly struct Element : IEquatable<Element>
     /// </summary>
     /// <returns>The tree the node is in.</returns>
     /// <exception cref="InvalidOperationException">This is no node (<see langword="default"/>).</exception>
-    internal UiTree TreeOrThrow() => Tree ?? throw new InvalidOperationException("The element is no node (default).");
+    internal UiTree TreeOrThrow()
+    {
+        if (_window is null)
+        {
+            ThrowHelper.ThrowElementIsNoNode();
+        }
+
+        return _window.Tree;
+    }
 }
