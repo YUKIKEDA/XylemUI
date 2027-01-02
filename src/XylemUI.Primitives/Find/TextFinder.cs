@@ -14,6 +14,7 @@ internal sealed class TextFinder(TextBuffer buffer, Action found)
     private string _query = string.Empty;
     private bool _matchCase;
     private bool _wholeWord;
+    private bool _regex;
     private volatile int _version;
     private bool _searching;
 
@@ -34,14 +35,31 @@ internal sealed class TextFinder(TextBuffer buffer, Action found)
     public bool Searching => _searching;
 
     /// <summary>
+    /// Gets why the last search by a regular expression found nothing it shows: <see cref="RegexOutcome.Invalid"/> or
+    /// <see cref="RegexOutcome.TooLong"/>; <see cref="RegexOutcome.Found"/> otherwise (row CE1b).
+    /// </summary>
+    public RegexOutcome Problem { get; private set; }
+
+    /// <summary>
+    /// Gets or sets the longest time of a search by a regular expression (design §13.1, "本格的なコードエディタ", "時間の上限").
+    /// </summary>
+    public TimeSpan Limit { get; set; } = TimeSpan.FromSeconds(2);
+
+    /// <summary>
+    /// Gets or sets the clock the search by a regular expression is limited by; tests move it themselves.
+    /// </summary>
+    public TimeProvider Time { get; set; } = TimeProvider.System;
+
+    /// <summary>
     /// Looks for a query.
     /// </summary>
     /// <param name="query">The query; an empty one has no match.</param>
     /// <param name="matchCase">Whether an uppercase letter and its lowercase one differ.</param>
     /// <param name="wholeWord">Whether to find whole words alone.</param>
-    public void Search(string query, bool matchCase, bool wholeWord)
+    /// <param name="regex">Whether the query is a regular expression (row CE1b).</param>
+    public void Search(string query, bool matchCase, bool wholeWord, bool regex = false)
     {
-        (_query, _matchCase, _wholeWord) = (query, matchCase, wholeWord);
+        (_query, _matchCase, _wholeWord, _regex) = (query, matchCase, wholeWord, regex);
         Start();
     }
 
@@ -74,6 +92,7 @@ internal sealed class TextFinder(TextBuffer buffer, Action found)
         if (_query.Length == 0)
         {
             Matches.Take(new FoundText([], 0, 0));
+            Problem = RegexOutcome.Found;
             found();
         }
         else if (!_searching && SynchronizationContext.Current is { } ui)
@@ -85,22 +104,48 @@ internal sealed class TextFinder(TextBuffer buffer, Action found)
 
     private void Run(SynchronizationContext ui)
     {
-        (TextBufferSnapshot text, string query, bool matchCase, bool wholeWord, int room, int version) = (
+        (TextBufferSnapshot text, string query, bool matchCase, bool wholeWord, bool regex, int room, int version) = (
             buffer.Snapshot(),
             _query,
             _matchCase,
             _wholeWord,
+            _regex,
             Matches.Count > 0 ? Matches.Count + 16 : 0,
             _version
         );
+        (TimeSpan limit, TimeProvider time) = (Limit, Time);
         Worker(() =>
         {
-            FoundText matches = TextSearch.Find(text, query, matchCase, wholeWord, room, () => _version != version);
-            ui.Post(_ => Take(matches, version, ui), null);
+            Func<bool> stopped = () => _version != version;
+            (FoundText matches, RegexOutcome outcome) = regex
+                ? FindRegex(text, query, matchCase, wholeWord, limit, time, stopped)
+                : (TextSearch.Find(text, query, matchCase, wholeWord, room, stopped), RegexOutcome.Found);
+            ui.Post(_ => Take(matches, outcome, version, ui), null);
         });
     }
 
-    private void Take(FoundText matches, int version, SynchronizationContext ui)
+    // A search by a regular expression: a pattern that is not one, or a search that ran out of time, finds nothing.
+    private static (FoundText Matches, RegexOutcome Outcome) FindRegex(
+        TextBufferSnapshot text,
+        string query,
+        bool matchCase,
+        bool wholeWord,
+        TimeSpan limit,
+        TimeProvider time,
+        Func<bool> stopped
+    )
+    {
+        if (RegexSearch.Make(query, matchCase, limit) is not { } pattern)
+        {
+            return (new FoundText([], 0, 0), RegexOutcome.Invalid);
+        }
+
+        RegexFound found = RegexSearch.Find(text, pattern, stopped, time);
+        FoundText matches = found.Found;
+        return (wholeWord ? TextSearch.Whole(text, matches) : matches, found.Outcome);
+    }
+
+    private void Take(FoundText matches, RegexOutcome outcome, int version, SynchronizationContext ui)
     {
         if (version != _version && _query.Length > 0)
         {
@@ -112,6 +157,7 @@ internal sealed class TextFinder(TextBuffer buffer, Action found)
         if (version == _version)
         {
             Matches.Take(matches);
+            Problem = outcome is RegexOutcome.Invalid or RegexOutcome.TooLong ? outcome : RegexOutcome.Found;
             found();
         }
     }

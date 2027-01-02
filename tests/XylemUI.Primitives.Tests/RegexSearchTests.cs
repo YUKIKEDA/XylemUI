@@ -198,6 +198,91 @@ public sealed class RegexSearchTests
         }
     }
 
+    /// <summary>
+    /// The finder looks for a regular expression on the pool, with matches of their own lengths; with whole words alone it keeps the
+    /// matches that are whole words; a pattern that is not one finds nothing and tells why, and a later search that finds clears it.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The text "ab abb xabb"; a pool and a UI queue that run when the test says.
+    ///
+    /// Steps:
+    /// - Look for "ab+" as a regular expression; then with whole words alone; then for "("; then for "b".
+    ///
+    /// Expected:
+    /// - 0:2, 3:3, 8:3; then 0:2 and 3:3; then none, the pattern not valid; then 1, 4, 5, 9, and 10 of length 1, with no problem.
+    /// </remarks>
+    [Fact]
+    public void Finder_LooksForARegularExpression()
+    {
+        var buffer = new TextBuffer("ab abb xabb");
+        var pool = new Queue<Action>();
+        var ui = new QueueContext();
+        var finder = new TextFinder(buffer, static () => { }) { Worker = pool.Enqueue };
+        ui.Run(() =>
+        {
+            finder.Search("ab+", matchCase: true, wholeWord: false, regex: true);
+            Step();
+            Assert.Equal("0:2 3:3 8:3", Matches());
+
+            finder.Search("ab+", matchCase: true, wholeWord: true, regex: true);
+            Step();
+            Assert.Equal("0:2 3:3", Matches());
+
+            finder.Search("(", matchCase: true, wholeWord: false, regex: true);
+            Step();
+            Assert.Equal((RegexOutcome.Invalid, string.Empty), (finder.Problem, Matches()));
+
+            finder.Search("b", matchCase: true, wholeWord: false, regex: true);
+            Step();
+            Assert.Equal((RegexOutcome.Found, "1:1 4:1 5:1 9:1 10:1"), (finder.Problem, Matches()));
+        });
+
+        string Matches() =>
+            string.Join(' ', Enumerable.Range(0, finder.Matches.Count).Select(i => $"{finder.Matches[i].Start}:{finder.Matches[i].Length}"));
+
+        void Step()
+        {
+            pool.Dequeue()();
+            ui.Drain();
+        }
+    }
+
+    /// <summary>
+    /// A search by a regular expression that runs out of its time finds nothing and tells so.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - 100 lines of "a"; a clock that moves 1 ms each time it is read; a limit of 20 ms.
+    ///
+    /// Steps:
+    /// - Look for "a" as a regular expression.
+    ///
+    /// Expected:
+    /// - No match, and the search took too long.
+    /// </remarks>
+    [Fact]
+    public void Finder_TellsASearchThatTookTooLong()
+    {
+        var buffer = new TextBuffer(string.Concat(Enumerable.Repeat("a\n", 100)));
+        var pool = new Queue<Action>();
+        var ui = new QueueContext();
+        var finder = new TextFinder(buffer, static () => { })
+        {
+            Worker = pool.Enqueue,
+            Limit = TimeSpan.FromMilliseconds(20),
+            Time = new StepClock(),
+        };
+        ui.Run(() =>
+        {
+            finder.Search("a", matchCase: true, wholeWord: false, regex: true);
+            pool.Dequeue()();
+            ui.Drain();
+        });
+
+        Assert.Equal((RegexOutcome.TooLong, 0), (finder.Problem, finder.Matches.Count));
+    }
+
     private static string Written(RegexFound found)
     {
         var parts = new string[found.Count];
