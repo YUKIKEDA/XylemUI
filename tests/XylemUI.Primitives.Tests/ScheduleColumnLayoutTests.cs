@@ -45,9 +45,8 @@ public sealed class ScheduleColumnLayoutTests
         Assert.Equal(["t0", "s0", "z0"], Names(Create(People, [], 1, ScheduleResourceLayout.ResourcesFirst)));
         foreach (ScheduleColumnLayout<string> layout in new[] { days, resources })
         {
-            Assert.All(
-                Enumerable.Range(0, layout.Count),
-                column => Assert.Equal(column, layout.ColumnOf(layout.At(column).Line, layout.At(column).Day))
+            Assert.All(Enumerable.Range(0, layout.Count), column =>
+                Assert.Equal(column, layout.ColumnOf(layout.At(column).Line, layout.At(column).Day))
             );
         }
     }
@@ -148,21 +147,16 @@ public sealed class ScheduleColumnLayoutTests
             Bars(Create(People, appointments, 4, ScheduleResourceLayout.ResourcesFirst))
         );
         Assert.Equal(
-            [
-                ("trip", 0, 1, false, true),
-                ("end", 0, 1, true, false),
-                ("trip", 1, 1, true, true),
-                ("trip", 2, 1, true, false),
-            ],
+            [("trip", 0, 1, false, true), ("end", 0, 1, true, false), ("trip", 1, 1, true, true), ("trip", 2, 1, true, false)],
             Bars(Create(People, appointments, 4))
         );
 
         static IEnumerable<(string, int, int, bool, bool)> Bars(ScheduleColumnLayout<string> layout)
         {
             Assert.Equal(2, layout.Lines[0].Places.AllDayRows);
-            return layout.Lines[0].Places.AllDay.Select(
-                static bar => (bar.Appointment.Key, bar.Day, bar.Days, bar.ContinuesBefore, bar.ContinuesAfter)
-            );
+            return layout
+                .Lines[0]
+                .Places.AllDay.Select(static bar => (bar.Appointment.Key, bar.Day, bar.Days, bar.ContinuesBefore, bar.ContinuesAfter));
         }
     }
 
@@ -255,10 +249,7 @@ public sealed class ScheduleColumnLayoutTests
                 }
 
                 Assert.All(busy.Zip(busy.Skip(1)), static pair => Assert.True(pair.First.End < pair.Second.Start));
-                Assert.Equal(
-                    appointments.Count(one => Minute(one.Start) < midnight + (24 * Hour) && Minute(one.End) > midnight),
-                    group.CountOf(day)
-                );
+                Assert.Equal(appointments.Count(one => Minute(one.Start) < midnight + (24 * Hour) && Minute(one.End) > midnight), group.CountOf(day));
             }
         }
 
@@ -288,8 +279,8 @@ public sealed class ScheduleColumnLayoutTests
 
         Assert.Equal([1, 3, 3], Walk(0, 1));
         Assert.Equal([1, 0, 0], Walk(3, -1));
-        Assert.Equal([1, 1, 3, 3], new[] { 0, 2, 3, 9 }.Select(whole => layout.PageColumn(0, 1, whole)));
-        Assert.Equal([1, 0], new[] { 1, 9 }.Select(whole => layout.PageColumn(3, -1, whole)));
+        Assert.Equal((1, 1, 3, 3), (layout.PageColumn(0, 1, 0), layout.PageColumn(0, 1, 2), layout.PageColumn(0, 1, 3), layout.PageColumn(0, 1, 9)));
+        Assert.Equal((1, 0), (layout.PageColumn(3, -1, 1), layout.PageColumn(3, -1, 9)));
         Assert.Equal(1, Create(Grouped, [], 1, ScheduleResourceLayout.DaysFirst, "G", "H").PageColumn(1, 1, 9));
 
         IEnumerable<int> Walk(int column, int sign) => Enumerable.Range(0, 3).Select(_ => column = layout.NextColumn(column, sign));
@@ -354,14 +345,11 @@ public sealed class ScheduleColumnLayoutTests
         _ = Assert.Throws<ArgumentOutOfRangeException>(static () => ScheduleView.ResourceDays(0));
         _ = Assert.Throws<ArgumentOutOfRangeException>(static () => ScheduleView.ResourceDays(15));
 
-        static IReadOnlyList<DateOnly> DatesOf(ScheduleView view) =>
-            Primitive.ScheduleDates(view, new DateOnly(2000, 1, 5), null, CldrLocales.En);
+        static IReadOnlyList<DateOnly> DatesOf(ScheduleView view) => Primitive.ScheduleDates(view, new DateOnly(2000, 1, 5), null, CldrLocales.En);
     }
 
     private static IEnumerable<string> Names(ScheduleColumnLayout<string> layout) =>
-        Enumerable
-            .Range(0, layout.Count)
-            .Select(column => $"{layout.Lines[layout.At(column).Line].Resource?.Key ?? "-"}{layout.At(column).Day}");
+        Enumerable.Range(0, layout.Count).Select(column => $"{layout.Lines[layout.At(column).Line].Resource?.Key ?? "-"}{layout.At(column).Day}");
 
     private static Appointment<string> At(string key, double start, double end, params string[] resources)
     {

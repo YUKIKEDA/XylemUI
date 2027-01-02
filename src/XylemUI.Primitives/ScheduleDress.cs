@@ -36,6 +36,10 @@ namespace XylemUI.Primitives;
 /// <see langword="null"/> for the two texts alone.</param>
 /// <param name="resourceHeadHeight">The height of the head of a resource's column with the name alone, and of a group's.</param>
 /// <param name="resourceDetailHeight">How much taller the head is with the texts of the resource's columns.</param>
+/// <param name="resourceEdge">Takes a column of a resource, or a head over some, and whether it is the first of its day, or of its
+/// resource with the resources first, where there is more than one day; <see langword="null"/> for none.</param>
+/// <param name="resourceDay">Takes the head of a day over columns of resources, and whether it is today;
+/// <see langword="null"/> for none.</param>
 internal sealed class ScheduleDress(
     Action<Element, SchedulePart>? part = null,
     float axisWidth = 64,
@@ -60,7 +64,9 @@ internal sealed class ScheduleDress(
     Action<Element, IReadOnlySignal<(float DayWidth, bool HasHours)>>? timelineLines = null,
     Func<Element, Element, IReadOnlySignal<bool>, Element>? group = null,
     float resourceHeadHeight = 24,
-    float resourceDetailHeight = 16
+    float resourceDetailHeight = 16,
+    Action<Element, IReadOnlySignal<bool>>? resourceEdge = null,
+    Action<Element, IReadOnlySignal<bool>>? resourceDay = null
 )
 {
     /// <summary>
@@ -178,4 +184,10 @@ internal sealed class ScheduleDress(
 
     /// <summary>Gets how much taller the head is with the texts of the resource's columns.</summary>
     public float ResourceDetailHeight { get; } = resourceDetailHeight;
+
+    /// <summary>Gets what takes a column of a resource, or a head over some, and whether a day or a resource starts anew at it.</summary>
+    public Action<Element, IReadOnlySignal<bool>>? ResourceEdge { get; } = resourceEdge;
+
+    /// <summary>Gets what takes the head of a day over columns of resources, and whether it is today.</summary>
+    public Action<Element, IReadOnlySignal<bool>>? ResourceDay { get; } = resourceDay;
 }

@@ -238,7 +238,9 @@ public static partial class Fluent
                 timelineLines: TimelineLines,
                 group: GroupHeading,
                 resourceHeadHeight: 32,
-                resourceDetailHeight: 16
+                resourceDetailHeight: 16,
+                resourceEdge: ResourceEdge,
+                resourceDay: ResourceDay
             );
         }
 
@@ -280,6 +282,25 @@ public static partial class Fluent
             });
             return head;
         }
+
+        // The line at the start of a column of a resource, which is stronger where another day, or another resource, starts.
+        private void ResourceEdge(Element node, IReadOnlySignal<bool> isStrong) =>
+            _ = Effect.Create(() =>
+            {
+                FluentTheme t = _theme.Get();
+                _ = node.Border(
+                    new BorderWidths(t.Sizes.StrokeWidths.StrokeWidthThin, 0, 0, 0),
+                    isStrong.Get() ? t.Colors.ColorNeutralStrokeAccessible : t.Colors.ColorNeutralStroke2
+                );
+            });
+
+        // Today's line over all of the day's columns: the day's own is as wide as its text, which stays in view.
+        private void ResourceDay(Element head, IReadOnlySignal<bool> isToday) =>
+            _ = Effect.Create(() =>
+            {
+                Color line = isToday.Get() ? _theme.Get().Colors.ColorCompoundBrandStroke : default;
+                _ = head.Draw((context, bounds) => context.FillRect(bounds.X, bounds.Y, bounds.Width, 3, line));
+            });
 
         public Element TimeLabel(TimeOnly time)
         {
@@ -757,17 +778,13 @@ public static partial class Fluent
                     _ = node.Background(c.ColorNeutralStrokeAccessible).CornerRadius(theme.Radii.BorderRadiusSmall);
                     break;
                 case SchedulePart.ResourceHeader:
-                    _ = Set(node, theme.Typography.Body1Strong)
-                        .Border(new BorderWidths(stroke, 0, 0, 0), c.ColorNeutralStroke2)
-                        .AlignItems(AlignItems.Center)
-                        .Padding(theme.Spacing.SpacingHorizontalS, 0);
+                    _ = Set(node, theme.Typography.Body1Strong).AlignItems(AlignItems.Center).Padding(theme.Spacing.SpacingHorizontalS, 0);
                     break;
                 case SchedulePart.ResourceDetail:
                     _ = Set(node, theme.Typography.Caption1).Foreground(c.ColorNeutralForeground3);
                     break;
                 case SchedulePart.ResourceGroup:
                     _ = node.Background(c.ColorNeutralBackground2)
-                        .Border(new BorderWidths(stroke, stroke, 0, 0), c.ColorNeutralStroke2)
                         .AlignItems(AlignItems.Center)
                         .Padding(theme.Spacing.SpacingHorizontalS, 0)
                         .FocusVisible(ring);

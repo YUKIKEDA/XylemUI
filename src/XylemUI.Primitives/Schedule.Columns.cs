@@ -197,12 +197,26 @@ public static partial class Primitive
                 return Row(label, Box(cells).FlexGrow(1).MinWidth(0).Overflow(Overflow.Clip, Overflow.Clip));
             }
 
+            // Tells the theme a head or a column, and whether the days or the resources, whichever come first, start anew at it.
+            private void TellEdge(Element node, IReadOnlySignal<ColumnRun> run) =>
+                _dress.ResourceEdge?.Invoke(
+                    node,
+                    Computed.Create(() =>
+                    {
+                        ScheduleHeading at = run.Get().At;
+                        return run.Get().Line.Places.Timed.Length > 1
+                            && (_options.ResourceLayout == ScheduleResourceLayout.DaysFirst ? at.Line : at.Day) == 0;
+                    })
+                );
+
             // The head of a day, whose text stays in view while its columns do.
             private Element MakeDayHead(IReadOnlySignal<ColumnRun> run)
             {
                 Element head = _s.DayHead(run.Get().Date, out Element content).Height(_dress.DayHeadHeight);
                 _ = content.PinToSpanStart();
-                _s.Tell(head, SchedulePart.DayHeader);
+                DateOnly date = run.Get().Date;
+                _dress.ResourceDay?.Invoke(head, Computed.Create(() => _s._today.Get() == date));
+                TellEdge(head, run);
                 return head;
             }
 
@@ -211,8 +225,9 @@ public static partial class Primitive
             {
                 if (run.Get().Line.Group is not { } group)
                 {
-                    Element blank = Box();
+                    Element blank = Box().Height(_dress.ResourceHeadHeight);
                     _tree.SetPartAccessibility(blank.Node, new AccessibilityInfo { Excluded = true });
+                    TellEdge(blank, run);
                     return blank;
                 }
 
@@ -221,7 +236,7 @@ public static partial class Primitive
                 Element count = Elements.Text(() =>
                     folded.Get() ? _s._strings.Get().ScheduleResourceCountLabel(run.Get().Line.Folded) : string.Empty
                 );
-                Element content = (_dress.Group?.Invoke(name, count, folded) ?? Row(name, count)).PinToSpanStart();
+                Element content = (_dress.Group?.Invoke(name, count, folded) ?? Row(name, count)).MinWidth(0).FlexShrink(1).PinToSpanStart();
                 Element head = Row(content)
                     .Height(_dress.ResourceHeadHeight)
                     .Focusable()
@@ -229,6 +244,7 @@ public static partial class Primitive
                     .OnExpand(() => Fold(group, false))
                     .OnCollapse(() => Fold(group, true));
                 _s.Tell(head, SchedulePart.ResourceGroup);
+                TellEdge(head, run);
                 _ = Effect.Create(() =>
                 {
                     PrimitiveStrings strings = _s._strings.Get();
@@ -314,9 +330,10 @@ public static partial class Primitive
                     }
                 }
 
-                Element head = Row(content.PinToSpanStart());
+                Element head = Row(content.MinWidth(0).FlexShrink(1).PinToSpanStart()).Height(_dress.ResourceHeadHeight + DetailHeight);
                 _tree.SetPartAccessibility(head.Node, new AccessibilityInfo { Excluded = true });
                 _s.Tell(head, SchedulePart.ResourceHeader);
+                TellEdge(head, run);
                 return head;
             }
 
@@ -433,7 +450,7 @@ public static partial class Primitive
                 _s.Fill(more.Node);
                 Element cell = Row(more, bars);
                 _ = Effect.Create(() => cell.Height(height.Get()));
-                _s.Tell(cell, SchedulePart.Day);
+                TellEdge(cell, run);
                 return cell;
             }
 
@@ -527,7 +544,7 @@ public static partial class Primitive
                     }
                 });
                 Element cell = Row(content, now);
-                _s.Tell(cell, SchedulePart.Day);
+                TellEdge(cell, run);
                 return cell;
             }
 

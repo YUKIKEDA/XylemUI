@@ -211,7 +211,7 @@ public sealed class ScheduleColumnsTests
             Options(ScheduleView.ResourceWeek) with
             {
                 Date = Signal.Create(Monday.AddDays(-1)),
-                DayHeader = static date => Elements.Text($"D{date.Day}"),
+                DayHeader = static (date, _) => Elements.Text($"D{date.Day}"),
             }
         );
         Rect day = scene.TextOf("D2");
@@ -244,7 +244,7 @@ public sealed class ScheduleColumnsTests
     {
         ScheduleOptions<string> options = Options(ScheduleView.ResourceDays(1)) with
         {
-            ResourceColumns = [new ScheduleResourceColumn("Seats", static _ => "8"), new ScheduleResourceColumn("Floor", static _ => null)],
+            ResourceColumns = [new ScheduleResourceColumn("Seats", static _ => "8"), new ScheduleResourceColumn("Floor", static _ => string.Empty)],
         };
         await using Scene scene = await StartAsync(_ => [], options);
         await using Scene own = await StartAsync(_ => [], options with { ResourceHeader = static one => Elements.Text($"<{one.Name}>") });
