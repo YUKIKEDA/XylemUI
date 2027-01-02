@@ -150,6 +150,7 @@ public sealed record VirtualOptions
 
     /// <summary>
     /// Gets the length taken for a row not measured yet; with <see langword="null"/>, the default, the mean of the rows measured.
+    /// A list that is as long as its rows keeps that mean as it is while its start does not show.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">The value is not a finite length above 0.</exception>
     public float? EstimatedExtent
