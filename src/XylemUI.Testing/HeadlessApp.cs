@@ -65,7 +65,7 @@ public sealed class HeadlessApp : IAppHost, IAsyncDisposable
 
         // The app's root scope, which the windows' belong to (design §6.0.1, "Scope の持ち主とアプリの根"); it goes with the app, so
         // it is no leak of a window either.
-        _app = new AppCore("HeadlessApp", this, options.QuitMode);
+        _app = new AppCore("HeadlessApp", this, options.QuitMode) { AppId = options.AppId };
 
         // Scopes made before the app are not its leaks (AssertNoLeakedScopes). The tracker keeps the scopes it recorded after it is
         // turned off, such as those of an app that was never disposed, so they are read with the tracker on or off (PR #1078).
