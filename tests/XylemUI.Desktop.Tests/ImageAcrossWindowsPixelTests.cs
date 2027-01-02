@@ -119,7 +119,7 @@ public sealed class ImageAcrossWindowsPixelTests
         Assert.Equal(other, second.Capture(out _, out _));
     }
 
-    private static Element Content() => Column(Image(ImageSource.FromFile(Photo)).Width(40), Text("Photo")).AlignItems(AlignItems.Start);
+    private static Element Content() => Column(Image(ImageSource.FromFile(Photo)).Width(40), Elements.Text("Photo")).AlignItems(AlignItems.Start);
 
     private static HeadlessOptions Options(List<WarpRenderer> made) =>
         new()
