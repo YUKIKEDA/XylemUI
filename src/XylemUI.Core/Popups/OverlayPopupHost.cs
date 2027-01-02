@@ -508,6 +508,7 @@ internal sealed class OverlayPopupHost(UiWindow window) : IPopupHost
 
             popup.Block.ClosedByAnchorPress = !hit.IsNone && InSubtree(hit, popup.Anchor);
             popup.Block.Dismiss();
+            popup.Block.OutsidePressed?.Invoke(hit);
         }
 
         return consumed;

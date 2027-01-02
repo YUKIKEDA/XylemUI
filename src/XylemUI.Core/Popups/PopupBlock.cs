@@ -58,8 +58,9 @@ internal sealed class PopupBlock
         _framePresence = options.Motion is { } motion ? new Presence(this, motion) : null;
 
         // A standard or attached popup the anchor opens makes it expandable to assistive technology; a tooltip, a drag's preview,
-        // a popup that takes no focus, and a popup of the window do not (§4.4.1, "Expandable anchors").
-        if (options.MarksAnchor && !anchor.IsNone)
+        // a popup that takes no focus, a popup of the window, and the context menu of a node with an open state of its own do not
+        // (§4.4.1, "Expandable anchors").
+        if (options.MarksAnchor && !options.LeavesAnchorState && !anchor.IsNone)
         {
             tree.AddPopupAnchor(anchor, this);
         }
@@ -109,6 +110,13 @@ internal sealed class PopupBlock
     /// open the popup again at once. A flyout of <see cref="PopupShowMode.Transient"/> reads it, and clears it.
     /// </summary>
     internal bool ClosedByAnchorPress { get; set; }
+
+    /// <summary>
+    /// Gets or sets what runs when a press outside the popup has closed it, after <see cref="Dismiss"/>, with the node the press
+    /// landed on (none when it landed on no node): a date and time field reads what was typed then, though the press is consumed and
+    /// the focus comes back to the field, unless the press landed in the field itself (design §13.1, "カレンダーのボタン（行 B12a）").
+    /// </summary>
+    internal Action<NodeHandle>? OutsidePressed { get; set; }
 
     /// <summary>
     /// Gets the block whose popup's content is being made now, on the UI thread; <see langword="null"/> outside it. The content asks
