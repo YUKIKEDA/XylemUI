@@ -3417,9 +3417,7 @@ public sealed class SampleSpeechTests
             .LastOrDefault();
         if (lastRead < 9 || lastReached < 12)
         {
-            log.Fail(
-                $"Reading all read up to paragraph {lastRead} (of 12); the object navigation reached paragraph {lastReached} of 12."
-            );
+            log.Fail($"Reading all read up to paragraph {lastRead} (of 12); the object navigation reached paragraph {lastReached} of 12.");
         }
     }
 
