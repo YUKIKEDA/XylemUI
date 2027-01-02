@@ -206,7 +206,8 @@ internal static class DockCost
                 _frames.RunFrame();
             }
 
-            report.Number(name + "_bytes_per_frame", (double)(GC.GetAllocatedBytesForCurrentThread() - before) / frames);
+            long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+            report.Number(name + "_bytes_per_frame", (double)allocated / frames);
             report.Number(name + "_layouts_per_frame", (double)(_layouts - layoutsBefore) / frames);
             report.Number(name + "_text_layouts_per_frame", (double)(_textLayouts - textsBefore) / frames);
             report.Number(name + "_row_layouts_per_frame", (double)(_rowLayouts - rowsBefore) / frames);
