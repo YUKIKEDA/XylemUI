@@ -1983,7 +1983,7 @@ WebView の部品を、別のパッケージ `XylemUI.WebView`（決定 9）に�
 **決定（2027-01-02 にオーナーが決定、[Issue #1810 の第 4 回の記録](https://github.com/YUKIKEDA/XylemUI/issues/1810#issuecomment-8297858535)）:**
 
 23. **頁の中の道具:** 右クリックのメニュー、リンク先を出す状態の帯、Ctrl+ホイールの拡大、頁の `alert` の窓は、初めから使える。WebView2 の初めの値のままである（設定は WebView2.h 1.0.4402.50 の `ICoreWebView2Settings` の `put_AreDefaultScriptDialogsEnabled`、`put_IsStatusBarEnabled`、`put_AreDefaultContextMenusEnabled`、`put_IsZoomControlEnabled`、64241〜64271 行目。初めの値が「使える」ことは REF `icorewebview2settings.md` の各項目）。アプリが個別に切る設定は、今は持たない。flutter-webview-windows は、メニューと状態の帯を切る（`webview.cc` 82〜83 行目）。
-24. **答えを待つ:** 許可の知らせとダウンロードの知らせで、アプリは自分の画面で利用者に尋ね、答えを待ってから決められる。そのための口を、2 つの知らせの引数に 1 つずつ足す。中では WebView2 の `GetDeferral` を使う。口の名前は、下の「提案（名前）」で伺う。
+24. **答えを待つ:** 許可の知らせとダウンロードの知らせで、アプリは自分の画面で利用者に尋ね、答えを待ってから決められる。そのための口を、2 つの知らせの引数に 1 つずつ足す。中では WebView2 の `GetDeferral` を使う。口の名前は、下の決定 27 のとおり。
 25. **Windows 以外:** 行 WV2・WV3 で対応するまで、部品の箱に「この OS では使えない」ことを伝える 1 文を出す。アプリには、状態 `Unsupported` で知らせる。Avalonia も、使えない OS では何もしない部品を置く（`NativeWebView.cs` 526〜527 行目）。
 26. **頁に伝える言葉:** `WebViewSettings.Language` を指定しない時は、アプリの表示言語をブラウザーに伝える。頁の言葉（`Accept-Language`）と、WebView2 のメニューの言葉が、アプリと同じになる。中では、環境の作り方の `Language`（WebView2.h の `ICoreWebView2EnvironmentOptions::put_Language`、48610 行目）に渡す。
 
@@ -2033,13 +2033,13 @@ public sealed class WebViewSettings
 
 public sealed class WebScript { public void Remove(); }
 
-// イベントの引数（名前は決定 21 のとおり）
+// イベントの引数（名前は決定 28 のとおり）
 //   WebNavigationStarting:   Uri, IsUserInitiated, Cancel()
 //   WebNavigationCompleted:  IsSuccess, Error, HttpStatus
 //   WebMessage:              Origin, Text, Json
 //   WebNewWindowRequest:     Uri, IsUserInitiated
-//   WebPermissionRequest:    Kind, Origin, Allow(), Deny(), GetDeferral()（提案、決定 24）
-//   WebDownload:             Uri, SuggestedPath, Cancel(), SaveTo(string path), HideUi(), GetDeferral()（提案、決定 24）
+//   WebPermissionRequest:    Kind, Origin, Allow(), Deny(), GetDeferral()（決定 24・27）
+//   WebDownload:             Uri, SuggestedPath, Cancel(), SaveTo(string path), HideUi(), GetDeferral()（決定 24・27）
 //   WebProcessFailure:       Kind
 
 public sealed class WebViewOptions
@@ -2048,27 +2048,27 @@ public sealed class WebViewOptions
     public string? Label { get; init; }                          // 読み上げの名前
 }
 
-// 要素: WebView(WebViewController web, WebViewOptions? options = null)
+// 要素: Web.WebView(WebViewController web, WebViewOptions? options = null)（決定 28）
 ```
 
 - **導いた:** 列挙の `WebViewState` は、決定 21 の状態の名前から導いた。`Kind`（許可と、プロセスの失敗）と `Error` の値は、WebView2 の列挙（`COREWEBVIEW2_PERMISSION_KIND`、`COREWEBVIEW2_PROCESS_FAILED_KIND`、`COREWEBVIEW2_WEB_ERROR_STATUS`）を 1 つずつ写す。macOS と Linux の値との対応は、行 WV2・WV3 で書く。
 - **導いた:** イベントの引数の `Cancel()`、`Allow()`、`Deny()`、`SaveTo()`、`HideUi()` は、イベントの関数の中で呼ぶ。関数が戻った後は、決定 24 の口で待っている間だけ効く。
 - **導いた:** `WebViewController` を `Dispose` すると、WebView2 の controller を閉じ（`Close`）、持っている COM の物をすべて放す。`WebView` の部品が木から外れても、controller は閉じない。同じ controller を別の所に置き直せる。
 
-**提案（名前。オーナーの確認待ち）:**
+**決定（2027-01-02 にオーナーが決定、[Issue #1810 の第 5 回の記録](https://github.com/YUKIKEDA/XylemUI/issues/1810#issuecomment-8298994966)）:**
 
-- 決定 24 の待つ口は、.NET の WebView2 と WinUI の形に合わせて `GetDeferral()` とし、`WebDeferral` を返す。`WebDeferral` は `IDisposable` で、`Complete()` か `Dispose()` で待つのを終える。終える前に `Allow()` などを呼べば、その答えが頁に届く。どれも呼ばずに終えると、初めの動き（許可は WebView2 の窓で尋ねる、ダウンロードは WebView2 の表示を出す）になる。
+27. **待つ口の名前:** 決定 24 の口は `GetDeferral()` とし、`WebPermissionRequest` と `WebDownload` に置く。返すのは `WebDeferral` で、`IDisposable` である。`Complete()` か `Dispose()` で待つのを終える。終える前に `Allow()` などを呼べば、その答えが頁に届く。どれも呼ばずに終えると、初めの動き（許可は WebView2 の窓で尋ねる、ダウンロードは WebView2 の表示を出す）になる。WebView2 の COM（`ICoreWebView2PermissionRequestedEventArgs::GetDeferral` が返す `ICoreWebView2Deferral` の `Complete`）と、WinUI 3 の投影（`GetDeferral()` が返す `Windows.Foundation.Deferral`）も、同じ名前と形である。イベントは `Action<WebPermissionRequest>` なので、関数は引数を 1 つ取る:
 
-  ```csharp
-  web.PermissionRequested += async request =>
-  {
-      using WebDeferral wait = request.GetDeferral();
-      bool yes = await AskAsync($"{request.Origin} がカメラを使おうとしています。許しますか？");   // アプリの自分のダイアログ
-      if (yes) { request.Allow(); } else { request.Deny(); }
-  };
-  ```
+    ```csharp
+    web.PermissionRequested += async request =>
+    {
+        using WebDeferral wait = request.GetDeferral();
+        bool yes = await AskAsync($"{request.Origin} がカメラを使おうとしています。許しますか？");   // アプリの自分のダイアログ
+        if (yes) { request.Allow(); } else { request.Deny(); }
+    };
+    ```
 
-- イベントの引数の型の名前（`WebNavigationStarting`、`WebNavigationCompleted`、`WebMessage`、`WebNewWindowRequest`、`WebPermissionRequest`、`WebDownload`、`WebProcessFailure`）と、部品を作る静的なクラスの名前 `Web`（`Web.WebView(web)`。パッケージ `XylemUI.Theme.Fluent` の `Fluent` と同じ形）は、オーナーが見た一覧に無かった。
+28. **引数の型と、部品を置く呼び出し:** 部品は `Web.WebView(controller, options)` で置く（パッケージ `XylemUI.Theme.Fluent` の `Fluent` と同じ、静的なクラスの形）。知らせの引数の型は、`WebNavigationStarting`、`WebNavigationCompleted`、`WebPermissionRequest`、`WebDownload`、`WebMessage`、`WebNewWindowRequest`、`WebProcessFailure` である。
 
 **上流の比べ（WinUI 3 は MUX `316f5db7`、Avalonia は `Avalonia.Controls.WebView` 12.1.2、Flutter は flutter-webview-windows `ed81bbe`）:**
 
@@ -2077,7 +2077,7 @@ public sealed class WebViewOptions
 | データの置き場所 | 空を渡し、WebView2 の初めの値（exe の横）になる（`WebView2.cpp` 877〜899 行目） | アプリが環境を作る前の知らせで決める（`WindowsWebView2EnvironmentRequestedEventArgs.cs` 8〜68 行目） | `%LOCALAPPDATA%\flutter_webview_windows\<exe の名前>`（`webview_platform.cc` 62〜77 行目） | `%LOCALAPPDATA%` の下のアプリの名前のフォルダー（決定 15） |
 | 開発者ツール | 読んでいない | 初めは使えない（`IWebViewAdapter.cs` 42〜44 行目） | 読んでいない | 初めは使えない（決定 14） |
 | ランタイムが無い時 | 箱に文とリンク（`WebView2.cpp` 1022〜1035 行目） | 英語の文の例外（`CoreWebView2Environment.cs` 116〜120 行目） | `PlatformException`（プラグインの 146 行目と 193 行目） | 箱に文とリンク、アプリが替えられる（決定 16） |
-| メニューと状態の帯 | 読んでいない | 読んでいない | 切る（`webview.cc` 82〜83 行目） | WebView2 の初めの値（導いた） |
+| メニューと状態の帯 | 読んでいない | 読んでいない | 切る（`webview.cc` 82〜83 行目） | WebView2 の初めの値で、使える（決定 23、[記録](https://github.com/YUKIKEDA/XylemUI/issues/1810#issuecomment-8297858535)） |
 | ダウンロード | 読んでいない | 読んでいない | WebView2 の画面を隠し、アプリに知らせる（`webview.cc` 377〜384 行目） | WebView2 の表示を出し、アプリが止める、保存先を変える、隠すことができる（決定 18） |
 
 **行:** NV0（spike）→ NV1（Windows のネイティブ部品の土台、内部）→ NV2（a11y の埋め込み）と WV1（`XylemUI.WebView`、Windows）→ WV2（macOS）・WV3（Linux）。`docs/roadmap.md` の表に書く。

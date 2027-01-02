@@ -6449,3 +6449,14 @@ Rejected:
   - 許可とダウンロードは、知らせの関数の中で決めるだけにする（アプリが自分のダイアログで尋ねられない）
   - Windows 以外では、部品ごとに形を決める（どのアプリも同じ所で同じ知らせを書くことになる）
   - `Language` を指定しない時は、Windows の表示言語に任せる（アプリが Windows と別の言葉で動く時に、頁とメニューだけが別の言葉になる）
+
+## WebView の待つ口と、引数の型の名前（行 WV1、Issue #1810）
+
+Decision（[2027-01-02 にオーナーが 2 つとも決定](https://github.com/YUKIKEDA/XylemUI/issues/1810#issuecomment-8298994966)。設計書 §5.0.6「行 WV1 の作り」の決定 27・28）:
+  答えを待つ口は、`WebPermissionRequest` と `WebDownload` の `GetDeferral()` で、`WebDeferral`（`IDisposable`、`Complete()` と `Dispose()`）を返す。部品は `Web.WebView(controller, options)` で置き、知らせの引数の型は `WebNavigationStarting`、`WebNavigationCompleted`、`WebPermissionRequest`、`WebDownload`、`WebMessage`、`WebNewWindowRequest`、`WebProcessFailure` とする。
+
+Reason:
+  WebView2 の COM と WinUI 3 が、同じ `GetDeferral` と `Complete` の形を使う。WebView2 を知る人は、説明を読まずに書ける。`using` で書けば、例外で抜けた時も待ちが終わる。
+
+Rejected:
+  - 知らせごとに、答えを返す async の関数を 1 つ渡す形（例: `Func<WebPermissionRequest, Task>`。WebView2 と WinUI 3 の形と違い、イベントに関数を何人も付けられない）
