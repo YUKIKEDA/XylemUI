@@ -148,7 +148,7 @@ public sealed class AccessKeyTests
             _ = app.PumpAndSettle();
         }
 
-        string Focused() => items.FirstOrDefault(i => i.Value.Node == app.Tree.Focus.Focused).Key ?? "none";
+        string Focused() => items.FirstOrDefault(i => i.Value.Node == app.Tree.MainWindow.Focus.Focused).Key ?? "none";
 
         Open();
         _ = app.Keyboard.Press(Key.O);

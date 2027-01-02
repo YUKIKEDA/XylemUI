@@ -197,7 +197,7 @@ public sealed class ContextMenuTests
         _ = app.PumpAndSettle();
         _ = app.Keyboard.Press(Key.Enter);
         _ = app.PumpAndSettle();
-        (string Text, string? Clipboard, bool Focused) cut = (text.Get(), app.Clipboard.Text, app.Tree.Focus.Focused == field.Node);
+        (string Text, string? Clipboard, bool Focused) cut = (text.Get(), app.Clipboard.Text, app.Tree.MainWindow.Focus.Focused == field.Node);
         _ = app.Keyboard.Press(Key.Z, KeyModifiers.Control);
         string undone = text.Get();
         app.Clipboard.Text = "ab";
@@ -311,7 +311,7 @@ public sealed class ContextMenuTests
         _ = app.PumpAndSettle();
         (bool, bool) enabled = (Enabled(app, seen.Copy), Enabled(app, seen.SelectAll));
         ((int, int), (int, int)) kept = (SelectionOf(app, top), SelectionOf(app, bottom));
-        bool inMenu = app.Tree.Popups.PopupContaining(app.Tree.Focus.Focused) is not null;
+        bool inMenu = app.Tree.MainWindow.Popups.PopupContaining(app.Tree.MainWindow.Focus.Focused) is not null;
         _ = app.Keyboard.Press(Key.Enter);
         _ = app.PumpAndSettle();
 
@@ -319,7 +319,7 @@ public sealed class ContextMenuTests
         Assert.Equal(((1, 4), (0, 2)), kept);
         Assert.True(inMenu);
         Assert.Equal("nnn\nnn", app.Clipboard.Text);
-        Assert.Equal(area.Node, app.Tree.Focus.Focused);
+        Assert.Equal(area.Node, app.Tree.MainWindow.Focus.Focused);
         Assert.Equal(((1, 4), (0, 2)), (SelectionOf(app, top), SelectionOf(app, bottom)));
     }
 

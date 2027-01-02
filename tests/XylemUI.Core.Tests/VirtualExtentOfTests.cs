@@ -187,6 +187,7 @@ public sealed class VirtualExtentOfTests(UiThreadFixture ui)
             int first = scene.Calls;
             _ = Scroll(1);
             _ = Scroll(2);
+            PerformanceAssert.EndBackgroundGc();
             long allocated = Scroll(3);
             _ = Scroll(50_000);
             int scrolled = scene.Calls;

@@ -36,7 +36,7 @@ public sealed partial class KeyFocusTests
             Assert.True(
                 scene.Has(parent, PseudoState.Disabled) && scene.Has(child, PseudoState.Disabled) && scene.Has(grandchild, PseudoState.Disabled)
             );
-            Assert.Contains(parent, scene.Tree.PaintUpdates);
+            Assert.Contains(parent, scene.Tree.MainWindow.PaintUpdates);
             scene.Tree.SetDisabled(parent, false);
             Assert.Equal(
                 (false, false, true),
@@ -155,18 +155,18 @@ public sealed partial class KeyFocusTests
                 log.Add(e.TargetNode == b ? "root: out b" : "root: out other")
             );
             scene.Start();
-            Assert.True(scene.Tree.Focus.Focus(b));
+            Assert.True(scene.Tree.MainWindow.Focus.Focus(b));
 
             scene.Tree.SetDisabled(container, true);
-            Assert.True(scene.Tree.Focus.Focused.IsNone);
+            Assert.True(scene.Tree.MainWindow.Focus.Focused.IsNone);
             Assert.True(scene.Tab());
-            NodeHandle first = scene.Tree.Focus.Focused;
+            NodeHandle first = scene.Tree.MainWindow.Focus.Focused;
             Assert.True(scene.Tab());
-            NodeHandle second = scene.Tree.Focus.Focused;
+            NodeHandle second = scene.Tree.MainWindow.Focus.Focused;
 
             Assert.Equal(["root: out b", "root: out other"], log);
             Assert.Equal((a, c), (first, second));
-            Assert.False(scene.Tree.Focus.Focus(b));
+            Assert.False(scene.Tree.MainWindow.Focus.Focus(b));
         });
 
     /// <summary>
@@ -206,7 +206,7 @@ public sealed partial class KeyFocusTests
                 }
             });
             scene.Start();
-            Assert.True(scene.Tree.Focus.Focus(leaf));
+            Assert.True(scene.Tree.MainWindow.Focus.Focus(leaf));
             scene.Draw();
             var results = new List<(bool, float)>();
             void Send(Key key, KeyModifiers modifiers = KeyModifiers.None, bool repeat = false)
@@ -227,8 +227,8 @@ public sealed partial class KeyFocusTests
             Send(Key.Down);
             Assert.Equal(2, seen);
 
-            scene.Tree.Keymap = new Keymap();
-            _ = scene.Tree.Keymap.Bind("down", null, "List");
+            scene.Tree.MainWindow.Keymap = new Keymap();
+            _ = scene.Tree.MainWindow.Keymap.Bind("down", null, "List");
             scene.Tree.SetKeyContext(leaf, "List");
             Send(Key.Down);
             Assert.Equal(3, seen);
@@ -262,7 +262,7 @@ public sealed partial class KeyFocusTests
             (NodeHandle inner, NodeHandle innerContent) = scene.Scroller(outerContent, 0, 0, 200, 100, 150);
             NodeHandle leaf = scene.Focusable(innerContent, 0, 0, 20, 20);
             scene.Start();
-            Assert.True(scene.Tree.Focus.Focus(leaf));
+            Assert.True(scene.Tree.MainWindow.Focus.Focus(leaf));
             scene.Draw();
 
             _ = scene.Key(Key.Down);
@@ -313,9 +313,9 @@ public sealed partial class KeyFocusTests
             Frame();
             Assert.True(scene.Tab());
             Frame();
-            Assert.True(scene.Tree.Focus.Focus(p));
+            Assert.True(scene.Tree.MainWindow.Focus.Focus(p));
             Frame();
-            Assert.True(scene.Tree.Focus.Focus(s));
+            Assert.True(scene.Tree.MainWindow.Focus.Focus(s));
             Frame();
 
             Assert.Equal([0f, 130f, 0f, 400f], offsets);
@@ -346,7 +346,7 @@ public sealed partial class KeyFocusTests
             NodeHandle leaf = scene.Focusable(innerContent, 0, 300, 20, 20);
             scene.Start();
 
-            Assert.True(scene.Tree.Focus.Focus(leaf));
+            Assert.True(scene.Tree.MainWindow.Focus.Focus(leaf));
             scene.Draw();
 
             Assert.Equal((220f, 150f), (scene.Tree.ScrollOffsetOf(inner).Y, scene.Tree.ScrollOffsetOf(outer).Y));
@@ -385,16 +385,16 @@ public sealed partial class KeyFocusTests
                 offsets.Add(scene.Tree.ScrollOffsetOf(container).Y);
             }
 
-            Assert.True(scene.Tree.Focus.Focus(a));
+            Assert.True(scene.Tree.MainWindow.Focus.Focus(a));
             scene.Wheel(10, 10, new Vector2(0, 50));
             Frame();
-            Assert.True(scene.Tree.Focus.Focus(b));
+            Assert.True(scene.Tree.MainWindow.Focus.Focus(b));
             scene.Tree.ScrollStateFor(container).ScrollTo(new Vector2(0, 20));
             Frame();
-            Assert.True(scene.Tree.Focus.Focus(a));
+            Assert.True(scene.Tree.MainWindow.Focus.Focus(a));
             _ = scene.Key(Key.Down);
             Frame();
-            scene.Tree.Focus.BringIntoView(b);
+            scene.Tree.MainWindow.Focus.BringIntoView(b);
             scene.Wheel(10, 10, new Vector2(0, 50));
             Frame();
 
@@ -435,16 +435,16 @@ public sealed partial class KeyFocusTests
                 offsets.Add(scene.Tree.ScrollOffsetOf(first).Y);
             }
 
-            Assert.True(scene.Tree.Focus.Focus(leaf));
+            Assert.True(scene.Tree.MainWindow.Focus.Focus(leaf));
             Frame();
             scene.Tree.ScrollStateFor(first).ScrollTo(Vector2.Zero);
             Frame();
-            Assert.True(scene.Tree.Focus.Focus(other));
+            Assert.True(scene.Tree.MainWindow.Focus.Focus(other));
             scene.Wheel(150, 10, new Vector2(0, 50));
             Frame();
             scene.Tree.ScrollStateFor(first).ScrollTo(Vector2.Zero);
             Frame();
-            Assert.True(scene.Tree.Focus.Focus(leaf));
+            Assert.True(scene.Tree.MainWindow.Focus.Focus(leaf));
             scene.Wheel(10, 10, new Vector2(0, -50));
             Frame();
 
@@ -485,10 +485,10 @@ public sealed partial class KeyFocusTests
                 return (scene.Tree.ScrollOffsetOf(inner).Y, scene.Tree.ScrollOffsetOf(outer).Y);
             }
 
-            Assert.True(scene.Tree.Focus.Focus(leaf));
+            Assert.True(scene.Tree.MainWindow.Focus.Focus(leaf));
             scene.Tree.ScrollStateFor(inner).ScrollTo(new Vector2(0, 10));
             (float, float) deep = Frame();
-            Assert.True(scene.Tree.Focus.Focus(inner));
+            Assert.True(scene.Tree.MainWindow.Focus.Focus(inner));
             scene.Tree.ScrollStateFor(inner).ScrollTo(new Vector2(0, 20));
             (float, float) own = Frame();
 
@@ -562,11 +562,11 @@ public sealed partial class KeyFocusTests
 
             void Iteration(int index)
             {
-                _ = scene.Tree.Focus.Focus(top);
+                _ = scene.Tree.MainWindow.Focus.Focus(top);
                 scene.Draw();
                 _ = scene.Key(Key.Down);
                 scene.Draw();
-                _ = scene.Tree.Focus.Focus(low);
+                _ = scene.Tree.MainWindow.Focus.Focus(low);
                 scene.Draw();
             }
 
@@ -607,7 +607,7 @@ public sealed partial class KeyFocusTests
             });
             scene.Tree.AddPointerHandler(box, PointerEventKind.Click, EventPhase.Bubble, (in PointerEvent _) => clicks++);
             scene.Start();
-            Assert.True(scene.Tree.Focus.Focus(box));
+            Assert.True(scene.Tree.MainWindow.Focus.Focus(box));
 
             void Iteration(int index) => _ = scene.Key(Key.Enter);
 

@@ -98,7 +98,7 @@ public static partial class Primitive
 
     // One data grid: a table's list box and columns, with the current cell. The current row is the row focused last (the list's);
     // the grid keeps the current column, and writes the pair to the signal of the current cell, which the app may write too.
-    private sealed class DataGridState<T, TKey, TColumnKey> : ListBoxState<T, TKey>
+    private sealed partial class DataGridState<T, TKey, TColumnKey> : ListBoxState<T, TKey>
         where TKey : notnull
         where TColumnKey : notnull
     {
@@ -265,6 +265,7 @@ public static partial class Primitive
                 MarksLast = options.Cell is not null,
             };
             _current = options.CurrentCell ?? Signal.Create<DataGridCellKey<TKey, TColumnKey>?>(null);
+            FindCopyParts();
         }
 
         // Whether the user can move a column: a data grid's column's CanMove; a table's column moves.
@@ -342,6 +343,7 @@ public static partial class Primitive
         private Element BuildRows() =>
             Build()
                 .OnActionsOf<DataGridAction>(Act)
+                .OnActionsOf<TextAction>(Copy, CanCopy)
                 .OnAction<ListActions.SelectFocused>(SpaceTurns, EventPhase.Capture)
                 .On(PointerEventKind.Down, EventPhase.Capture, CellDown)
                 .On(PointerEventKind.Cancel, EventPhase.Capture, PressCancelled)
@@ -1051,7 +1053,9 @@ public static partial class Primitive
 
         // Whether the node is in a popup the editor opened: one that is open, and not the popup that holds the editor itself.
         private bool InEditorsPopup(NodeHandle node) =>
-            _edit is not null && Tree.Popups.PopupContaining(node) is { } popup && popup != Tree.Popups.PopupContaining(_editor);
+            _edit is not null
+            && Tree.WindowOfPart(BoxNode).Popups.PopupContaining(node) is { } popup
+            && popup != Tree.WindowOfPart(BoxNode).Popups.PopupContaining(_editor);
 
         // A press that is cancelled (the capture lost) clicks nothing.
         private void PressCancelled(in PointerEvent e) => (_pressInEditor, _pressedCurrent, _pressedTurn) = (false, null, null);
@@ -1131,9 +1135,9 @@ public static partial class Primitive
             (_edit, _editAt, _editScope, _editor) = (edit, at, made, editor.Node);
             ShowsReason(editor, made, frame);
             FramesError(at, made);
-            if (!Tree.Focus.Focus(editor.Node))
+            if (!Tree.WindowOfPart(BoxNode).Focus.Focus(editor.Node))
             {
-                _ = Tree.Focus.FocusFirstIn(editor.Node);
+                _ = Tree.WindowOfPart(BoxNode).Focus.FocusFirstIn(editor.Node);
             }
 
             edit.Focused();
@@ -1152,9 +1156,9 @@ public static partial class Primitive
             // The field inside the editor reads what was typed first, as it would when the focus left it, so that a number box, a
             // date picker, or a date and time field of the app's own does not lose it on Tab or a press on another cell (design
             // §13.1, "確定の前に読む").
-            if (commit && Within(Tree.Focus.Focused, _editor))
+            if (commit && Within(Tree.WindowOfPart(BoxNode).Focus.Focused, _editor))
             {
-                _ = Tree.Actions.Dispatch(Tree.Focus.KeyTarget, ReadInput);
+                _ = Tree.WindowOfPart(BoxNode).Actions.Dispatch(Tree.WindowOfPart(BoxNode).Focus.KeyTarget, ReadInput);
             }
 
             if (commit && !edit.Commit())
@@ -1172,7 +1176,7 @@ public static partial class Primitive
                 _order.Written();
             }
 
-            bool had = Within(Tree.Focus.Focused, _editor);
+            bool had = Within(Tree.WindowOfPart(BoxNode).Focus.Focused, _editor);
             if (_editableOf.TryGetValue(_editAt, out EditableCell cell))
             {
                 Tree.ReplaceChild(_editor, cell.Content);
@@ -1186,7 +1190,7 @@ public static partial class Primitive
             Scope.Dispose(scope);
             if (had && _cellOf.TryGetValue(_editAt, out Element made) && TryRowAt(made.Node, out _, out NodeHandle row))
             {
-                _ = Tree.Focus.Focus(row);
+                _ = Tree.WindowOfPart(BoxNode).Focus.Focus(row);
             }
 
             return true;
@@ -1257,7 +1261,7 @@ public static partial class Primitive
 
             if (NextEditable(from, backward) is not { } to)
             {
-                _ = Tree.Focus.MoveInTabOrder(backward);
+                _ = Tree.WindowOfPart(BoxNode).Focus.MoveInTabOrder(backward);
                 return;
             }
 
@@ -1313,7 +1317,7 @@ public static partial class Primitive
         // lines 5782 to 5788); a refused value stays in the cell with its reason, and the focus goes on.
         private void FocusLeft(in FocusEvent e)
         {
-            if (_edit is not null && !Within(Tree.Focus.Focused, BoxNode))
+            if (_edit is not null && !Within(Tree.WindowOfPart(BoxNode).Focus.Focused, BoxNode))
             {
                 _ = End(commit: true);
             }

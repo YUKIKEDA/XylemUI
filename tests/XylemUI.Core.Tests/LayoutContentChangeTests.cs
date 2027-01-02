@@ -52,9 +52,9 @@ public sealed class LayoutContentChangeTests(UiThreadFixture ui)
             Assert.Equal(new Rect(0, 0, 40, 10), tree.GetRect(a));
             Assert.Equal(new Rect(40, 0, 30, 10), tree.GetRect(b));
             Assert.True(IsLayoutClean(tree, row));
-            Assert.Empty(tree.LayoutRoots);
-            Assert.Empty(tree.ContentSnapshots);
-            Assert.Contains(a, tree.PaintUpdates);
+            Assert.Empty(tree.MainWindow.LayoutRoots);
+            Assert.Empty(tree.MainWindow.ContentSnapshots);
+            Assert.Contains(a, tree.MainWindow.PaintUpdates);
         });
 
     /// <summary>
@@ -97,8 +97,8 @@ public sealed class LayoutContentChangeTests(UiThreadFixture ui)
             Assert.Equal(new Rect(0, 0, 60, 10), tree.GetRect(a));
             Assert.Equal(new Rect(60, 0, 30, 10), tree.GetRect(b));
             Assert.True(IsLayoutClean(tree, root));
-            Assert.Empty(tree.LayoutRoots);
-            Assert.Empty(tree.ContentSnapshots);
+            Assert.Empty(tree.MainWindow.LayoutRoots);
+            Assert.Empty(tree.MainWindow.ContentSnapshots);
         });
 
     /// <summary>
@@ -191,7 +191,7 @@ public sealed class LayoutContentChangeTests(UiThreadFixture ui)
 
             Assert.Equal(new Rect(0, 0, 50, 10), tree.GetRect(x));
             Assert.Equal(new Rect(50, 0, 50, 10), tree.GetRect(block));
-            Assert.Empty(tree.ContentSnapshots);
+            Assert.Empty(tree.MainWindow.ContentSnapshots);
         });
 
     /// <summary>

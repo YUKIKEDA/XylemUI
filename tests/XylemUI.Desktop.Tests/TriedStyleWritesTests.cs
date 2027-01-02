@@ -79,7 +79,7 @@ public sealed class TriedStyleWritesTests : IDisposable
         Assert.True(app.Focus(anchor));
         open.Set(true);
         _ = app.PumpAndSettle();
-        NodeHandle frame = Assert.Single(app.Tree.Popups.Opened).Frame;
+        NodeHandle frame = Assert.Single(app.Tree.MainWindow.Popups.Opened).Frame;
         EdgeInsets<LengthPercentage> before = Shown(app.Tree, frame);
 
         TryPadding(app.Tree, frame);

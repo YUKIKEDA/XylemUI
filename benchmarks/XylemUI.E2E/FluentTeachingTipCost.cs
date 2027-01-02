@@ -103,9 +103,9 @@ internal static class FluentTeachingTipCost
                 Frame();
             }
 
-            if (_tree.Popups.Opened.Count != Tips)
+            if (_tree.MainWindow.Popups.Opened.Count != Tips)
             {
-                throw new InvalidOperationException($"{_tree.Popups.Opened.Count} teaching tips are open, not {Tips}.");
+                throw new InvalidOperationException($"{_tree.MainWindow.Popups.Opened.Count} teaching tips are open, not {Tips}.");
             }
         }
 
@@ -113,7 +113,7 @@ internal static class FluentTeachingTipCost
         // the first teaching tip and to build the 101 lists.
         public void Step()
         {
-            PopupHandle first = _tree.Popups.Opened[0];
+            PopupHandle first = _tree.MainWindow.Popups.Opened[0];
             float before = _tree.GetRect(first.Frame).X;
             int builds = _frames.Builds;
             _wide = !_wide;

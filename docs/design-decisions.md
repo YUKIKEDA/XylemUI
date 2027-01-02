@@ -5533,6 +5533,25 @@ Rejected:
 
 ---
 
+## 編集できる表のコピー（行 DG1f、Issue #2331）
+
+Decision（2026-12-26 にオーナーが決定、[Issue #2331 のコメント 8285285821](https://github.com/YUKIKEDA/XylemUI/issues/2331#issuecomment-8285285821) と [8285307519](https://github.com/YUKIKEDA/XylemUI/issues/2331#issuecomment-8285307519) の 6 つ。設計書 §13.1「編集できる表」「表のコピー」）:
+  1 行も選んでいない時は今のセルを写す。数は全部の桁を写す。値を持たない列は空のセルにし、列の `CopyText` で文字を渡せる。タブか改行のあるセルと `"` で始まるセルだけを `"` で囲む。クリップボードには文字だけを置く。動作は `text::Copy` を使う。
+Reason:
+  表計算に貼った時に、行と列と値が崩れない。何も起きないコピーは、前にコピーした物を気づかずに貼らせる。`text::Copy` なら、アプリの「コピー」1 つで表も文字の欄も写せる。
+Rejected:
+  - 1 行も選んでいない時は何もしない（WCT、`DataGrid.cs` 6797 行目。Avalonia、6098 行目）。選べない表では、いつも何も写せない
+  - 数を見た目の桁で写す（AG Grid）。写した先で桁が落ちる
+  - 値を持たない列を飛ばす。列の位置が画面とずれる
+  - 値を持たない列を空にするだけで、`CopyText` を足さない。ボタンや絵の列の意味を、アプリが写せない
+  - いつも全部のセルを囲む（Avalonia、6065〜6088 行目）。文字の編集に貼ると `"` だらけになる
+  - タブと改行をそのまま写す（WCT、6352〜6362 行目）。貼った先でセルが割れる
+  - タブを空白に変える（WPF の `DataGridClipboardHelper.cs`）。セルの文字が変わる
+  - HTML の表も置く（WPF）。主な行き先の表計算には、文字だけで貼れる
+  - 表だけの動作 `datagrid::Copy` を足す。アプリの「コピー」のメニューが、表と文字の欄で 2 つに分かれる
+
+---
+
 ## 編集できる表の追加の機能（行 DG1g、Issue #1822）
 
 Decision（2026-12-26 にオーナーが決定、[Issue #1822 のコメント 8088014485](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8088014485)〜[8088229631](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8088229631) の 9 つ。設計書 §13.1「編集できる表」「追加の機能」）:
@@ -6398,6 +6417,17 @@ Rejected:
   - Chromium の `img` の形（置き換え要素の auto の幅は、絵の幅のまま。40×20 で Block からはみ出す）。伸ばした Flex の列の中の絵（30×15）と値が変わる
   - 絵より広い Block では広げない形（CSS のふつうの Block の `img` は、auto の幅が絵の幅のまま。CSS 2.1 §10.3.2。幅 60 の Block で 40×20）。伸ばした Flex の列の中の絵（CSS でも 60×30）と、Box と Column で大きさが変わる。WinUI と Avalonia の `Image` も、既定で広げる
   - Taffy の形（葉はレイアウトの時に測る関数へ決まった大きさを渡さない、`leaf.rs` の `RunMode::PerformLayout`）。比による高さが「測った高さより低くならない」ので、30×20 が残る
+
+## 固定する列の数を後から変える（行 DG1d、Issue #2329）
+
+Decision（[2026-12-26 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8285150033)。設計書 §13.1「編集できる表」の「列の固定」）:
+  `TableOptions` と `DataGridOptions` の `FrozenCount` を `IReadOnlySignal<int>?` にする。既定の null は何も固定しない。
+
+Reason:
+  アプリは「先頭の列を固定」のようなメニューを、表を作り直さずに作れる。Avalonia 12.1.2 の `FrozenColumnCount` も、表を出した後に変えられる（`DataGrid.cs` 305〜316 行目）。
+
+Rejected:
+  - 行 V2D の `int` のまま、表を作る時に 1 度だけ渡す。数を変えるには表を作り直すことになり、スクロールの位置と編集中の値を失う
 
 ## グループの見出しの行が今の行の時の CurrentCell（行 DG1e、Issue #2361）
 

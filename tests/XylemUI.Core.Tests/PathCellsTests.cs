@@ -125,13 +125,7 @@ public class PathCellsTests
         Vector4[] edges = Shape(new Random(5), 40);
         var cells = new PathCells();
         cells.Set(edges, FillRule.NonZero, 1, Vector2.Zero, new Vector2(100, 60));
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = 0; i < 100; i++)
-        {
-            cells.Set(edges, FillRule.NonZero, 1, Vector2.Zero, new Vector2(100, 60));
-        }
-
-        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+        _ = PerformanceAssert.DoesNotAllocate(100, _ => cells.Set(edges, FillRule.NonZero, 1, Vector2.Zero, new Vector2(100, 60)));
     }
 
     private static bool IsInside(int turns, FillRule rule) => rule == FillRule.EvenOdd ? (turns & 1) != 0 : turns != 0;
