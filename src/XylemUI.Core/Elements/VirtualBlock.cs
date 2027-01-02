@@ -936,7 +936,7 @@ internal sealed partial class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceL
     {
         _keepsPlace = true;
         _focusIndexKept = -1;
-        for (NodeHandle at = _tree.Focus.Focused; !at.IsNone; at = _tree.Nodes.GetRef(at).Parent)
+        for (NodeHandle at = _tree.WindowOf(_box).Focus.Focused; !at.IsNone; at = _tree.Nodes.GetRef(at).Parent)
         {
             if (_rowOf.TryGetValue(at, out Row? row))
             {

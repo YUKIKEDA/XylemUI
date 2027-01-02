@@ -136,8 +136,8 @@ internal static class ScheduleCost
             _ = Fill();
             if (a11y)
             {
-                _tree.Accessibility.Start();
-                _tree.Accessibility.Update();
+                _tree.MainWindow.Accessibility.Start();
+                _tree.MainWindow.Accessibility.Update();
             }
         }
 
@@ -179,14 +179,14 @@ internal static class ScheduleCost
         private (int Frames, double LongestUs, double QuietUs) Fill()
         {
             (int frames, double longest, double quiet) = (0, 0, 0);
-            while (frames == 0 || _tree.Animations.Count > 0)
+            while (frames == 0 || _tree.MainWindow.Animations.Count > 0)
             {
                 int collections = GC.CollectionCount(0);
                 long start = Stopwatch.GetTimestamp();
                 _frames.RunFrame();
                 if (_a11y)
                 {
-                    _tree.Accessibility.Update();
+                    _tree.MainWindow.Accessibility.Update();
                 }
 
                 double took = Stopwatch.GetElapsedTime(start).TotalMicroseconds;
@@ -257,7 +257,7 @@ internal static class ScheduleCost
         public void MeasureDrag(Report report, string prefix)
         {
             _ = Hours();
-            Rect box = _tree.WindowBoxOf(_tree.Focus.Focused);
+            Rect box = _tree.WindowBoxOf(_tree.MainWindow.Focus.Focused);
             (int x, int y) = ((int)(box.X + (box.Width / 2)), (int)(box.Y + (box.Height / 2)));
             _input.Handle(Mouse(PointerInputKind.Move, x, y));
             _input.Handle(Mouse(PointerInputKind.Down, x, y));
@@ -384,9 +384,9 @@ internal static class ScheduleCost
         {
             for (int i = 0; i < 20; i++)
             {
-                _ = _tree.Focus.MoveInTabOrder(backward: false);
+                _ = _tree.MainWindow.Focus.MoveInTabOrder(backward: false);
                 _frames.RunFrame();
-                for (NodeHandle node = _tree.Focus.Focused; !node.IsNone; node = _tree.Nodes.GetRef(node).Parent)
+                for (NodeHandle node = _tree.MainWindow.Focus.Focused; !node.IsNone; node = _tree.Nodes.GetRef(node).Parent)
                 {
                     if (_tree.ScrollStateOf(node) is not null)
                     {
@@ -458,7 +458,7 @@ internal static class ScheduleCost
             for (int pass = 0; pass < 10 && layout; pass++)
             {
                 _ = _tree.Materialize(0);
-                layout = _tree.LayoutRoots.Count > 0;
+                layout = _tree.MainWindow.LayoutRoots.Count > 0;
                 LayoutEngine.RunLayoutPass(_tree);
                 for (int round = 1; round <= 32 && _tree.Materialize(round); round++)
                 {
@@ -476,7 +476,7 @@ internal static class ScheduleCost
             long bytes2 = GC.GetAllocatedBytesForCurrentThread();
             if (_a11y)
             {
-                _tree.Accessibility.Update();
+                _tree.MainWindow.Accessibility.Update();
             }
 
             long updated = Stopwatch.GetTimestamp();

@@ -65,11 +65,11 @@ public sealed class StateGroupTests(UiThreadFixture ui)
 
             scene.Move(10, 10);
             Assert.True(scene.Has(mark, PseudoState.Hovered));
-            Assert.Equal([mark], scene.Tree.PaintUpdates);
+            Assert.Equal([mark], scene.Tree.MainWindow.PaintUpdates);
             scene.Draw();
             colors.Add(scene.ColorAt(40, 40));
             scene.Move(150, 50);
-            Assert.Equal([mark], scene.Tree.PaintUpdates);
+            Assert.Equal([mark], scene.Tree.MainWindow.PaintUpdates);
             scene.Draw();
             colors.Add(scene.ColorAt(40, 40));
 
@@ -378,7 +378,7 @@ public sealed class StateGroupTests(UiThreadFixture ui)
             scene.Draw();
 
             scene.Tree.SetPseudoState(mark, PseudoState.Disabled, on: true);
-            List<NodeHandle> updates = [.. scene.Tree.PaintUpdates];
+            List<NodeHandle> updates = [.. scene.Tree.MainWindow.PaintUpdates];
             PseudoState passed = scene.Tree.GroupStateOf(leaf, key);
             scene.Tree.SetPseudoState(mark, PseudoState.FocusVisible, on: true);
             scene.Draw();
@@ -431,7 +431,7 @@ public sealed class StateGroupTests(UiThreadFixture ui)
             Assert.True(hovered);
             Assert.False(asked);
             Assert.Equal(1, count);
-            Assert.Equal([mark], scene.Tree.PaintUpdates);
+            Assert.Equal([mark], scene.Tree.MainWindow.PaintUpdates);
         });
 
     /// <summary>
@@ -614,11 +614,11 @@ public sealed class StateGroupTests(UiThreadFixture ui)
             var same = new PaintStyle { Background = Red };
 
             _ = PerformanceAssert.DoesNotAllocate(1_000, _ => scene.Tree.SetGroupStyle(leaf, key, PseudoState.Hovered, same));
-            List<NodeHandle> updates = [.. scene.Tree.PaintUpdates];
+            List<NodeHandle> updates = [.. scene.Tree.MainWindow.PaintUpdates];
             scene.Tree.SetGroupStyle(leaf, key, PseudoState.Hovered, new PaintStyle { Background = Green });
 
             Assert.Empty(updates);
-            Assert.Equal([leaf], scene.Tree.PaintUpdates);
+            Assert.Equal([leaf], scene.Tree.MainWindow.PaintUpdates);
         });
 
     /// <summary>
@@ -652,7 +652,7 @@ public sealed class StateGroupTests(UiThreadFixture ui)
             );
             scene.Draw();
             scene.Draw();
-            Assert.Single(scene.Tree.Popups.Opened);
+            Assert.Single(scene.Tree.MainWindow.Popups.Opened);
 
             scene.Tree.SetPseudoState(anchor.Node, PseudoState.Hovered, on: true);
 

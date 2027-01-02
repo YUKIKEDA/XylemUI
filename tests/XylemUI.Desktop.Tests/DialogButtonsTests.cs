@@ -414,7 +414,7 @@ public sealed class DialogButtonsTests
         {
             open[i].Set(true);
             _ = app.PumpAndSettle();
-            focused.Add(app.Tree.Focus.Focused);
+            focused.Add(app.Tree.MainWindow.Focus.Focused);
             expected.Add(wanted[i] == "body" ? body1.Node : made[wanted[i]].Node);
             open[i].Set(false);
             _ = app.PumpAndSettle();
@@ -469,7 +469,7 @@ public sealed class DialogButtonsTests
         {
             open[i].Set(true);
             _ = app.PumpAndSettle();
-            focused.Add(app.Tree.Focus.Focused);
+            focused.Add(app.Tree.MainWindow.Focus.Focused);
             expected.Add(i == 0 ? made["Keep"].Node : body.Node);
             if (i < 2)
             {
@@ -483,7 +483,7 @@ public sealed class DialogButtonsTests
 
         Assert.Equal(expected[..2], focused[..2]);
         Assert.NotEqual(made["Remove"].Node, focused[2]);
-        Assert.Equal(made["Remove"].Node, app.Tree.Focus.Focused);
+        Assert.Equal(made["Remove"].Node, app.Tree.MainWindow.Focus.Focused);
     }
 
     /// <summary>
@@ -608,7 +608,7 @@ public sealed class DialogButtonsTests
         AccessibilityNodeInfo asked = app.AccessibilityOf(Assert.Single(app.FindByRole(SemanticsRole.Dialog)));
         _ = Assert.Single(app.FindByRole(SemanticsRole.Button, "Cancel"));
         Element remove = Assert.Single(app.FindByRole(SemanticsRole.Button, "Remove"));
-        bool defaultFocused = app.Tree.Focus.Focused == remove.Node;
+        bool defaultFocused = app.Tree.MainWindow.Focus.Focused == remove.Node;
         _ = app.Keyboard.Press(Key.Escape);
         _ = app.PumpAndSettle();
 

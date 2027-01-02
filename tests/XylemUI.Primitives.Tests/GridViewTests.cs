@@ -976,7 +976,7 @@ public sealed partial class GridViewTests
 
         public string SelectionText() => "[" + string.Join(' ', Selection.SelectedKeys(Items.Get(), s => s)) + "]";
 
-        public string FocusedText() => _names.TryGetValue(App.Tree.Focus.Focused, out string? name) ? name : "other";
+        public string FocusedText() => _names.TryGetValue(App.Tree.MainWindow.Focus.Focused, out string? name) ? name : "other";
 
         public Element Row(string item) => _rows[item];
 

@@ -69,7 +69,7 @@ public sealed class FluentShortcutInputTests
         _ = app.Keyboard.Down(Key.LeftShift, KeyModifiers.Control | KeyModifiers.Shift);
         _ = app.PumpAndSettle();
         (string[], float) recording = (Texts(app, fields[1].Node), app.Tree.GetRect(fields[1].Node).Height);
-        NodeHandle hint = Assert.Single(app.Tree.Popups.Opened).Frame;
+        NodeHandle hint = Assert.Single(app.Tree.MainWindow.Popups.Opened).Frame;
         string[] words = Texts(app, hint);
         (Rect box, Rect board) = (app.Frames.WindowBox(fields[1].Node), app.Frames.WindowBox(hint));
         _ = app.Keyboard.Up(Key.LeftShift);
@@ -83,7 +83,7 @@ public sealed class FluentShortcutInputTests
         Assert.Equal(["Ctrl", "K", "Ctrl", "Shift"], recording.Item1);
         Assert.Equal(["Recording. Press Esc three times to stop."], words);
         Assert.Equal((box.X, box.Y + 32 + 4), (board.X, board.Y));
-        Assert.Empty(app.Tree.Popups.Opened);
+        Assert.Empty(app.Tree.MainWindow.Popups.Opened);
         Assert.Equal(["Ctrl", "K"], ended.Item1);
         Assert.Equal((32f, 32f), (recording.Item2, ended.Item2));
     }

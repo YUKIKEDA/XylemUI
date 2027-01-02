@@ -216,24 +216,24 @@ public sealed partial class AccessibilityTests
         _ = app.PumpAndSettle();
         label.Set("two");
         _ = app.PumpAndSettle();
-        int markedBefore = app.Tree.Accessibility.MarkedCount;
+        int markedBefore = app.Tree.MainWindow.Accessibility.MarkedCount;
         var bridge = new Recorder();
-        app.Tree.Accessibility.Bridge = bridge;
+        app.Tree.MainWindow.Accessibility.Bridge = bridge;
         _ = app.AccessibilityTree();
         bridge.Changes.Clear();
 
         label.Set("three");
         _ = app.PumpAndSettle();
         List<AccessibilityChange> changed = [.. bridge.Changes];
-        int refreshed = app.Tree.Accessibility.LastRefreshed;
+        int refreshed = app.Tree.MainWindow.Accessibility.LastRefreshed;
         bridge.Changes.Clear();
         _ = app.PumpAndSettle();
 
         Assert.Equal(0, markedBefore);
         AccessibilityChange change = Assert.Single(changed);
         Assert.Equal(AccessibilityChangeKind.Updated, change.Kind);
-        Assert.Equal("three", app.Tree.Accessibility.Find(change.Id)!.Name);
-        Assert.Equal(changing.Node, app.Tree.Accessibility.Find(change.Id)!.Node);
+        Assert.Equal("three", app.Tree.MainWindow.Accessibility.Find(change.Id)!.Name);
+        Assert.Equal(changing.Node, app.Tree.MainWindow.Accessibility.Find(change.Id)!.Node);
         Assert.InRange(refreshed, 1, 3);
         Assert.Empty(bridge.Changes);
     }
@@ -265,18 +265,18 @@ public sealed partial class AccessibilityTests
         );
         _ = app.PumpAndSettle();
         app.Tree.RenewAccessibility(second.Node);
-        bool workBefore = app.Tree.Accessibility.MarkedCount > 0;
+        bool workBefore = app.Tree.MainWindow.Accessibility.MarkedCount > 0;
         var bridge = new Recorder();
-        app.Tree.Accessibility.Bridge = bridge;
+        app.Tree.MainWindow.Accessibility.Bridge = bridge;
         _ = app.AccessibilityTree();
-        AccessibilityNodeId old = app.Tree.Accessibility.Find(second.Node)!.Id;
+        AccessibilityNodeId old = app.Tree.MainWindow.Accessibility.Find(second.Node)!.Id;
         bridge.Changes.Clear();
 
         app.Tree.RenewAccessibility(second.Node);
         app.Tree.RenewAccessibility(second.Node);
         _ = app.PumpAndSettle();
-        AccessibilityNode made = app.Tree.Accessibility.Find(second.Node)!;
-        AccessibilityNode root = app.Tree.Accessibility.Root!;
+        AccessibilityNode made = app.Tree.MainWindow.Accessibility.Find(second.Node)!;
+        AccessibilityNode root = app.Tree.MainWindow.Accessibility.Root!;
 
         Assert.False(workBefore);
         Assert.Equal(
@@ -323,7 +323,7 @@ public sealed partial class AccessibilityTests
         );
         _ = app.PumpAndSettle();
         var bridge = new Recorder();
-        app.Tree.Accessibility.Bridge = bridge;
+        app.Tree.MainWindow.Accessibility.Bridge = bridge;
         AccessibilityTree accessibility = app.AccessibilityTree();
         AccessibilityNode before = accessibility.Find(shown.Node)!;
         AccessibilityNodeId old = before.Id;
@@ -512,7 +512,7 @@ public sealed partial class AccessibilityTests
         });
         _ = app.PumpAndSettle();
         var bridge = new Recorder();
-        app.Tree.Accessibility.Bridge = bridge;
+        app.Tree.MainWindow.Accessibility.Bridge = bridge;
         _ = app.AccessibilityTree();
         bridge.Changes.Clear();
 
@@ -520,7 +520,7 @@ public sealed partial class AccessibilityTests
         _ = app.PumpAndSettle();
 
         AccessibilityChange change = Assert.Single(bridge.Changes);
-        Assert.Equal(SemanticsRole.ScrollViewer, app.Tree.Accessibility.Find(change.Id)!.Role);
+        Assert.Equal(SemanticsRole.ScrollViewer, app.Tree.MainWindow.Accessibility.Find(change.Id)!.Role);
         Assert.Equal(-10, app.AccessibilityOf(second).Bounds.Y);
     }
 
@@ -718,7 +718,7 @@ public sealed partial class AccessibilityTests
         _ = app.PumpAndSettle();
         float before = app.AccessibilityOf(third).Bounds.Width;
         var bridge = new Recorder();
-        app.Tree.Accessibility.Bridge = bridge;
+        app.Tree.MainWindow.Accessibility.Bridge = bridge;
         _ = app.AccessibilityTree();
         bridge.Changes.Clear();
 
@@ -726,8 +726,8 @@ public sealed partial class AccessibilityTests
         app.Tree.SetAccessibility(first.Node, new AccessibilityInfo { Name = "First" });
         app.Tree.SetStyle(box.Node, app.Tree.Nodes.GetRef(box.Node).Layout.Style with { Width = Length.Px(300) });
         _ = app.PumpAndSettle();
-        AccessibilityNodeId firstId = app.Tree.Accessibility.Find(first.Node)!.Id;
-        AccessibilityNodeId secondId = app.Tree.Accessibility.Find(second.Node)!.Id;
+        AccessibilityNodeId firstId = app.Tree.MainWindow.Accessibility.Find(first.Node)!.Id;
+        AccessibilityNodeId secondId = app.Tree.MainWindow.Accessibility.Find(second.Node)!.Id;
 
         Assert.Equal(bridge.Changes.Count, bridge.Changes.Select(c => c.Id).Distinct().Count());
         Assert.Contains(bridge.Changes, c => c.Id == firstId);
@@ -861,7 +861,7 @@ public sealed partial class AccessibilityTests
         _ = app.PumpAndSettle();
         AccessibilityNode root = app.AccessibilityTree().Root!;
 
-        Assert.True(area.Tree!.Focus.Focus(area.Node));
+        Assert.True(area.Tree!.MainWindow.Focus.Focus(area.Node));
         _ = app.PumpAndSettle();
         Assert.Equal([SemanticsRole.Group, SemanticsRole.Text], root.Children.Select(c => c.Role));
         AccessibilityNode group = root.Children[0];
@@ -944,8 +944,8 @@ public sealed partial class AccessibilityTests
         _ = figure.AccessibleChildren(Draw);
         _ = app.PumpAndSettle();
 
-        bool made = app.Tree.HasAccessibilityTree;
-        AccessibilityTree tree = app.Tree.Accessibility;
+        bool made = app.Tree.MainWindow.HasAccessibilityTree;
+        AccessibilityTree tree = app.Tree.MainWindow.Accessibility;
         app.Tree.SetStyle(first.Node, app.Tree.Nodes.GetRef(first.Node).Layout.Style with { Height = Length.Px(90) });
         app.Tree.SetPseudoState(second.Node, PseudoState.Disabled, false);
         app.Tree.SetAccessibility(
@@ -997,7 +997,7 @@ public sealed partial class AccessibilityTests
 
         Invalidation.Invalidate(app.Tree, first.Node, ChangeKind.Color);
         Invalidation.MarkDirty(app.Tree, first.Node, DirtyFlags.Paint);
-        int marks = app.Tree.Accessibility.MarkedCount;
+        int marks = app.Tree.MainWindow.Accessibility.MarkedCount;
         _ = app.PumpAndSettle();
 
         Assert.Equal(0, marks);
@@ -1030,7 +1030,7 @@ public sealed partial class AccessibilityTests
         Assert.True(app.Focus(second));
         _ = app.PumpAndSettle();
 
-        Assert.Equal((1, true), (app.Tree.Accessibility.LastRefreshed, app.AccessibilityOf(second).IsFocused));
+        Assert.Equal((1, true), (app.Tree.MainWindow.Accessibility.LastRefreshed, app.AccessibilityOf(second).IsFocused));
     }
 
     /// <summary>
@@ -1095,7 +1095,7 @@ public sealed partial class AccessibilityTests
         );
         _ = app.PumpAndSettle();
         _ = app.AccessibilityTree();
-        AccessibilityNode node = app.Tree.Accessibility.Find(list.Node)!;
+        AccessibilityNode node = app.Tree.MainWindow.Accessibility.Find(list.Node)!;
         (int Count, int Rows, bool Placed) before = Read(node);
 
         state.Scroll.ScrollTo(new Vector2(0, 4_000));
@@ -1153,16 +1153,16 @@ public sealed partial class AccessibilityTests
         );
         _ = app.PumpAndSettle();
         _ = app.AccessibilityTree();
-        Assert.True(app.Tree.Focus.Focus(app.Find("row3").Node));
+        Assert.True(app.Tree.MainWindow.Focus.Focus(app.Find("row3").Node));
         _ = app.PumpAndSettle();
 
         state.Scroll.ScrollTo(new Vector2(0, 1_000));
         _ = app.PumpAndSettle();
-        Assert.True(app.Tree.Accessibility.Find(app.Find("row50").Node) is not null);
+        Assert.True(app.Tree.MainWindow.Accessibility.Find(app.Find("row50").Node) is not null);
         state.Scroll.ScrollTo(new Vector2(0, 10_000));
         _ = app.PumpAndSettle();
         string[] kept = Ids();
-        app.Tree.Focus.Lose(app.Find("row3").Node);
+        app.Tree.MainWindow.Focus.Lose(app.Find("row3").Node);
         _ = app.PumpAndSettle();
         string[] left = Ids();
 
@@ -1170,7 +1170,7 @@ public sealed partial class AccessibilityTests
         Assert.DoesNotContain("row50", kept);
         Assert.DoesNotContain("row3", left);
 
-        string[] Ids() => [.. app.Tree.Accessibility.Find(list.Node)!.Children.Select(row => app.Tree.TestIdOf(row.Node)!)];
+        string[] Ids() => [.. app.Tree.MainWindow.Accessibility.Find(list.Node)!.Children.Select(row => app.Tree.TestIdOf(row.Node)!)];
     }
 
     /// <summary>
@@ -1223,8 +1223,8 @@ public sealed partial class AccessibilityTests
         });
         _ = app.PumpAndSettle();
         _ = app.AccessibilityTree();
-        AccessibilityNode textNode = app.Tree.Accessibility.Find(text.Node)!;
-        AccessibilityNode buttonNode = app.Tree.Accessibility.Find(button.Node)!;
+        AccessibilityNode textNode = app.Tree.MainWindow.Accessibility.Find(text.Node)!;
+        AccessibilityNode buttonNode = app.Tree.MainWindow.Accessibility.Find(button.Node)!;
         AccessibilityNode link = Assert.Single(textNode.Links);
 
         Assert.Equal((SemanticsRole.Hyperlink, "the docs"), (link.Role, link.Name));
@@ -1269,8 +1269,8 @@ public sealed partial class AccessibilityTests
         await using HeadlessApp app = await HeadlessApp.StartAsync(() => Column(start = Linked(), end = Linked().TextAlignment(TextAlignment.End)));
         _ = app.PumpAndSettle();
         _ = app.AccessibilityTree();
-        AccessibilityNode first = Assert.Single(app.Tree.Accessibility.Find(start.Node)!.Links);
-        AccessibilityNode second = Assert.Single(app.Tree.Accessibility.Find(end.Node)!.Links);
+        AccessibilityNode first = Assert.Single(app.Tree.MainWindow.Accessibility.Find(start.Node)!.Links);
+        AccessibilityNode second = Assert.Single(app.Tree.MainWindow.Accessibility.Find(end.Node)!.Links);
         float left = TextCaret.CaretGeometry(app.Tree.Nodes.GetRef(end.Node).Text!, 0, Affinity.Downstream).Rect.X;
 
         Assert.True(left > 0);
@@ -1302,7 +1302,7 @@ public sealed partial class AccessibilityTests
         );
         _ = app.PumpAndSettle();
 
-        app.Tree.Focus.BringIntoView(far.Node);
+        app.Tree.MainWindow.Focus.BringIntoView(far.Node);
         _ = app.PumpAndSettle();
 
         Assert.Equal(220, state.Offset.Get().Y);
@@ -1338,13 +1338,13 @@ public sealed partial class AccessibilityTests
         );
         _ = app.PumpAndSettle();
         var bridge = new Recorder();
-        app.Tree.Accessibility.Bridge = bridge;
+        app.Tree.MainWindow.Accessibility.Bridge = bridge;
         _ = app.AccessibilityTree();
         bridge.Changes.Clear();
 
         items.Set([.. Enumerable.Range(0, 1_010)]);
         _ = app.PumpAndSettle();
-        AccessibilityNode node = app.Tree.Accessibility.Find(list.Node)!;
+        AccessibilityNode node = app.Tree.MainWindow.Accessibility.Find(list.Node)!;
 
         Assert.Contains(bridge.Changes, c => c.Id == node.Id);
         Assert.Equal(1_010, node.SizeOfSet);
@@ -1382,7 +1382,7 @@ public sealed partial class AccessibilityTests
         );
         _ = app.PumpAndSettle();
         _ = app.AccessibilityTree();
-        bool Clickable(Element e) => (app.Tree.Accessibility.Find(e.Node)!.States & AccessibilityStates.Clickable) != 0;
+        bool Clickable(Element e) => (app.Tree.MainWindow.Accessibility.Find(e.Node)!.States & AccessibilityStates.Clickable) != 0;
 
         Assert.Equal((true, false, false), (Clickable(click), Clickable(down), Clickable(tunnel)));
 
@@ -1442,7 +1442,7 @@ public sealed partial class AccessibilityTests
         more.Set(true);
         _ = app.PumpAndSettle();
 
-        Assert.Equal(["two", "more"], app.Tree.Accessibility.Find(text.Node)!.Links.Select(l => l.Name));
+        Assert.Equal(["two", "more"], app.Tree.MainWindow.Accessibility.Find(text.Node)!.Links.Select(l => l.Name));
     }
 
     /// <summary>

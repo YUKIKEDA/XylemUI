@@ -751,7 +751,7 @@ public sealed class FluentDataGridTests
 
         bool announced = app.Announcements.Any(static told => told.Message == "Name column: only the current cell");
         Assert.Equal(across > 0, announced);
-        Element current = app.AccessibilityOf(new Element(app.Tree, app.Tree.Focus.Focused)).ActiveDescendant;
+        Element current = app.AccessibilityOf(new Element(app.Tree, app.Tree.MainWindow.Focus.Focused)).ActiveDescendant;
         Assert.Equal("notes.txt", app.AccessibilityOf(current).Name);
     }
 

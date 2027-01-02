@@ -1013,8 +1013,10 @@ internal static partial class LayoutEngine
     // stretch height is resolved by the parent, which gives it as a known height, or is auto where there is no space to stretch into.
     private static bool HeightFromContent(UiTree tree, in LayoutStyle style, in LayoutInput input)
     {
-        float width = Maybe.Or(input.KnownDimensions.Width, style.WidthAt(tree.Scale).Resolve(input.ParentSize.Width));
-        return float.IsNaN(WithAspectRatio(new(width, style.HeightAt(tree.Scale).Resolve(input.ParentSize.Height)), style.AspectRatio).Height);
+        float width = Maybe.Or(input.KnownDimensions.Width, style.WidthAt(tree.MainWindow.Scale).Resolve(input.ParentSize.Width));
+        return float.IsNaN(
+            WithAspectRatio(new(width, style.HeightAt(tree.MainWindow.Scale).Resolve(input.ParentSize.Height)), style.AspectRatio).Height
+        );
     }
 
     // The height of a node whose factor scales the height its content gave: a height the parent gave as it is, or else the
@@ -1046,7 +1048,10 @@ internal static partial class LayoutEngine
     // Apart from StyleSize, which every node runs: few nodes are lines.
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static OptionalSize LineSize(UiTree tree, in LayoutStyle style, OptionalSize parent) =>
-        WithAspectRatio(new(style.WidthAt(tree.Scale).Resolve(parent.Width), style.HeightAt(tree.Scale).Resolve(parent.Height)), style.AspectRatio);
+        WithAspectRatio(
+            new(style.WidthAt(tree.MainWindow.Scale).Resolve(parent.Width), style.HeightAt(tree.MainWindow.Scale).Resolve(parent.Height)),
+            style.AspectRatio
+        );
 
     // The minimum and the maximum follow the aspect ratio too (Taffy's maybe_apply_aspect_ratio on every resolved size), except
     // the maximum that clamps a stretched item (MaxSizeIgnoringAspectRatio).
@@ -1111,7 +1116,7 @@ internal static partial class LayoutEngine
     // Apart from BorderOf, for the same reason as LineSize.
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static Edges SnappedBorder(UiTree tree, in LayoutStyle style, float parentWidth) =>
-        PixelThickness.Snap(EdgeInsets.ResolveOrZero(style.Border, parentWidth), tree.Scale);
+        PixelThickness.Snap(EdgeInsets.ResolveOrZero(style.Border, parentWidth), tree.MainWindow.Scale);
 
     // The size an axis has when its minimum is at least its maximum: the minimum wins (CSS).
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

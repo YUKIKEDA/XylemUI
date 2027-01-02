@@ -51,7 +51,7 @@ public sealed class TextTrimmingTests
         });
         _ = app.PumpAndSettle();
         _ = app.AccessibilityTree();
-        AccessibilityNode node = app.Tree.Accessibility.Find(text.Node)!;
+        AccessibilityNode node = app.Tree.MainWindow.Accessibility.Find(text.Node)!;
         AccessibilityNode link = Assert.Single(node.Links);
 
         Assert.Equal("nnnnnnnnnn", node.Name);
@@ -122,7 +122,7 @@ public sealed class TextTrimmingTests
         );
         _ = app.PumpAndSettle();
         _ = app.AccessibilityTree();
-        string? name = app.Tree.Accessibility.Find(text.Node)!.Name;
+        string? name = app.Tree.MainWindow.Accessibility.Find(text.Node)!.Name;
 
         app.Pointer.Move(1, 10);
         app.Pointer.Down();
@@ -213,7 +213,7 @@ public sealed class TextTrimmingTests
         _ = app.Keyboard.Press(Key.Tab);
         _ = app.PumpAndSettle();
 
-        Assert.Equal(box.Node, app.Tree.Focus.Focused);
+        Assert.Equal(box.Node, app.Tree.MainWindow.Focus.Focused);
         Assert.Equal("Inside", app.AccessibilityOf(box).Name);
     }
 
