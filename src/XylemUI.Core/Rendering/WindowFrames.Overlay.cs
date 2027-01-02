@@ -9,6 +9,7 @@ internal sealed partial class WindowFrames
 {
     private bool _overlayChanged;
     private DisplayList? _overlayList;
+    private DisplayList? _graphList;
 
     // A region for every node drawn, and not only for those that take the pointer; and the build of the lists it was made for.
     private DisplayList? _outlines;
@@ -21,12 +22,30 @@ internal sealed partial class WindowFrames
     internal IWindowOverlay? Overlay { get; private set; }
 
     /// <summary>
+    /// Gets what draws the graph of the frames, over everything else of the window.
+    /// </summary>
+    internal IWindowOverlay? Graph { get; private set; }
+
+    private bool HasOverlays => Overlay is not null || Graph is not null;
+
+    /// <summary>
     /// Sets what is drawn over the window, and asks for a frame that shows it.
     /// </summary>
     /// <param name="overlay">What draws; <see langword="null"/> for nothing.</param>
     internal void SetOverlay(IWindowOverlay? overlay)
     {
         Overlay = overlay;
+        RedrawOverlay();
+    }
+
+    /// <summary>
+    /// Sets what draws the graph of the frames, and asks for a frame that shows it. The graph asks for none after that: it is drawn again
+    /// in the frames that the app draws.
+    /// </summary>
+    /// <param name="graph">What draws, over the window and every popup; <see langword="null"/> for nothing.</param>
+    internal void SetGraph(IWindowOverlay? graph)
+    {
+        Graph = graph;
         RedrawOverlay();
     }
 
@@ -175,27 +194,61 @@ internal sealed partial class WindowFrames
         return transform;
     }
 
-    // Draws the overlay's list and puts it among those of the frame. Returns how many there are.
+    // Draws the lists of the tools and puts them among those of the frame. Returns how many there are.
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private int AddOverlay(IWindowOverlay overlay, int count)
+    private int AddOverlays(int count)
     {
         SkipToMark();
-        _overlayList ??= new DisplayList(64, 64);
-        _overlayList.Reset(_scale);
+        bool overViews = _target.LayersNativeViews && AnyNativeView(count);
+        if (Overlay is not null)
+        {
+            _overlayList ??= new DisplayList(64, 64);
+            NodeHandle over = DrawOverlay(Overlay, _overlayList, overViews);
+            if (_overlayList.CommandCount > 0)
+            {
+                int at = 1;
+                if (!over.IsNone && _tree.Nodes.IsAlive(over) && _window.Popups.PopupContaining(over) is { } popup)
+                {
+                    at = Math.Max(1, Array.IndexOf(_drawn, popup.List, 0, count) + 1);
+                }
+
+                Array.Copy(_drawn, at, _drawn, at + 1, count - at);
+                _drawn[at] = _overlayList;
+                count++;
+            }
+        }
+
+        if (Graph is not null)
+        {
+            _graphList ??= new DisplayList(256, 64);
+            _ = DrawOverlay(Graph, _graphList, overViews);
+            if (_graphList.CommandCount > 0)
+            {
+                _drawn[count++] = _graphList;
+            }
+        }
+
+        Mark(FrameStage.Tools);
+        return count;
+    }
+
+    private NodeHandle DrawOverlay(IWindowOverlay overlay, DisplayList list, bool overViews)
+    {
+        list.Reset(_scale);
 
         // A text laid out on demand is drawn into the list being built.
         NodeHandle over;
-        _building = _overlayList;
-        if (_target.LayersNativeViews && AnyNativeView(count))
+        _building = list;
+        if (overViews)
         {
-            // The overlay may be drawn into a transparent picture over a native view, as a popup is.
+            // The list may be drawn into a transparent picture over a native view, as a popup is.
             _listText = GrayText;
-            _overlayList.GatherInk();
+            list.GatherInk();
         }
 
         try
         {
-            over = overlay.Draw(this, _overlayList);
+            over = overlay.Draw(this, list);
         }
         finally
         {
@@ -203,22 +256,12 @@ internal sealed partial class WindowFrames
             _listText = _textRendering;
         }
 
-        if (_overlayList.CommandCount > 0)
+        if (list.CommandCount > 0)
         {
-            _overlayList.ResolveGlyphs(_atlas);
-            int at = 1;
-            if (!over.IsNone && _tree.Nodes.IsAlive(over) && _window.Popups.PopupContaining(over) is { } popup)
-            {
-                at = Math.Max(1, Array.IndexOf(_drawn, popup.List, 0, count) + 1);
-            }
-
-            Array.Copy(_drawn, at, _drawn, at + 1, count - at);
-            _drawn[at] = _overlayList;
-            count++;
+            list.ResolveGlyphs(_atlas);
         }
 
-        Mark(FrameStage.Tools);
-        return count;
+        return over;
     }
 
     private bool AnyNativeView(int count)

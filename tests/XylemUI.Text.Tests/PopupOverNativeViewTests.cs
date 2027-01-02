@@ -149,12 +149,13 @@ public sealed class PopupOverNativeViewTests(UiThreadFixture ui) : IDisposable
         });
 
     /// <summary>
-    /// The text of the developer tools' overlay is gray while the window has a native view, as the overlay is then drawn over it.
+    /// The text of the developer tools' overlay, and of their graph, is gray while the window has a native view, as they are then drawn over it.
     /// </summary>
+    /// <param name="graph">Whether what draws is the graph, and not the overlay.</param>
     /// <remarks>
     /// Preconditions:
     /// - A ClearType window with a text and a box that draws a native view while a signal is true, on a target that shows native views;
-    ///   an overlay that draws a letter.
+    ///   an overlay or a graph that draws a letter.
     ///
     /// Steps:
     /// - Read the coverage of the window's text and of the overlay's with no view, with the view, and with no view again.
@@ -162,8 +163,10 @@ public sealed class PopupOverNativeViewTests(UiThreadFixture ui) : IDisposable
     /// Expected:
     /// - The window's is ClearType in all three. The overlay's is ClearType, gray, ClearType.
     /// </remarks>
-    [Fact]
-    public void OverlayText_IsGrayOverAViewOfTheWindow() =>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void OverlayText_IsGrayOverAViewOfTheWindow(bool graph) =>
         ui.Invoke(() =>
         {
             using TextScene scene = Scene(layers: true);
@@ -171,7 +174,15 @@ public sealed class PopupOverNativeViewTests(UiThreadFixture ui) : IDisposable
             var view = new Part();
             scene.Mount(() => Column(Elements.Text("W"), View(view, shows)));
             var overlay = new LetterOverlay();
-            scene.Window.SetOverlay(overlay);
+            if (graph)
+            {
+                scene.Window.SetGraph(overlay);
+            }
+            else
+            {
+                scene.Window.SetOverlay(overlay);
+            }
+
             Settle(scene);
 
             var read = new List<(GlyphCoverage Window, GlyphCoverage Overlay)>();
