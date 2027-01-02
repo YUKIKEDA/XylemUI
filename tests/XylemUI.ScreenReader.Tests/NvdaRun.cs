@@ -63,6 +63,7 @@ internal static partial class NvdaRun
         ["ctrl"] = 0x11,
         ["alt"] = 0x12,
         ["period"] = 0xBE,
+        ["f2"] = 0x71,
         ["f10"] = 0x79,
 
         // NVDA's modifier: Insert, in the desktop and the laptop layouts.

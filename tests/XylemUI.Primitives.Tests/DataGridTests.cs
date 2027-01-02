@@ -108,6 +108,89 @@ public sealed class DataGridTests
     }
 
     /// <summary>
+    /// A press and a move from row to row leave the position across of a grid while the current column shows; a key brings the
+    /// current column back into the view when it does not.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - r0 focused, the current cell (r0, 5), the grid scrolled to 250 across, where column 5 shows.
+    ///
+    /// Steps:
+    /// - Down; read the current cell and the position across. Click (r2, 5); read them. Scroll to 1,000, past column 5; settle; Down;
+    ///   read them.
+    ///
+    /// Expected:
+    /// - (r1, 5) at 250; (r2, 5) at 250; (r3, 5) at 500, the column's start.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task RowToRow_KeepsThePositionAcross_OrShowsTheCurrentColumn()
+    {
+        await using Scene scene = await Scene.StartAsync();
+        _ = scene.App.Focus(scene.RowElement("r0"));
+        _ = scene.App.PumpAndSettle();
+        scene.Current.Set(new DataGridCellKey<string, int>("r0", 5));
+        _ = scene.App.PumpAndSettle();
+        scene.Scroll.ScrollTo(new System.Numerics.Vector2(250, 0));
+        _ = scene.App.PumpAndSettle();
+
+        scene.Press(Key.Down);
+        (DataGridCellKey<string, int>? Cell, float X) down = (scene.Current.Peek(), scene.Scroll.OffsetValue.X);
+        scene.Click(scene.Cell("r2", 5));
+        (DataGridCellKey<string, int>? Cell, float X) pressed = (scene.Current.Peek(), scene.Scroll.OffsetValue.X);
+        scene.Scroll.ScrollTo(new System.Numerics.Vector2(1_000, 0));
+        _ = scene.App.PumpAndSettle();
+        scene.Press(Key.Down);
+
+        Assert.Equal((new DataGridCellKey<string, int>("r1", 5), 250f), down);
+        Assert.Equal((new DataGridCellKey<string, int>("r2", 5), 250f), pressed);
+        Assert.Equal((new DataGridCellKey<string, int>("r3", 5), 500f), (scene.Current.Peek(), scene.Scroll.OffsetValue.X));
+    }
+
+    /// <summary>
+    /// Each key that moves from row to row leaves the position across while the current column shows, and brings the column into the
+    /// view when it does not.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - r0 focused, then the current cell (r50, 5), the grid scrolled to 250 across, where column 5 shows.
+    ///
+    /// Steps:
+    /// - The key; read the current cell and the position across. Scroll to 1,000, past column 5; settle; the key again; read them.
+    ///
+    /// Expected:
+    /// - Another row each time, in column 5; at 250, then at 500, the column's start.
+    /// </remarks>
+    /// <param name="key">The key.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(Key.Up)]
+    [InlineData(Key.Down)]
+    [InlineData(Key.PageUp)]
+    [InlineData(Key.PageDown)]
+    public async Task EachKeyToAnotherRow_KeepsThePositionAcross_OrShowsTheCurrentColumn(Key key)
+    {
+        await using Scene scene = await Scene.StartAsync();
+        _ = scene.App.Focus(scene.RowElement("r0"));
+        _ = scene.App.PumpAndSettle();
+        scene.Current.Set(new DataGridCellKey<string, int>("r50", 5));
+        _ = scene.App.PumpAndSettle();
+        scene.Scroll.ScrollTo(scene.Scroll.OffsetValue with { X = 250 });
+        _ = scene.App.PumpAndSettle();
+
+        scene.Press(key);
+        (DataGridCellKey<string, int> shown, float keeps) = (scene.Current.Peek()!.Value, scene.Scroll.OffsetValue.X);
+        scene.Scroll.ScrollTo(scene.Scroll.OffsetValue with { X = 1_000 });
+        _ = scene.App.PumpAndSettle();
+        scene.Press(key);
+        (DataGridCellKey<string, int> hidden, float reveals) = (scene.Current.Peek()!.Value, scene.Scroll.OffsetValue.X);
+
+        Assert.Equal((5, 250f), (shown.Column, keeps));
+        Assert.Equal((5, 500f), (hidden.Column, reveals));
+        Assert.Equal(3, new[] { "r50", shown.Row, hidden.Row }.Distinct().Count());
+    }
+
+    /// <summary>
     /// The grid's FrozenCount freezes its first columns as a table's does (design §3.4, "先頭の列の固定"): a frozen cell made current
     /// stays where it is drawn, with no scroll.
     /// </summary>
