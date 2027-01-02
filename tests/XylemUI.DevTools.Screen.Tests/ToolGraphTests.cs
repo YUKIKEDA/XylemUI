@@ -569,7 +569,7 @@ public sealed class ToolGraphTests
         Assert.Same(window.Core, app.Screen.Selected!.Window.Core);
     }
 
-    private static string Text(ScreenApp app, string testId) => app.Window.Tree.AccessibleTextOf(app.Window.Find(testId).Node);
+    private static string Text(ScreenApp app, string testId) => app.Window.Core.UiWindow.AccessibleTextOf(app.Window.Find(testId).Node);
 
     private static FrameRecord[] Log(ScreenApp app, int window)
     {
