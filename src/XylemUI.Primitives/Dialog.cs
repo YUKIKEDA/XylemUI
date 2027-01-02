@@ -177,7 +177,12 @@ public static partial class Primitive
             tree,
             anchor,
             isOpen,
-            () => Backdrop(tree, isOpen, content, options(), strings, side, keepsOpen, out made),
+            () =>
+            {
+                // Content that throws leaves the surface of the opening before, which has gone.
+                made = null;
+                return Backdrop(tree, isOpen, content, options(), strings, side, keepsOpen, out made);
+            },
             popup,
             _ => made?.FocusFirst()
         );

@@ -240,6 +240,64 @@ public sealed class MenuTests
     }
 
     /// <summary>
+    /// A menu whose panel throws shows the error node, as any popup does (design §2.2.2, "未処理の例外の行き先"): the exception is
+    /// reported, the app goes on, the focus is in the menu, and Esc closes it and gives the focus back. The same for a panel that
+    /// throws at once and for one that opened well before.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A focusable 100 × 30 anchor, focused; its context menu's panel throws when it is made for the first or for the second time, and
+    ///   has one item otherwise.
+    ///
+    /// Steps:
+    /// - As often as the panel is made: Shift+F10; settle. At the last time read the reports, the popups, and the focused node; Esc; settle.
+    ///
+    /// Expected:
+    /// - One report, of Build, with the panel's exception; one popup, with the focus in it, not on the anchor. After Esc, no popup and the anchor focused.
+    /// </remarks>
+    /// <param name="throwsAt">Which making of the panel throws.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public async Task Menu_WhosePanelThrows_IsReported_AndCloses(int throwsAt)
+    {
+        Element anchor = default;
+        int made = 0;
+        var thrown = new InvalidOperationException("The panel failed.");
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Column(
+                anchor = Box()
+                    .Width(100)
+                    .Height(30)
+                    .Focusable()
+                    .ContextMenu(() => ++made == throwsAt ? throw thrown : Column(MenuItem(Box().Width(200).Height(30), static () => { })))
+            )
+        );
+        _ = app.PumpAndSettle();
+        Assert.True(app.Focus(anchor));
+        for (int i = 1; i < throwsAt; i++)
+        {
+            _ = app.Keyboard.Press(Key.F10, KeyModifiers.Shift);
+            _ = app.PumpAndSettle();
+            _ = app.Keyboard.Press(Key.Escape);
+            _ = app.PumpAndSettle();
+        }
+
+        _ = app.Keyboard.Press(Key.F10, KeyModifiers.Shift);
+        _ = app.PumpAndSettle();
+        ErrorReport report = Assert.Single(app.TakeExceptions());
+        int popups = app.Popups.Count;
+        NodeHandle focused = app.Tree.MainWindow.Focus.Focused;
+        _ = app.Keyboard.Press(Key.Escape);
+        _ = app.PumpAndSettle();
+
+        Assert.Equal((thrown, ExceptionSource.Build), (report.Exception, report.Source));
+        Assert.Equal((1, true), (popups, !focused.IsNone && focused != anchor.Node));
+        Assert.Equal((0, anchor.Node), (app.Popups.Count, app.Tree.MainWindow.Focus.Focused));
+    }
+
+    /// <summary>
     /// The keys of a submenu: Right opens it to the right of its item and focuses its first item; Left closes it and gives the focus
     /// back to the item; Enter opens it again, and Esc closes the submenu alone.
     /// </summary>

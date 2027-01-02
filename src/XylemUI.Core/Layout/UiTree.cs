@@ -890,6 +890,26 @@ internal sealed partial class UiTree
         }
     }
 
+    /// <summary>
+    /// Returns whether the accessibility tree of a node's window is made and read: marks for it are taken only then.
+    /// </summary>
+    /// <param name="node">A live node.</param>
+    /// <returns>Whether it is.</returns>
+    internal bool IsAccessibilityRead(NodeHandle node) => WindowOf(node).MadeAccessibility is { IsActive: true };
+
+    /// <summary>
+    /// Marks a node drawn in another place with no layout, once the tree is made: its own node of the accessibility tree, whose
+    /// descendants' boxes count from it, or, for a node with none, the nodes its subtree gives.
+    /// </summary>
+    /// <param name="node">The node.</param>
+    internal void MarkAccessibilityMoved(NodeHandle node)
+    {
+        if (WindowOf(node).MadeAccessibility is { IsActive: true } accessibility)
+        {
+            accessibility.MarkMoved(node);
+        }
+    }
+
     // A node put under a parent may put a node relations name below new ancestors (AccessibilityTree.Attached), once the tree is made.
     private void NoteAttached(NodeHandle child)
     {
@@ -1442,13 +1462,13 @@ internal sealed partial class UiTree
 
     /// <summary>
     /// Gets the number of children marked to stay at the visible start of their span (<see
-    /// cref="ElementExtensions.PinToSpanStart"/>): the strips look for them after a scroll only while there is one.
+    /// cref="ElementExtensions.PinToSpanStart"/>): the strips and the tables' columns look for them after a scroll only while there is one.
     /// </summary>
     internal int SpanPins => _spanPins.Count;
 
     /// <summary>
     /// Returns the mark of a child that stays at the visible start of its span (<see cref="ElementExtensions.PinToSpanStart"/>): the
-    /// draw stage, the hit test, and the accessibility tree move the node across by <see cref="SpansHost.PinShiftOf"/>.
+    /// draw stage, the hit test, and the accessibility tree move the node across by <see cref="SpanPin.ShiftOf"/>.
     /// </summary>
     /// <param name="node">The node.</param>
     /// <returns>The mark, or <see langword="null"/> for a node with none.</returns>
@@ -1461,8 +1481,8 @@ internal sealed partial class UiTree
     internal void UnpinFromSpanStart(NodeHandle node) => _ = _spanPins.Remove(node);
 
     /// <summary>
-    /// Marks a child of a strip's item to stay at the visible start of its span (<see cref="ElementExtensions.PinToSpanStart"/>), and
-    /// counts it.
+    /// Marks a child of a strip's item or of a cell to stay at the visible start of its span (<see
+    /// cref="ElementExtensions.PinToSpanStart"/>), and counts it.
     /// </summary>
     /// <param name="node">The child.</param>
     /// <returns>Whether the node had no mark before.</returns>
@@ -1658,8 +1678,8 @@ internal sealed partial class UiTree
     /// Returns how far the draw stage moves a node from its place in its parent: a virtualized list's row that stays at the viewport's
     /// start (<see cref="IVirtualHost.StuckShift"/>) is moved along the list's axis; a frozen column's cell of a row (<see
     /// cref="VirtualColumns.FrozenCount"/>) across by the list's position across, which keeps it at the viewport's start; a child of a
-    /// strip's item marked to stay at the visible start of its span (<see cref="ElementExtensions.PinToSpanStart"/>) across, by <see
-    /// cref="SpansHost.PinShiftOf"/>; any other node is not. A pinned child of a scroll container is not moved by the container's
+    /// strip's item or of a cell marked to stay at the visible start of its span (<see cref="ElementExtensions.PinToSpanStart"/>)
+    /// across, by <see cref="SpanPin.ShiftOf"/>; any other node is not. A pinned child of a scroll container is not moved by the container's
     /// scroll (<see cref="IntoParent"/>).
     /// </summary>
     /// <param name="node">A live node.</param>
@@ -1675,7 +1695,7 @@ internal sealed partial class UiTree
 
         if (SpanPinOf(node) is not null)
         {
-            return new Vector2(SpansHost.PinShiftOf(this, node), 0);
+            return new Vector2(SpanPin.ShiftOf(this, node), 0);
         }
 
         if (parent.IsNone || VirtualHostOf(parent) is not { StickyCount: > 0 } host)

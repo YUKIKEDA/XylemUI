@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using static XylemUI.Elements;
+using NodeHandle = XylemUI.Handle<XylemUI.UiNode>;
 
 namespace XylemUI.Text.Tests;
 
@@ -114,6 +115,68 @@ public sealed class SharedAtlasTests(UiThreadFixture ui) : IDisposable
             Assert.True(atlas.EvictionCount > 0);
             Assert.Equal(builds + 1, first.Window.MainBuilds);
             Assert.Equal(Alone("日本", "X"), Drawn(first, atlas));
+        });
+
+    /// <summary>
+    /// A path in a popup, painted into the atlas as the target draws, takes no room of the window's own list, which another window's
+    /// frame left unprotected: the window's list is built again in the same frame.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An atlas of 4 plots in steady state, each with room for one 24 px glyph or one path of 24 x 24. The first window shows "日本"
+    ///   and an open popup that draws nothing, in a target that paints the paths of its lists; settled. The second window opened after
+    ///   it and shows "WX": the 4 plots are full, and nothing was evicted.
+    ///
+    /// Steps:
+    /// - The popup draws a path; run the first window's frame.
+    ///
+    /// Expected:
+    /// - The frame built the window's list, and the window draws the coverage that the same window draws with an atlas of its own.
+    /// </remarks>
+    [Fact]
+    public void PopupAloneDrawsAPath_BuildsEveryList() =>
+        ui.Invoke(() =>
+        {
+            var atlas = SmallAtlas();
+            bool shown = false;
+            NodeHandle drawn = default;
+            var open = Signal.Create(true);
+            PathGeometry triangle = PathGeometry.Parse("M0 0L24 0L0 24Z");
+            using var first = new TextScene(_font, atlas, target: new PaintingTarget()) { UiLocale = Locale.Parse("ja") };
+            first.Mount(() =>
+                Column(
+                    Elements.Text("日本").FontSize(24),
+                    Box()
+                        .Width(10)
+                        .Height(10)
+                        .Popup(open, () =>
+                        {
+                            Element box = Box().Width(24).Height(24);
+                            drawn = box.Node;
+                            return box.Draw(
+                                (context, _) =>
+                                {
+                                    if (shown)
+                                    {
+                                        context.FillPath(triangle, Color.FromRgb(0));
+                                    }
+                                }
+                            );
+                        })
+                )
+            );
+            Settle(first);
+            using TextScene second = Open(atlas, static () => "WX");
+            int before = atlas.EvictionCount;
+            int builds = first.Window.MainBuilds;
+
+            shown = true;
+            Invalidation.Invalidate(first.Tree, drawn, ChangeKind.Color);
+            first.Draw();
+
+            Assert.Equal(0, before);
+            Assert.Equal(builds + 1, first.Window.MainBuilds);
+            Assert.Equal(Alone("日本", null), Drawn(first, atlas));
         });
 
     /// <summary>
@@ -354,6 +417,12 @@ public sealed class SharedAtlasTests(UiThreadFixture ui) : IDisposable
                 continue;
             }
 
+            if (tag == CommandTag.Path)
+            {
+                _ = reader.ReadPath();
+                continue;
+            }
+
             Assert.Equal(CommandTag.GlyphRun, tag);
             foreach (GlyphInstance glyph in reader.ReadGlyphRun().Glyphs)
             {
@@ -393,6 +462,24 @@ public sealed class SharedAtlasTests(UiThreadFixture ui) : IDisposable
     }
 
     private sealed class Picture() : SurfacePicture(10, 10);
+
+    // Paints the paths of its lists into the atlas, as the renderer does before it uploads it.
+    private sealed class PaintingTarget : IRenderTarget
+    {
+        private readonly PathImages _images = new();
+
+        public void Draw(ReadOnlySpan<DisplayList> lists, Color clearColor, GlyphAtlas atlas, TextureCache images)
+        {
+            foreach (DisplayList list in lists)
+            {
+                _images.Prepare(list, atlas, isReady: true);
+            }
+
+            _images.EndFrame();
+        }
+
+        public PresentResult Present() => PresentResult.Shown;
+    }
 
     // Counts the frames drawn, and has surfaces whose pictures the test publishes.
     private sealed class PictureTarget : IRenderTarget

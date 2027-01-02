@@ -75,6 +75,9 @@ public static partial class Primitive
         /// </summary>
         public TabStripState<T, TKey> Strip => _strip;
 
+        // What sets up the strip before it is built.
+        public Action<TabStripState<T, TKey>>? Prepare { get; set; }
+
         /// <summary>
         /// Gives the focus to the content of the selected key: to the node of it that had the focus last, else its first node that can
         /// take it, else the selected tab.
@@ -91,6 +94,7 @@ public static partial class Primitive
         )
         {
             _strip = new TabStripState<T, TKey>(items, key, selected, tab, stripOptions);
+            Prepare?.Invoke(_strip);
             Element strip = _strip.Build(_links.TabMade);
             _strip.Closing = Closing;
             _tree = strip.Tree!;

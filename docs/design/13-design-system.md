@@ -6048,10 +6048,13 @@ public sealed record DateTimeFieldOptions
   - ボタンの押下で開いた時、フォーカスが欄に無ければ、先に最初の区切りへ移す。
   - ポップアップの根は役 Dialog で、名前は行 LC4 の「日付を選ぶ」である。`Modal` は付けない。
   - ポップアップは §7.3 のモーダルでないポップアップである。外の押下（`ConsumeOutsidePress`）、窓が非活性になった時、アンカーの祖先のスクロール、ほかのポップアップが開いた時、フォーカスが欄とポップアップの外へ移った時に閉じる。
-  - 開いたまま、フォーカスが欄とポップアップの外へ移った時（Tab で先へ進む、ほかの所を押すなど）は、欄を離れた時と同じく欄を読む（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2289#issuecomment-8282269502)）。打った日時は値になり、足りなければ誤りが出る。フォーカスがポップアップへ入る時は読まない。Fluent UI React v9 の DatePicker も、閉じる時はいつも打った文字を読む（`useDatePicker.tsx` 223〜235 行目の `dismissDatePickerPopup`、外の押下の 438〜442 行目）。WinUI の CalendarDatePicker には打つ文字が無く、開くと値の日を選んで見せる（`calendardatepicker_partial.cpp` 974〜1004 行目の `SyncDate`）
+  - 開いたまま、フォーカスが欄とポップアップの外へ移った時（Tab で先へ進む、アプリがフォーカスを移すなど）は、欄を離れた時と同じく欄を読む（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2289#issuecomment-8282269502)）。打った日時は値になり、足りなければ誤りが出る。フォーカスがポップアップへ入る時は読まない。Fluent UI React v9 の DatePicker も、閉じる時はいつも打った文字を読む（`useDatePicker.tsx` 223〜235 行目の `dismissDatePickerPopup`、外の押下の 438〜442 行目）。WinUI の CalendarDatePicker には打つ文字が無く、開くと値の日を選んで見せる（`calendardatepicker_partial.cpp` 974〜1004 行目の `SyncDate`）
+  - 外の押下は、カレンダーを閉じるだけで、押した先には届かない（CalendarDatePicker と §7.3 の表のとおり、`ConsumeOutsidePress`）。フォーカスは区切りへ戻るが、閉じた時に、欄を離れた時と同じく欄を読む（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2289#issuecomment-8284296075)）。打った日時が値になり、足りないか読めなければ、離れた時と同じ誤りが出る（導いた）。押下が欄の中（区切りや、欄のカレンダーのボタン）に当たった時は、欄を離れていないので読まない（決定の「離れた時と同じ」から導いた）。Esc は読まない（上のとおり）。押した先のボタンは、次の押下で働く
+  - 押下を押した先へも届ける形は採らない（Fluent UI React v9 の DatePicker の形。`docs/design-decisions.md`「日付と時刻の欄のカレンダーのボタン（行 B12a）」）
   - ポップアップの中は Calendar で、CalendarDatePicker と同じ部品を使う。回る列（DatePicker・TimePicker）のポップアップは使わない。
 - **開く時（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2289#issuecomment-8282269502)）:** 開く時は欄を読まず、値も書かない。
   - 日付の区切りが読めればその日を、読めなければ値の日を、どちらも無ければ今日を選び、その月を開く。
+  - 区切りの日か値の日で開いた時は、その日がカレンダーの選んだ日になり、読み上げでも「選択」と読まれる。どちらも無く今日で開いた時は、今日にフォーカスがあるだけで、選んだ日は無い（CalendarDatePicker と同じ。導いた）。
   - CalendarDatePicker は開く前に欄を読む。区切られた欄で同じように読むと、空の時刻が、日を選ぶ前に誤りになるからである。
 - **テーマと見本（導いた）:** `Fluent.DateTimeField` と `Fluent.DateTimeRangeField` は、`Fluent.CalendarDatePicker` と同じボタンの字形とポップアップの枠を持つ。明・暗・ハイコントラストの golden と、NVDA の読み上げの確かめ（ja と en）を、同じ PR で入れる。
 - **予定表の標準の入力の画面（導いた）:** 時刻つきの予定の始まりと終わりの欄に、既定でボタンが出る。画面の側では設定を変えない。
@@ -7255,9 +7258,16 @@ ScheduleResourceCountLabel(int count)                              // 畳んだ�
 
 - 縦に動かすと時刻、横に動かすと人と日が変わる。新しい `Resources` は `AppointmentChange.After` に入る。替わる人の決まりは、上のタイムラインの表のとおりである（導いた。[決定](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088352092)、[決定](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088465730)、[決定](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088466081)）
 - 終日の段と格子の間の動き、目盛り、`CanChange` を聞く時は、上の日と週の表示と同じである（導いた）。`CanChange` は、列が変わった時にも聞く（導いた。タイムラインの行と同じ）
-- 畳んだ列とまとまりの見出しには落とせず、置けない印を出す（導いた。タイムラインと同じ）
+- 畳んだ列とまとまりの見出しには落とせず、置けない印を出す（導いた。タイムラインと同じ）。予定を持ったまま上で止めても、まとまりは開かない（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8296885764)）。通りがかりに開いて列がずれ、ポインタの下の人が変わることがない
+- **置き先の形（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8296862210)）:** 2 人以上の予定を動かす間、置き先の形は、ポインタのある列だけに出す。元の箱は全部を薄くする。離すと、予定に残る人の箱が全部、新しい時刻へ動く。タイムラインも同じ形である
+- **「割り当てなし」の列（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8296885764)）:** 当たる予定が無くて列が無い時は、ドラッグの間も出さない。つかんだ時に、列の並びがずれない。最初の 1 件の担当は、入力の画面のリソースの欄で外す
 - **長さを変える時となぞる時（導いた。タイムラインの「行は変わらない」「範囲は始めた行のまま」を列に当てる）:** 人は、始めた列の人のまま変わらない。2 日以上では、日だけがポインタに従う。ほかの人の列の上でも、その列の日と時刻を使う。なぞった予定は、その列の人の新しい予定になり、「割り当てなし」の列では割り当ての無い予定になる
 - **左右の端（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8099324564)）:** 端の内側 20 で、まず横へスクロールする。それ以上動かない所で 1 秒止めると、前か次の期間へ送る。1 秒は、スクロールが止まった時から数える（導いた。スクロールの続きで送ってしまわない）。送った後の決まりは、上の「左右の端で別の週へ送る」と同じである（導いた）
+  - 送った後も、横の位置を保つ（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8296862210)）。ポインタの下の人と曜日が変わらないので、ちょうど 1 週間後へ移せる
+  - 上下の端の自動スクロールも、上の日と週の表示と同じく働く（導いた）。隅では、縦と横が同時に動く。横の端の 1 秒は、縦のスクロールが続いていても、横が止まった時から数える（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8296983127)）
+  - 空いた時間をなぞる間は、横の端でスクロールだけをし、期間は送らない（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8296983127)）。今の日と週の表示のなぞりも、期間を送らない
+- **指でつかむ所（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8296983127)）:** 長押しした箱にだけ丸いつまみを出し、同じ予定のほかの人の箱には出さない
+- **途中で列が変わった時（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8296983127)）:** 期間を送った時や、アプリが予定か人の一覧を渡し直した時に、列の数や並びが変わったら、ポインタの下の列で置き先を決め直す
 
 **キーと a11y:**
 
@@ -7272,7 +7282,7 @@ ScheduleResourceCountLabel(int count)                              // 畳んだ�
 - 作るのは、見えている列と、その前後の `CacheExtent` の列だけである。列の範囲は `VirtualColumns` で引く。格子の本体は、高さが 24 時間分（`HourHeight` × 24）の行を 1 つだけ持つ、縦の `VirtualFor` にする。`VirtualColumns` は縦の一覧の横の位置から範囲を引くので（`src/XylemUI.Core/Elements/VirtualColumns.cs`）、この形なら新しい口は要らない
 - 人の見出しと終日の段は、一覧の外の行に、同じ `VirtualColumns` で `VirtualCells` を作り、横の位置を平行移動で合わせる。表の見出し（`Table.Header.cs` の `MakeHeader`）と同じ形である
 - 日付とまとまりの見出しは、何列もまたぐ。同じ一覧に、またぐ幅を持つ別の `VirtualColumns` を作り、その 1 列を 1 つの見出しにする
-- 人が先の終日の帯は、日をまたいで重なるので `VirtualSpans`（§3.4）で作る。見出しの文字を左の端に残すのは、§3.4 の「項目の中の子を、見えている始まりの端に留める」に載せる。その口は、行 SC8 が `VirtualSpans` の項目に入れ、行 SC11 が `VirtualCells` のセルに広げる
+- 人が先の終日の帯は、日をまたいで重なるので `VirtualSpans`（§3.4）で作る。見出しの文字を左の端に残すのは、§3.4 の「項目の中の子を、見えている始まりの端に留める」に載せる。その口は、行 V2D が `VirtualSpans` の項目に入れ、行 SC11 の実装の 1 つ目が `VirtualCells` のセルに広げた
 - 時刻の欄は一覧の外に置き、縦の位置を平行移動で合わせる。時刻の欄の上のホイールも、本体を動かす（導いた。今は、欄が同じスクロールの箱の中にある）。先頭の列として固定する形（`FrozenCount`）は使わない。時刻のマスのフォーカスの枠と、ドラッグの置き先の層が、予定表に 1 つずつあり、列の上に描く。固定した列は同じ行の中では最後に描くが、その行の上に重ねた層よりは下になり、時刻の欄に枠がかかる
 - 期間が変わる時は、上の「箱の使い回し」と同じく、消える列の箱を来る列が受け取る
 - 縦と横のスクロール、ドラッグの間のフレームのうち、作る物が変わらないフレームは割り当て 0 にする
@@ -7284,7 +7294,7 @@ ScheduleResourceCountLabel(int count)                              // 畳んだ�
 - **列と幅（Primitives）:** 4 つの期間が渡す日。`DaysFirst` と `ResourcesFirst` の列の順。見える幅が、下限の幅の和より 1 狭い時は下限の幅でスクロールし、1 広い時は端まで広がること。悪い幅で投げること。`Date` の日が左の端に来ることと、期間を移っても横の位置が変わらないこと。人が 0 人、1 人、100 人の時。一覧が null の時に、上の日の表示と同じ形になること。割り当ての無い予定が現れると、どの日にも列が足され、無くなると消えること
 - **見出し（Primitives）:** 横にスクロールした後の見出しと列の左の端が同じこと。日付の文字が、見えている左の端に残り、その日の終わりで外へ出ること。まとまりを畳むと、どの日でも 1 列になり、タイムラインに替えても畳んだままであること。畳んだ帯が、中の予定の区間の和と同じこと（乱数の予定で、1 分ごとに比べる）
 - **予定（Primitives）:** 2 人の予定の箱が 2 つで、どちらを押しても両方が選んだ見た目になること。重なりを列ごとに数えること。3 日続く終日の予定が、人が先では 1 本、日が先では 3 つであること
-- **ドラッグ（Desktop、行 SC12）:** タイムラインの表の 4 つの行き先。日と人が一緒に変わること。長さの変更となぞりで、ほかの人の列へ出ても人が変わらないこと。スクロールが止まる前の 1 秒では期間が変わらず、止まってから 1 秒で変わること。つかんだ列が範囲の外へ出ても、ドラッグが続くこと
+- **ドラッグ（Desktop、行 SC12）:** タイムラインの表の 4 つの行き先。日と人が一緒に変わること。長さの変更となぞりで、ほかの人の列へ出ても人が変わらないこと。スクロールが止まる前の 1 秒では期間が変わらず、止まってから 1 秒で変わること。つかんだ列が範囲の外へ出ても、ドラッグが続くこと。2 人の予定では、置き先の形がポインタの列の 1 つだけで、元の箱が 2 つとも薄くなり、離すと残る人の箱がどれも動くこと。畳んだ列の上で 2 秒止めても開かないこと。当たる予定が無い時に、ドラッグの間も「割り当てなし」の列が出ないこと。送った後の横の位置が前と同じこと。隅で縦と横が同時に動くこと。なぞりでは、端で 2 秒止めても期間が変わらないこと。指のつまみが、2 人の予定でも 1 つの箱だけに出ること。ドラッグの途中で列が増えたら、ポインタの下の人が置き先になること
 - **キー（Primitives と Desktop）:** 左右が画面の外の列へ動く時の位置。畳んだ列を飛ばすこと。PageDown の行き先。まとまりの見出しの開閉
 - **作る数と割り当て:** 100 人 × 14 日で、作る列が見える数と前後の分だけであること。作る列が変わらない横のスクロールと、縦のスクロールのフレームの割り当てが 0 であること
 - **画素とスクリーンリーダー:** Fluent のゴールデン（ライト、ダーク、ハイコントラスト）。NVDA で、別の人の列、同じ人の別の日、2 人の予定の読み方
@@ -7709,7 +7719,7 @@ DockLayout back = DockLayout.FromJson(saved, version: 3, PanelOf) ?? DefaultLayo
 - **タブに入れる位置（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2073#issuecomment-8092023215)）:** メソッドと右クリックのメニューの「移動」で `DockTarget.Tabs(id)` に入れる時は、指したタブのすぐ右に入れる。`DockTarget.Documents` も、その区画の選んでいるタブのすぐ右に入れる（導いた。同じ決定）。ドラッグの時は、落とした位置に入る（[2-22 の決定](https://github.com/YUKIKEDA/XylemUI/issues/2060#issuecomment-8090948655)）
 - **外れた区画の大きさ（[決定](https://github.com/YUKIKEDA/XylemUI/pull/2137#issuecomment-8111025311)）:** パネルが動いたり閉じたりして、分割の子の区画が空になって外れる時、その子の割合を、残りの子に今の割合に比例して分ける。たとえば `Sizes` が [0.5, 0.25, 0.25] の分割から 3 つ目が外れると、[2/3, 1/3] になる。残りの子どうしの比は変わらない。隣の子だけが受け取る形は採らない（`docs/design-decisions.md`「ドッキング（行 DK1）」）。子が 1 つになった分割はたたみ、残った子がその分割の割合をそのまま受け継ぐ（導いた。13 巡目の決定のたたみ方: 子が 1 つの節は、その子に置き換わる）。区画を分けて入れる時は、指した区画の割合を半分ずつにする（導いた。下の「落とす先の見せ方」の決定は、落とした時の形を面で見せ、区画の上では、その向きの半分を色付けて見せる。見せた形と落とした結果を同じにするには、半分ずつに分けるしかない）。行 DK2 の実装（PR #2137）がこの形で、`DockLayoutTests.Move_ToASide_Splits_AndAwayFoldsTheSplit` が確かめる
 - **初めて開く文書の行き先（[2-10 の決定](https://github.com/YUKIKEDA/XylemUI/issues/2060#issuecomment-8090912679)）:** 最後にフォーカスのあった文書の区画へ（`DockTarget.Documents`）。`Open` の `target` を省いた時の行き先で、`layout.Open("main.cs")` と書ける（導いた。決定の例の形。`DockTarget` の既定の値を `Documents` にする）。今の区画は、`Select` とフォーカスで決まり、保存した最近使った順からも戻る（導いた）
-- **閉じる要求（導いた）:** 文書は、利用者がタブを閉じても、すぐには配置から外さない。`DockOptions.CloseRequested` に ID を渡し、アプリが `Close(id)` を呼ぶ。保存していない文書を、アプリが止められる。§13.1「Tabs」の `TabStripOptions.CloseRequested` と同じ形である。`CloseRequested` が無い時は、ドックが `Close(id)` を呼ぶ（導いた。Tabs と違い、ドックは配置のシグナルを持っているので、自分で閉じられる）。道具は、閉じる要求を出さずに隠す（導いた。隠すだけで、中身は残る）
+- **閉じる要求（導いた）:** 文書は、利用者がタブを閉じても、すぐには配置から外さない。`DockOptions.CloseRequested` に ID を渡し、アプリが `Close(id)` を呼ぶ。保存していない文書を、アプリが止められる。§13.1「Tabs」の `TabStripOptions.CloseRequested` と同じ形である。`CloseRequested` が無い時は、ドックが `Close(id)` を呼ぶ（導いた。Tabs と違い、ドックは配置のシグナルを持っているので、自分で閉じられる）。道具は、閉じる要求を出さずに隠す（導いた。隠すだけで、中身は残る）。「{0} を閉じました」は、利用者が求めた閉じだけを読む。求めた後に、その文書の中を押すかキーを押したら、アプリが断ったと見なし、後からコードで閉じても読まない（作り手の選択。アプリは断ったことをドックに伝えないので、利用者が使い続けたことで見分ける）
 - **空の文書の区画（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2060#issuecomment-8091068874)）:** 文書が 1 つも無い時、文書の区画には `DockOptions.Empty` の中身を出す。渡さなければ何も描かない。その時は、タブの帯も出さない（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2181#issuecomment-8118278976)）
 - **広げる区画（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2060#issuecomment-8091068874)）:** `DockOptions.Zoomed` に、広げている区画のパネルの ID を書く。アプリが書けば広がり、利用者が広げるとドックが書く。null は広げていない。渡さなければ、ドックが自分で持つ（導いた。`Signal` を受けるほかの部品と同じ）。広げている区画から、そのパネルが外れた時は null に戻す（導いた）
 
@@ -7726,6 +7736,12 @@ DockLayout back = DockLayout.FromJson(saved, version: 3, PanelOf) ?? DefaultLayo
 - **落とす先の見せ方（問い 1 の[決定](https://github.com/YUKIKEDA/XylemUI/issues/2060#issuecomment-8090668753)）:** 落とした時の形を、薄い色の面で見せる。区画の上では、ポインタのある所に応じて、上下左右の半分か、区画全体（タブにまとめる）が色付く。方位の印（Visual Studio の guide diamond、Dock の `PART_TopIndicator`）は出さない。窓全体の端にも、同じ面で的を出す（導いた。13 巡目の「窓全体の端に置く的」を、同じ見せ方で出す）
 - **面の分け方（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2060#issuecomment-8091184830)）:** 区画を、外側の 4 つの帯（区画の幅と高さの 4 分の 1）と、真ん中に分ける。帯の上では、その向きの半分が色付いて区画を分け、真ん中では区画全体が色付いてタブにまとめる
 - **タブの帯に落とす時（[2-22 の決定](https://github.com/YUKIKEDA/XylemUI/issues/2060#issuecomment-8090948655)）:** 同じ帯の中の並べ替え（§13.1「並べ替え」の問い 1〜3）と同じにする。ポインタの下のタブに drag-over の見た目を付け、落とすとそのタブの位置に入る。帯の中でタブの外なら末尾に入る
+- **タブの帯と窓の端が重なる所（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2181#issuecomment-8119920068)）:** タブの帯の上では、いつもタブを優先する。上の端の的は、帯のすぐ下の 40 に置く。区画の面とでは、前の決定どおり窓の端が勝つ。VS Code 1.151.1 も、タブの帯の分だけ落とす先の面を下げる（`editorDropTarget.ts` の `getOverlayOffsetHeight`）
+- **角（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2181#issuecomment-8119920068)）:** 2 つの帯が重なる角では、近い方の辺に置く
+- **自分の区画（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2181#issuecomment-8119920068)）:** 真ん中には落とせない。面を出さず、カーソルを禁止の印にする。帯の上では、ほかにタブがあれば、今の区画を分ける
+- **落とした後のフォーカス（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2181#issuecomment-8119920068)）:** 落としたパネルの中身へ移す。同じ帯の中で並べ替えた時は動かさない。VS Code も、落とした先の区画へ移す（`editorDropTarget.ts` 591〜592 行目）
+- **畳んだ道具（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2181#issuecomment-8119920068)）:** 畳んだ名前と、滑り出た道具は、ドラッグでは動かせない。端へ戻してから動かす
+- **広げている間のドラッグ（作り手の選択）:** 見えている区画だけを落とす先にし、窓の端の的は出さない。隠れている端の形を面で見せられないためである
 - **浮かせる・戻すの近道（問い 11 の[決定](https://github.com/YUKIKEDA/XylemUI/issues/2060#issuecomment-8090701355)）:** タブを Ctrl+ダブルクリックすると、浮かせると戻すを切り替える。Ctrl を押しながらドラッグすると、落とす先に吸い付かずに浮いた窓として動く。Visual Studio と同じ操作である。戻す先は、浮かせる前に覚えた場所である（導いた。閉じた道具を前と同じ場所に出す問い 4 と同じ）
 - **窓の外へ出す時（[2-20 の決定](https://github.com/YUKIKEDA/XylemUI/issues/2060#issuecomment-8090938020)）:** 引き出した時の区画の大きさで、つかんだ所がポインタの下に来る位置に浮いた窓を作る。窓の外へ出た時から、放す前に、できる窓の輪郭を見せる（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2060#issuecomment-8091755440)）
 - ドラッグを始める距離、Esc での取り消し、ドラッグの見た目のタブは、§7 のドラッグ＆ドロップ（行 DD1）と §13.1「並べ替え」の問い 3 と同じである（導いた）
@@ -7773,6 +7789,12 @@ DockLayout back = DockLayout.FromJson(saved, version: 3, PanelOf) ?? DefaultLayo
 
 **右クリックのメニュー（問い 10 の[決定](https://github.com/YUKIKEDA/XylemUI/issues/2060#issuecomment-8090701033)、中身は [2-28 の決定](https://github.com/YUKIKEDA/XylemUI/issues/2060#issuecomment-8090954170)、文言は[決定](https://github.com/YUKIKEDA/XylemUI/issues/2060#issuecomment-8091068874)）:** タブの右クリックと、メニューのキー（Shift+F10 とアプリケーション キー）で開く。上から、閉じる、ほかを閉じる、右側をすべて閉じる（この 2 つは文書だけ）、新しい窓に出す（浮いた窓の中では、元の窓に戻す）、自動的に隠す（道具だけ）、移動（左・右・上・下の区画と、4 つの端のサブメニュー）、区画を広げる、である。制限で使えない項目は、消さずに灰色にする。道具の区画の「…」のボタンは、同じメニューを開く（導いた）。
 
+- **開く所（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2181#issuecomment-8119920068)）:** タブと、端に畳んだ道具の名前。パネルの中身の上では、右クリックでも Shift+F10 でも開かない。AvalonDock v5.1.0（`LayoutAnchorControl.cs` の `OnMouseRightButtonUp`）と Dock v12.2.0（`ToolPinItemControl`）も、畳んだ名前で開く
+- **選択（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2181#issuecomment-8119920068)）:** 右クリックしたタブには切り替えない。メニューは、右クリックしたタブのパネルに働く。VS Code と同じである（`multiEditorTabsControl.ts`）
+- **「ほかを閉じる」「右側をすべて閉じる」（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2181#issuecomment-8119920068)）:** 同じ区画の文書だけを閉じる。道具と、閉じられない文書は残す。`CloseRequested` は、文書ごとに 1 回ずつ呼ぶ
+- **「移動」で灰色にする項目（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2181#issuecomment-8119920068)）:** 今いる端と、そのパネルを置けない向き、分けられない向き。畳んだ道具では、区画の 4 つの向きがどれも灰色になる
+- **広げている間（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2181#issuecomment-8119920068)）:** 「区画を広げる」の代わりに「元に戻す」を出す。畳んだ道具では灰色にする（導いた。区画が無い）
+
 **見た目（Fluent。[2-21〜2-24 の決定](https://github.com/YUKIKEDA/XylemUI/issues/2060#issuecomment-8090948655)、[2-25 の決定](https://github.com/YUKIKEDA/XylemUI/issues/2060#issuecomment-8090954170)）:**
 
 - **落とす先の面:** `colorBrandBackground2` の面に、1 px の `colorBrandStroke1` の線、角の丸みは 4。窓の端の的も同じである（導いた）。ハイコントラストでは面を塗らず、`Highlight` の 2 px の枠だけにする
@@ -7787,6 +7809,9 @@ DockLayout back = DockLayout.FromJson(saved, version: 3, PanelOf) ?? DefaultLayo
 - 区画は、今の `Tabs` と同じく、タブの一覧とタブの中身として読ませる（導いた）
 - 文書の区画と 4 つの端は、それぞれ名前の付いた区域（region）にする（[2-27 の決定](https://github.com/YUKIKEDA/XylemUI/issues/2060#issuecomment-8090954170)）。名前は下の文言の表のとおりである。F6 で移った時に、区域の名前が読まれる（導いた）。浮いた窓は窓なので、区域を足さない（導いた）
 - キー、メニュー、マウスのどれでパネルを動かしても、結果を読ませる。文は下の表のとおりで、知らせは、画面に出ない知らせの仕組み（行 AX5、#2050）で出す（導いた）
+- **「{1}」に入る言葉（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2181#issuecomment-8119920068)）:** キーとメニューでは、選んだ言葉（左の区画、左の端など）。ドラッグでは、落ちた区域の名前（左の端、文書など）。畳んだ道具を戻した時は、戻った端の名前
+- **読まない時（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2181#issuecomment-8119920068)）:** 同じ帯の中の並べ替え、区画を広げる・戻す、アプリのコードだけで変えた時
+- **閉じた時（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2181#issuecomment-8119920068)）:** 閉じる要求を出した時でなく、アプリが本当に閉じた時に読む。続けて閉じた時は、最初の 1 つをすぐ読み、止まってから最後の 1 つを読む（`BurstAnnouncer`）
 - 畳んだ道具の名前は、ボタンとして読ませ、開いているかを `Expanded` で伝える（導いた。押すと滑り出る形は、開け閉めのボタンである）
 
 **文言（行 LC4 の辞書に足すもの。英語と日本語）:** メニューの言葉は[決定](https://github.com/YUKIKEDA/XylemUI/issues/2060#issuecomment-8091068874)、読み上げの文は 2-27 の 2 つの例とメニューの言葉から導いた。`{0}` はパネルの題名である。

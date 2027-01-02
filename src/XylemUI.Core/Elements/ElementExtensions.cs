@@ -2394,13 +2394,15 @@ public static partial class ElementExtensions
     }
 
     /// <summary>
-    /// Marks a child of an item of a strip of spans (<see cref="VirtualSpans"/>) to stay at the visible start of the item's span
+    /// Marks a child of an item of a strip of spans (<see cref="VirtualSpans"/>), or of a cell of a table's row (<see
+    /// cref="VirtualCells"/>), to stay at the visible start of the item's span, a cell's being its column
     /// (design §3.4, "項目の中の子を、見えている始まりの端に留める", an internal way): while the item starts before the list's visible
     /// part, or before the frozen columns' end, the draw stage and the hit test move the child across by min(that edge − the item's
     /// start, the item's length − the child's length), and at least 0, with no layout; its box for assistive technology is where it
-    /// is drawn. A timeline keeps an event's title at the visible left.
+    /// is drawn. A timeline keeps an event's title at the visible left, and columns keep a heading there. A child of a frozen
+    /// column's cell does not move in its cell.
     /// </summary>
-    /// <param name="child">A child of the node an item's render returns.</param>
+    /// <param name="child">A child of the node an item's, or a cell's, render returns.</param>
     /// <returns>The same node, for the next call of the chain.</returns>
     /// <exception cref="InvalidOperationException">There is no current scope.</exception>
     [UiThreadOnly]
