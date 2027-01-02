@@ -991,6 +991,57 @@ public sealed class FluentStatusTests
     }
 
     /// <summary>
+    /// A skeleton whose ancestor is hidden asks for no frame, and its shared clock stops; shown again, it moves on (design §13.1,
+    /// "Progress"; §5.0.4, "When it stops"; Issue #2506).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app, light, of a column 200 wide holding a skeleton of one wave item of 12; one frame run.
+    ///
+    /// Steps:
+    /// - Hide the column; pump 125 frames of 16 ms (2 s), counting those after which a frame is asked for; read the animations.
+    /// - Show the column; pump 2 frames of 16 ms; read the animations.
+    ///
+    /// Expected:
+    /// - While hidden: at most 1 frame asked for (the one that finds the item not drawn), and no animation. Shown again: 1 animation.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Skeleton_UnderAHiddenAncestor_AsksForNoFrame()
+    {
+        Element column = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () => column = Column(Fluent.Skeleton(Fluent.SkeletonItem(size: 12))).Width(200),
+            Options(Light)
+        );
+        app.Pump(16 * Ms);
+        UiTree tree = app.Tree;
+
+        tree.SetStyle(column.Node, tree.Nodes.GetRef(column.Node).Layout.Style with { Hidden = true });
+        int asked = 0;
+        for (int i = 0; i < 125; i++)
+        {
+            app.Pump(16 * Ms);
+            if (app.FramePending)
+            {
+                asked++;
+            }
+        }
+
+        int hidden = tree.MainWindow.Animations.Count;
+        tree.SetStyle(column.Node, tree.Nodes.GetRef(column.Node).Layout.Style with { Hidden = false });
+        app.Pump(16 * Ms);
+        app.Pump(16 * Ms);
+        int shown = tree.MainWindow.Animations.Count;
+        tree.SetStyle(column.Node, tree.Nodes.GetRef(column.Node).Layout.Style with { Hidden = true });
+        app.Pump(16 * Ms);
+        app.Pump(16 * Ms);
+
+        Assert.InRange(asked, 0, 1);
+        Assert.Equal((0, 1), (hidden, shown));
+    }
+
+    /// <summary>
     /// The pulse of a skeleton item fades its fill from 1 to 0.4 at the middle of its round of 1 second; while the OS asks for less
     /// motion, a wave item shows its fill alone and a pulse item its fill at 1, and no frame is asked for.
     /// </summary>
@@ -1394,7 +1445,10 @@ public sealed class FluentStatusTests
     }
 
     // The node under a part that draws its look: the first with a draw function, depth first.
-    private static NodeHandle Look(HeadlessApp app, NodeHandle node) => Find(app, node, v => v.Draw is not null);
+    // The node that draws the part's look: the primitive's root of a progress bar or ring has a draw function too, which only notes
+    // that the part was drawn (MotionLoop, Issue #2506).
+    private static NodeHandle Look(HeadlessApp app, NodeHandle node) =>
+        Find(app, node, v => v.Draw is { } draw && draw.Method.Name != "NoteDrawn");
 
     private static NodeHandle Find(HeadlessApp app, NodeHandle node, Func<NodeVisual, bool> match)
     {

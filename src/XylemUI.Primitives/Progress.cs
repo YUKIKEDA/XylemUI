@@ -65,6 +65,9 @@ public static partial class Primitive
             Element root = options.Indicator is { } indicator
                 ? Box(indicator(new ProgressView(_shown, _motion.Phase, _state, _motion.Reduced)))
                 : Box();
+
+            // A frame that draws the part lets the motion go on; a hidden part calls no draw function (MotionLoop).
+            _ = root.Draw(NoteDrawn);
             (_tree, _root) = (root.Tree!, root.Node);
             _tree.SetPartAccessibility(_root, Roles.ProgressBar);
             _tree.SetAccessibilityRange(_root, this);
@@ -73,6 +76,9 @@ public static partial class Primitive
         }
 
         public Element Element { get; }
+
+        // The motion goes on after a frame that draws the part; it draws nothing itself.
+        private void NoteDrawn(DrawingContext context, Rect box) => _motion.NoteDrawn();
 
         /// <inheritdoc/>
         public SemanticsRange? Range => _shown.Peek() is { } value ? new SemanticsRange(0, 1, value) : null;

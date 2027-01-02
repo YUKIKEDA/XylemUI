@@ -160,6 +160,61 @@ public sealed class ProgressTests
     }
 
     /// <summary>
+    /// An indeterminate progress whose ancestor is hidden asks for no frame and keeps its phase; shown again, it goes on from there
+    /// at the end of the frame that draws it, as an animated image does (design §13.1, "Progress"; §5.0.4, "When it stops"; Issue
+    /// #2506).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An indeterminate progress in a column, run for 3 frames of 16 ms.
+    ///
+    /// Steps:
+    /// - Hide the column; run 125 frames of 16 ms (2 s), counting those after which a frame is asked for; read the phase and the
+    ///   animations.
+    /// - Show the column; run 3 frames of 16 ms; read the phase and the animations.
+    ///
+    /// Expected:
+    /// - While hidden: at most 1 frame asked for (the one that finds the part not drawn), no animation, and the phase p where it
+    ///   stopped.
+    /// - Shown again: 1 animation, and the phase past p by less than 4 × 16 / 3000.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task HiddenAncestor_StopsTheMotion_AndItGoesOnWhenShown()
+    {
+        Signal<double?> value = Signal.Create<double?>(null);
+        await using Scene scene = await Scene.StartAsync(value);
+        Pump(scene, 3);
+        UiTree tree = scene.App.Tree;
+        NodeHandle column = tree.Nodes.GetRef(scene.Progress.Node).Parent;
+
+        tree.SetStyle(column, tree.Nodes.GetRef(column).Layout.Style with { Hidden = true });
+        int asked = 0;
+        for (int i = 0; i < 125; i++)
+        {
+            scene.App.Pump(16 * Ms);
+            if (scene.App.FramePending)
+            {
+                asked++;
+            }
+        }
+
+        (double Phase, int Running) hidden = (scene.View.Phase.Get(), tree.MainWindow.Animations.Count);
+        Pump(scene, 5);
+        double still = scene.View.Phase.Get();
+
+        tree.SetStyle(column, tree.Nodes.GetRef(column).Layout.Style with { Hidden = false });
+        Pump(scene, 3);
+        (double Phase, int Running) shown = (scene.View.Phase.Get(), tree.MainWindow.Animations.Count);
+
+        Assert.InRange(asked, 0, 1);
+        Assert.Equal(0, hidden.Running);
+        Assert.Equal(hidden.Phase, still);
+        Assert.Equal(1, shown.Running);
+        Assert.InRange(shown.Phase - hidden.Phase, 1e-9, 4 * Step);
+    }
+
+    /// <summary>
     /// The view's ReduceMotion says whether the OS asks for less motion, and follows the setting, so that a theme draws its
     /// reduced-motion form at the stopped phase (design §13.1, "Progress"; the owner's decision of question 10 of row B6's sixth PR,
     /// 2026-12-21); the look is drawn again when it changes.

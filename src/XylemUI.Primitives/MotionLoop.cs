@@ -8,7 +8,9 @@ namespace XylemUI.Primitives;
 /// motion, the phase stops where it is and no frame is asked for, as an animated image stops; it goes on from there when the setting
 /// goes. The indeterminate progress moves its phase with it, and Theme.Fluent the shimmer of its skeleton, whose items share one loop
 /// of a round in a window (<see cref="Share"/>). A loop made with the constructor belongs to the current scope, which stops it when it
-/// is disposed; a shared one stops when the last scope that shares it is disposed.
+/// is disposed; a shared one stops when the last scope that shares it is disposed. A loop that no frame drew after it moved
+/// (<see cref="NoteDrawn"/>) asks for no next frame and stays where it is, and goes on from there at the end of a frame that draws
+/// it, as an animated image does (design §5.0.4, "When it stops"): a part that is hidden, or whose ancestor is, costs no frame.
 /// </summary>
 internal sealed class MotionLoop : Ticking
 {
@@ -23,6 +25,10 @@ internal sealed class MotionLoop : Ticking
     // Whether it is asked to run, and the frame time the phase last moved at, none until the first frame of a run.
     private bool _running;
     private TimeSpan? _last;
+
+    // Whether a frame drew it since it last moved, and whether it waits, out of the clock, for a frame that draws it.
+    private bool _drawn = true;
+    private bool _waiting;
 
     // The scopes that share it, for a shared loop.
     private int _users;
@@ -97,7 +103,22 @@ internal sealed class MotionLoop : Ticking
         if (Slot < 0 && !_window.Animations.ReduceMotion)
         {
             _last = null;
+            (_drawn, _waiting) = (true, false);
             _window.Animations.Add(this);
+        }
+    }
+
+    /// <summary>
+    /// Notes that a frame drew what the loop moves; the part's draw function calls it. A loop that waits for such a frame goes on
+    /// from where it stopped, and the next frame takes the time it moves from.
+    /// </summary>
+    public void NoteDrawn()
+    {
+        _drawn = true;
+        if (_waiting)
+        {
+            _waiting = false;
+            Run();
         }
     }
 
@@ -107,6 +128,7 @@ internal sealed class MotionLoop : Ticking
     public void Stop()
     {
         _running = false;
+        _waiting = false;
         LeaveClock();
         if (_phase.Peek() != 0)
         {
@@ -122,10 +144,23 @@ internal sealed class MotionLoop : Ticking
             return false;
         }
 
+        // No frame drew it since it last moved: it stays where it is until one does.
+        if (!_drawn)
+        {
+            _waiting = true;
+            return false;
+        }
+
         if (_last is { } last)
         {
             double next = _phase.Peek() + ((now - last).Ticks / (double)_round.Ticks);
-            _phase.Set(next - Math.Floor(next));
+            next -= Math.Floor(next);
+            if (next != _phase.Peek())
+            {
+                // The phase moves: the frame draws it again, unless the part is hidden.
+                _phase.Set(next);
+                _drawn = false;
+            }
         }
 
         _last = now;
@@ -151,6 +186,7 @@ internal sealed class MotionLoop : Ticking
     private void End()
     {
         _running = false;
+        _waiting = false;
         _window.Animations.UnwatchMotion(this);
         LeaveClock();
     }
