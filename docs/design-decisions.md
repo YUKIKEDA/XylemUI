@@ -791,6 +791,15 @@ Rejected:
   - `XylemApp.OnAction` に `can` を持たせない（メニューとコマンドパレットが、アプリの段の動作を今受けられるかを問えず、受けられない動作の項目が Enabled に見える。行 B1 の `OnActionsOf<T>` は `can` を持つ。同じ PR）
   - 持ち主のある窓の閉じる問いを、窓のハンドルのイベントで受ける（MW1-i。同じ PR。持ち主のある窓は宣言する要素で開き、アプリは `WindowHandle` を持たないので、イベントを付ける相手が無い。`Window` の要素からハンドルを返すと、宣言の形と命令の形が混ざる）
 
+Decision（持ち主のある窓が持つ窓の最小化。[2027-01-02 にオーナーが推奨のとおりに決定](https://github.com/YUKIKEDA/XylemUI/issues/1897#issuecomment-8305506418)。設計書 §6.0.1「Win32 の持ち主のある窓」、Issue #2537）:
+  窓 A が B を、B が C を持つ時、A を最小化すると C も一緒に隠し、戻すと一緒に出す。
+
+Reason:
+  利用者は A を片付けたので、A の中から開いた窓だけが画面に残るのは意外な動きになる。掛かりは、最小化と復元の時の OS の呼び出しだけで、フレームには無い。
+
+Rejected:
+  - Windows のまま、C を残す（読んだ 3 つは、どれも最小化を OS に任せ、持っている窓を自分では隠さない。WPF v10.0.0 の `Window.cs` 5008 行目の `WmShowWindow` は自分の `Visibility` を書き換えるだけ、Avalonia 12.1.4 の `src/Avalonia.Controls/Window.cs` 680 行目の `HandleWindowStateChanged` は描画を止めるだけ、Qt 6.10.0 の `qwindowswindow.cpp` 2602 行目も描画を止めるだけである。動かしては確かめていない）
+
 Decision（窓の大きさの範囲。2026-12-27 と 2027-01-02 にオーナーがすべて推奨のとおりに決定。[書き方と最大](https://github.com/YUKIKEDA/XylemUI/issues/1630#issuecomment-8120140150)・[固定の窓](https://github.com/YUKIKEDA/XylemUI/issues/1630#issuecomment-8120199010)・[開く大きさと最大化](https://github.com/YUKIKEDA/XylemUI/issues/1630#issuecomment-8285030404)・[開いた後の変更](https://github.com/YUKIKEDA/XylemUI/issues/1630#issuecomment-8285092860)。設計書 §6.0.1「窓の大きさの範囲」）:
   最小と最大を 1 つの値 `WindowSizeLimits` で渡し、開いた後も変えられる。最大化は最大の大きさで止まる。最小と最大が同じ窓は、最大化のボタンが灰色で押せない。
 

@@ -33,6 +33,7 @@ public sealed unsafe partial class Win32Window : IDisposable
     private const uint WmDwmColorizationColorChanged = WM.WM_DWMCOLORIZATIONCOLORCHANGED;
     private const uint WmDpiChanged = WM.WM_DPICHANGED;
     private const uint WmWindowPosChanged = WM.WM_WINDOWPOSCHANGED;
+    private const uint WmShowWindow = WM.WM_SHOWWINDOW;
     private const float BaseDpi = 96;
     private const nuint SizeMinimized = SIZE_MINIMIZED;
     private const nuint SizeMaximized = SIZE_MAXIMIZED;
@@ -727,6 +728,17 @@ public sealed unsafe partial class Win32Window : IDisposable
         }
     }
 
+    // A minimized window hides only the windows it owns itself, so a window that is hidden with its owner hides its own, and shows them
+    // again when it is back (design §6.0.1, "Win32 の持ち主のある窓"). ShowOwnedPopups shows no window but those it or a minimized owner
+    // hid. A window that is minimized itself keeps its own hidden: restoring it shows them.
+    private static void PassVisibilityOn(HWND hwnd, bool shown, int reason)
+    {
+        if (shown ? IsIconic(hwnd) == BOOL.FALSE : reason == SW.SW_PARENTCLOSING)
+        {
+            _ = ShowOwnedPopups(hwnd, shown ? BOOL.TRUE : BOOL.FALSE);
+        }
+    }
+
     // A monitor of the same scale sends no WM_DPICHANGED (design §5.0.3, "ClearType"), so a move reads the text rendering again
     // when the monitor changed. The window procedure still calls DefWindowProc, so that WM_SIZE and WM_MOVE come.
     private void MoveMonitor(HWND hwnd)
@@ -987,6 +999,9 @@ public sealed unsafe partial class Win32Window : IDisposable
                 // before that WM_SIZE renders it (design §2.11, "Frames of hidden and minimized windows").
                 ReadVisibility(hwnd, (WINDOWPOS*)lParam);
                 MoveMonitor(hwnd);
+                return false;
+            case WmShowWindow:
+                PassVisibilityOn(hwnd, wParam != 0, (int)lParam);
                 return false;
             case WmDestroy:
                 Win32SessionWindow.WindowDestroyed(hwnd);
