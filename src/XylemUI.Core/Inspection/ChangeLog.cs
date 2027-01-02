@@ -64,6 +64,11 @@ internal sealed class ChangeLog(UiTree tree, FrameLog? frames)
     internal UiTree Tree { get; } = tree;
 
     /// <summary>
+    /// Gets the number of changes, also those no longer kept.
+    /// </summary>
+    internal long Count => _written;
+
+    /// <summary>
     /// Gets the number of changes no longer kept.
     /// </summary>
     internal long Dropped => Math.Max(0, _written - Kept);

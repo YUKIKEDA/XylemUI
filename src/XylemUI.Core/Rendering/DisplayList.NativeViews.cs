@@ -21,6 +21,11 @@ public sealed partial class DisplayList
     /// </summary>
     internal ReadOnlySpan<NativeViewHole> Holes => _holes.AsSpan(0, _holeCount);
 
+    /// <summary>
+    /// Gets a value indicating whether a native view was written since the last <see cref="Reset"/>.
+    /// </summary>
+    internal bool HasNativeViews => _nativeViewCount > 0;
+
     // What was written that is no command and that keeps the scopes around it in the list: the hit regions and the native views.
     private int Placed => _hitCount + _nativeViewCount;
 

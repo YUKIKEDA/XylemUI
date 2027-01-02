@@ -231,6 +231,51 @@ public sealed class SubtreePicturesTests(UiThreadFixture ui)
             Assert.Equal(2, target.Paths.Distinct().Count());
         });
 
+    /// <summary>
+    /// A picture of a part inside a node cut to a shape for its size asks for the shape at the node's own size alone.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A box of 200 x 100 with a look when the pointer is over it, cut to a shape for its size; in it a box of 50 x 20, in a picture.
+    ///
+    /// Steps:
+    /// - Draw two frames, each with the picture.
+    ///
+    /// Expected:
+    /// - The shape is asked for once, at 200 x 100.
+    /// </remarks>
+    [Fact]
+    public void Capture_InsideAShapeForTheSize_AsksForItAtTheNodesSize() =>
+        ui.Invoke(() =>
+        {
+            var tree = new UiTree();
+            NodeHandle root = tree.CreateNode(new LayoutStyle());
+            NodeHandle parent = Box(tree, root, Fixed(200, 100));
+            NodeHandle box = Box(tree, parent, Fixed(50, 20));
+            var asked = new List<Size>();
+            tree.SetHoveredStyle(parent, new PaintStyle { Background = Red });
+            tree.SetClip(
+                parent,
+                (path, size) =>
+                {
+                    asked.Add(size);
+                    _ = path.MoveTo(0, 0).LineTo(size.Width, 0).LineTo(0, size.Height).Close();
+                },
+                FillRule.NonZero
+            );
+            var target = new CapturingTarget();
+            using var atlas = new GlyphAtlas(new NoGlyphs());
+            var frames = new WindowFrames(tree, root, target, atlas, new CountingScheduler(), Gray);
+            ImageHandle image = tree.MainWindow.Images.Reserve(50, 20);
+            tree.MainWindow.Pictures.Add(new Pictures(due: f => f.Capture(box, image, 1)));
+
+            frames.Resize(new Size(200, 100), 1);
+            frames.RunFrame();
+
+            Assert.Equal(2, target.Captures.Count);
+            Assert.Equal([new Size(200, 100)], asked);
+        });
+
     private sealed class Pictures(Action<WindowFrames> due, Action<WindowFrames>? live = null) : ISubtreePictures
     {
         public void DrawDue(WindowFrames frames) => due(frames);

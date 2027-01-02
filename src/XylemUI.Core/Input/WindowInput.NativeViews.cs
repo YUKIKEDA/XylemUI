@@ -110,13 +110,18 @@ internal sealed partial class WindowInput
     }
 
     // Whether a node shows a native view.
-    private bool IsNativeView(NodeHandle node) => !node.IsNone && _frames.FindNativeView(node, out _) is not null;
+    private bool IsNativeView(NodeHandle node) => _frames.MayShowNativeViews && !node.IsNone && _frames.FindNativeView(node, out _) is not null;
 
     // The cursor the native view of a node shows, or 0.
-    private nint NativeCursorOf(NodeHandle node) => node.IsNone ? 0 : _frames.FindNativeView(node, out _)?.Cursor ?? 0;
+    private nint NativeCursorOf(NodeHandle node) => !_frames.MayShowNativeViews || node.IsNone ? 0 : _frames.FindNativeView(node, out _)?.Cursor ?? 0;
 
     // Gives the view of a route's target an event that went down the capture phase. Returns whether the target is a view, which ends the route.
-    private bool TellNativeView(PointerEventKind kind, NodeHandle target, in PointerInput input)
+    // The pointer still has one that scrolled out of the window during a press.
+    private bool TellNativeView(PointerEventKind kind, NodeHandle target, in PointerInput input) =>
+        (_frames.MayShowNativeViews || _pointers[input.PointerId].View is not null) && TellView(kind, target, input);
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private bool TellView(PointerEventKind kind, NodeHandle target, in PointerInput input)
     {
         PointerState pointer = _pointers[input.PointerId];
         INativeView? view = _frames.FindNativeView(target, out Matrix3x2 toBox);

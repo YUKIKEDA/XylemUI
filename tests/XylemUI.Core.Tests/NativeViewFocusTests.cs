@@ -676,7 +676,7 @@ public sealed class NativeViewFocusTests(UiThreadFixture ui)
 
         public int Closings { get; private set; }
 
-        public void Attached(nint layer) { }
+        public void Attached(nint layer, INativeViewSite site) { }
 
         public void Resized(int width, int height) { }
 
