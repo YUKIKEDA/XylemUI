@@ -60,13 +60,37 @@ public readonly record struct Curve(int Degree, Pt A, Pt B, Pt C, Pt D)
         _ => Cubic(from, B + (from - A), C + (to - D), to),
     };
 
-    public int Steps(double tolerance)
+    // How far the curve is from the line between its ends, at most, when it is not cut; a part of it, by the square of its length in t.
+    public double Bend()
     {
-        if (Degree == 1) return 1;
+        if (Degree == 1) return 0;
         double most = ((A - B) + (C - B)).Length;
         if (Degree == 3) most = Math.Max(most, ((B - C) + (D - C)).Length);
-        double n = Math.Sqrt(Degree * (Degree - 1) / 8.0 * most / tolerance);
-        return (int)Math.Clamp(Math.Ceiling(n), 1, 4096);
+        return Degree * (Degree - 1) / 8.0 * most;
+    }
+
+    // Where the curve turns in x or in y, in order.
+    public int Turns(Span<double> to)
+    {
+        if (Degree == 1) return 0;
+        Pt p = B - A, q = C - B, r = Degree == 3 ? D - C : default;
+        int n = 0;
+        Axis(Degree, p.X, q.X, r.X, to, ref n);
+        Axis(Degree, p.Y, q.Y, r.Y, to, ref n);
+        to[..n].Sort();
+        return n;
+
+        static void Axis(int degree, double p, double q, double r, Span<double> to, ref int n)
+        {
+            if (degree == 2) { Put(p / (p - q), to, ref n); return; }
+            double a = p - (2 * q) + r, h = q - p, d = (h * h) - (a * p);
+            if (d <= 0) return;
+            double s = -(h + Math.CopySign(Math.Sqrt(d), h));
+            Put(s / a, to, ref n);
+            Put(p / s, to, ref n);
+        }
+
+        static void Put(double t, Span<double> to, ref int n) { if (t > 0 && t < 1) to[n++] = t; }
     }
 }
 
@@ -88,7 +112,7 @@ public sealed class Combiner
     const int Bits = 26;
     public double Flatness = 1.0 / (1 << 15), Finest = 0.01;
     public bool Trail;
-    public int Rounds, Segments, Crossings, Dropped;
+    public int Rounds, Segments, Crossings, Dropped, Halvings;
 
     struct Seg { public int X0, Y0, X1, Y1, Curve; public double T0, T1; }
     struct Edge { public int A, B, Curve, WindA, WindB; public double T0, T1; public int BelowA, BelowB; public sbyte Keep; }
@@ -97,19 +121,21 @@ public sealed class Combiner
     struct Half { public int From, To, Curve; public double T0, T1; public bool Used; }
 
     readonly List<Curve> _curves = [];
-    readonly List<Seg> _segs = [], _next = [];
+    readonly List<Seg> _segs = [];
+    List<Seg> _next = [], _pieces = [];
+    readonly List<double> _bends = [];
+    readonly List<bool> _meets = [];
     readonly List<int> _order = [], _active = [], _ring = [], _seen = [];
     readonly List<long> _keys = [];
     readonly List<Cut> _cuts = [];
     readonly List<Vertex> _vertices = [];
     readonly List<Edge> _edges = [];
     readonly List<Half> _halves = [];
-    readonly List<Curve> _pieces = [];
     readonly List<(long Key, int Edge)> _starts = [];
     Cut[] _room = new Cut[64];
     int _second;
     bool _touches;
-    double _unit, _left, _top, _tolerance;
+    double _unit, _left, _top, _tolerance, _extent;
 
     public void Combine(Shape a, Shape b, Op op, Shape result)
     {
@@ -120,13 +146,24 @@ public sealed class Combiner
         result.Clear();
         result.EvenOdd = false;
         if (_curves.Count == 0) return;
+        long t = System.Diagnostics.Stopwatch.GetTimestamp();
         Scale();
-        Chords();
-        Arrange();
-        Merge();
+        Chords(); Lap(0, ref t);
+        Arrange(); Lap(1, ref t);
+        Merge(); Lap(2, ref t);
         Wind();
-        Choose(oddA, oddB, op);
-        Trace(result);
+        Choose(oddA, oddB, op); Lap(3, ref t);
+        Trace(result); Lap(4, ref t);
+    }
+
+    // Chords, arrangement, merge, winding, contours: the time each has taken, added up.
+    public readonly long[] Stages = new long[5];
+
+    void Lap(int stage, ref long t)
+    {
+        long now = System.Diagnostics.Stopwatch.GetTimestamp();
+        Stages[stage] += now - t;
+        t = now;
     }
 
     static long Key(int x, int y) => ((long)x << 32) | (uint)(y ^ int.MinValue);
@@ -143,6 +180,7 @@ public sealed class Combiner
             if (c.Degree > 2) Add(c.D);
         }
         double extent = Math.Max(Math.Max(r - l, d - t), 1e-30);
+        _extent = extent;
         _unit = Math.ScaleB(1, Math.ILogB(extent) + 1 - Bits);
         _left = Math.Floor((l + r) / 2 / _unit) * _unit;
         _top = Math.Floor((t + d) / 2 / _unit) * _unit;
@@ -154,31 +192,97 @@ public sealed class Combiner
     int GridY(double y) => (int)Math.Floor(((y - _top) / _unit) + 0.5);
     Pt Back(long key) => new((KeyX(key) * _unit) + _left, (KeyY(key) * _unit) + _top);
 
+    // A curve is cut where it turns in x or in y, so that a piece stays in the box of its ends, and its chord does too. While the insides of two
+    // boxes have no point in common, chord and curve lie the same way to everything else, and one chord is enough, however much the piece is
+    // bent; a piece whose box meets another's is halved until it does not, or its chord is as near as the tolerance.
     void Chords()
     {
+        _pieces.Clear(); _bends.Clear();
+        Span<double> turns = stackalloc double[6];
         for (int i = 0; i < _curves.Count; i++)
         {
             Curve c = _curves[i];
-            int n = c.Steps(_tolerance);
-            int x = GridX(c.A.X), y = GridY(c.A.Y);
-            _vertices.Add(new Vertex { Key = Key(x, y), At = c.A });
+            _bends.Add(c.Bend());
+            int n = c.Turns(turns);
             double from = 0;
-            for (int k = 1; k <= n; k++)
+            long a = Grid(c.A);
+            _vertices.Add(new Vertex { Key = a, At = c.A });
+            for (int k = 0; k <= n; k++)
             {
-                double t = k == n ? 1 : (double)k / n;
-                Pt p = k == n ? c.End : c.At(t);
-                int u = GridX(p.X), v = GridY(p.Y);
-                if (u == x && v == y)
-                {
-                    // Too short for a step: the next one takes it in.
-                    if (k == n && _segs.Count > 0 && _segs[^1].Curve == i) CollectionsMarshal.AsSpan(_segs)[^1].T1 = 1;
-                    continue;
-                }
-                _segs.Add(new Seg { X0 = x, Y0 = y, X1 = u, Y1 = v, Curve = i, T0 = from, T1 = t });
-                (x, y, from) = (u, v, t);
+                double t = k == n ? 1 : turns[k];
+                long b = Grid(k == n ? c.End : c.At(t));
+                _pieces.Add(new Seg { X0 = KeyX(a), Y0 = KeyY(a), X1 = KeyX(b), Y1 = KeyY(b), Curve = i, T0 = from, T1 = t });
+                (a, from) = (b, t);
             }
         }
+        for (Halvings = 0; MarkMeeting(); Halvings++)
+        {
+            _next.Clear();
+            Span<Seg> all = CollectionsMarshal.AsSpan(_pieces);
+            for (int i = 0; i < all.Length; i++)
+            {
+                Seg s = all[i];
+                if (!_meets[i]) { _next.Add(s); continue; }
+                double t = (s.T0 + s.T1) / 2;
+                long m = Grid(_curves[s.Curve].At(t));
+                _next.Add(s with { X1 = KeyX(m), Y1 = KeyY(m), T1 = t });
+                _next.Add(s with { X0 = KeyX(m), Y0 = KeyY(m), T0 = t });
+            }
+            (_pieces, _next) = (_next, _pieces);
+        }
+
+        foreach (ref readonly Seg s in CollectionsMarshal.AsSpan(_pieces))
+        {
+            bool goes = _segs.Count > 0 && _segs[^1].Curve == s.Curve;
+            if (s.X0 == s.X1 && s.Y0 == s.Y1)
+            {
+                // Too short for a step: the one before takes it in.
+                if (goes) CollectionsMarshal.AsSpan(_segs)[^1].T1 = s.T1;
+                continue;
+            }
+            _segs.Add(goes ? s with { T0 = _segs[^1].T1 } : s);
+        }
         Segments = _segs.Count;
+    }
+
+    long Grid(Pt p) => Key(GridX(p.X), GridY(p.Y));
+
+    bool IsFlat(in Seg s) => _bends[s.Curve] * (s.T1 - s.T0) * (s.T1 - s.T0) <= _tolerance || (s.X0 == s.X1 && s.Y0 == s.Y1);
+
+    // Marks the bent pieces whose box has a point inside another's.
+    bool MarkMeeting()
+    {
+        Span<Seg> all = CollectionsMarshal.AsSpan(_pieces);
+        CollectionsMarshal.SetCount(_meets, all.Length);
+        Span<bool> meets = CollectionsMarshal.AsSpan(_meets);
+        meets.Clear();
+        _keys.Clear(); _active.Clear();
+        for (int i = 0; i < all.Length; i++) _keys.Add(((long)Math.Min(all[i].X0, all[i].X1) << 32) | (uint)i);
+        _keys.Sort();
+        bool any = false;
+        foreach (long key in _keys)
+        {
+            int i = (int)key;
+            ref readonly Seg s = ref all[i];
+            int left = Math.Min(s.X0, s.X1), right = Math.Max(s.X0, s.X1), low = Math.Min(s.Y0, s.Y1), high = Math.Max(s.Y0, s.Y1);
+            bool flat = IsFlat(s);
+            Span<int> active = CollectionsMarshal.AsSpan(_active);
+            int kept = 0;
+            for (int k = 0; k < active.Length; k++)
+            {
+                int j = active[k];
+                ref readonly Seg o = ref all[j];
+                if (Math.Max(o.X0, o.X1) <= left && !(o.X0 == o.X1 && o.X0 == left)) continue;
+                active[kept++] = j;
+                if ((flat && IsFlat(o)) || Math.Max(o.Y0, o.Y1) <= low || Math.Min(o.Y0, o.Y1) >= high || Math.Min(o.X0, o.X1) >= right) continue;
+                if (!flat) any = meets[i] = true;
+                if (!IsFlat(o)) any = meets[j] = true;
+            }
+            CollectionsMarshal.SetCount(_active, kept);
+            _active.Add(i);
+        }
+        _keys.Clear();
+        return any;
     }
 
     static long Cross(long ax, long ay, long bx, long by) => (ax * by) - (ay * bx);
@@ -557,7 +661,9 @@ public sealed class Combiner
             area += ((double)KeyX(p) * dy) - ((double)KeyY(p) * dx);
             length += Math.Sqrt((dx * dx) + (dy * dy));
         }
-        if (Math.Abs(area) * _unit <= length * thin) { Dropped++; return; }
+        // Thin on the whole is not enough: a long thin ring may widen at one end, and what is left out there would be seen.
+        double twice = Math.Abs(area) * _unit;
+        if (twice <= length * thin && twice * _unit <= thin * _extent / 64) { Dropped++; return; }
 
         if (Trail) Console.WriteLine("ring " + string.Join(" ", ring.ToArray().Select(i => $"{Back(_keys[_halves[i].From]).X:0.##},{Back(_keys[_halves[i].From]).Y:0.##}>{Back(_keys[_halves[i].To]).X:0.##},{Back(_keys[_halves[i].To]).Y:0.##} c{_halves[i].Curve} {_halves[i].T0:0.####}-{_halves[i].T1:0.####}")));
         int n = ring.Length, first = 0;

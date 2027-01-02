@@ -25,6 +25,7 @@ static int Bench(string scene, int runs)
         combiner.Combine(a, b, op, result);
         double firstUs = Stopwatch.GetElapsedTime(first).TotalMicroseconds;
         for (int i = 0; i < 20; i++) combiner.Combine(a, b, op, result);
+        Array.Clear(combiner.Stages);
         var times = new double[runs];
         long bytes = GC.GetAllocatedBytesForCurrentThread();
         for (int i = 0; i < runs; i++)
@@ -36,9 +37,9 @@ static int Bench(string scene, int runs)
         bytes = GC.GetAllocatedBytesForCurrentThread() - bytes;
         Array.Sort(times);
         string n = op.ToString().ToLowerInvariant();
-        all.Add(string.Create(CultureInfo.InvariantCulture, $"\"{n}_us\":{times[runs / 2]:0.00},\"{n}_us_p95\":{times[runs * 95 / 100]:0.00},\"{n}_first_us\":{firstUs:0.00},\"{n}_bytes\":{(double)bytes / runs:0.##},\"{n}_curves\":{result.Curves.Count},\"{n}_contours\":{result.Starts.Count}"));
+        all.Add(string.Create(CultureInfo.InvariantCulture, $"\"{n}_us\":{times[runs / 2]:0.00},\"{n}_us_p95\":{times[runs * 95 / 100]:0.00},\"{n}_stages_us\":[{string.Join(',', combiner.Stages.Select(s => (s * 1e6 / Stopwatch.Frequency / runs).ToString("0.0", CultureInfo.InvariantCulture)))}],\"{n}_first_us\":{firstUs:0.00},\"{n}_bytes\":{(double)bytes / runs:0.##},\"{n}_curves\":{result.Curves.Count},\"{n}_contours\":{result.Starts.Count}"));
     }
-    Console.WriteLine($"{{\"scenario\":\"combine\",\"scene\":\"{scene}\",\"chords\":{combiner.Segments},\"crossings\":{combiner.Crossings},\"rounds\":{combiner.Rounds},{string.Join(',', all)}}}");
+    Console.WriteLine($"{{\"scenario\":\"combine\",\"scene\":\"{scene}\",\"chords\":{combiner.Segments},\"crossings\":{combiner.Crossings},\"halvings\":{combiner.Halvings},\"rounds\":{combiner.Rounds},{string.Join(',', all)}}}");
     return 0;
 }
 
