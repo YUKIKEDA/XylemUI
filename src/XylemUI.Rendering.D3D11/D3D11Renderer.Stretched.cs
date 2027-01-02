@@ -68,7 +68,7 @@ public sealed unsafe partial class D3D11Renderer
     {
         ReadOnlySpan<StretchedGlyph> glyphs = reader.ReadStretchedGlyphs(out Color color);
         bool stated = TMode.States && state >= 0;
-        draws = stated ? AddToStated(draws, i, PixelKind.Stretched, stream) : AddToDraw(draws, i, PixelKind.Stretched);
+        draws = stated ? AddToStated(draws, i, PixelKind.Stretched, stream, state) : AddToDraw(draws, i, PixelKind.Stretched);
         uint packed = Faded<TMode>(color, alpha);
         float unit = stated ? 1 / textScale : 1;
         foreach (ref readonly StretchedGlyph glyph in glyphs)
