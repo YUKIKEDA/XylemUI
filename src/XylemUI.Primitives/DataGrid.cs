@@ -377,7 +377,8 @@ public static partial class Primitive
 
         protected override Element MakeBox() => TableGrid<T, TKey, TColumnKey>.MakeBox();
 
-        protected override AccessibilityInfo ListInfo() => NoInfo;
+        // The box of the rows is a row group under the grid's root, as a table's (row AX9).
+        protected override AccessibilityInfo ListInfo() => Roles.RowGroup;
 
         protected override AccessibilityInfo RowInfo(TKey k, bool selected)
         {
