@@ -61,10 +61,10 @@ internal static partial class ScheduleCost
 
     private sealed partial class ScheduleScene
     {
-        public static ScheduleScene Columns(bool fluent, bool a11y, int people, int days)
+        public static ScheduleScene Columns(bool fluent, bool a11y, int people, int days, bool drags = false)
         {
             var scene = new ScheduleScene(fluent, a11y, people * days * PerDay, month: false, timeline: true, made =>
-                made.ColumnsOf(fluent, people, days)
+                made.ColumnsOf(fluent, people, days, drags)
             );
             scene._width.Set(ColumnsWidth);
             scene._frames.Resize(new Size((int)ColumnsWidth, 640), 1);
@@ -104,7 +104,7 @@ internal static partial class ScheduleCost
         public void MeasureColumnsWidth(Report report, string prefix) =>
             Measure(report, prefix, samples: 31, sample => Time(() => _width.Set(_width.Peek() == ColumnsWidth ? ColumnsWidth - 10 : ColumnsWidth)));
 
-        private Element ColumnsOf(bool fluent, int people, int days)
+        private Element ColumnsOf(bool fluent, int people, int days, bool drags)
         {
             var options = new ScheduleOptions<int>
             {
@@ -113,6 +113,20 @@ internal static partial class ScheduleCost
                 Resources = () => Resources[..people],
                 ResourceColumns = [new ScheduleResourceColumn("Seats", static one => "8"), new ScheduleResourceColumn("Floor", static one => "2")],
             };
+            if (drags)
+            {
+                options = options with
+                {
+                    Change = static _ => null,
+                    CanChange = _ =>
+                    {
+                        _asked++;
+                        return true;
+                    },
+                    OpenEditor = request => _draft = request.Draft,
+                };
+            }
+
             Appointment<int>[] Appointments(DateRange range)
             {
                 _made += _appointments;

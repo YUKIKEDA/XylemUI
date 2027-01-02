@@ -40,27 +40,28 @@ public static partial class Primitive
         private bool CanOpen(Appointment<TKey> appointment) => _options.OpenEditor is not null || (_dress.Editor is not null && CanMove(appointment));
 
         // The look of the times traced or stretched: a box in each of their days, or one over whole days.
-        private Element RangeLayer(bool allDay)
+        private Element RangeLayer(bool allDay) =>
+            RangeLayer(allDay, range => allDay ? RangeBar(range, only: null, PlaceOfDay) : RangeDays(range, PlaceOfDay));
+
+        private Element RangeLayer(bool allDay, Func<Computed<ScheduleRange?>, Element> make)
         {
             Computed<ScheduleRange?> range = Computed.Create(() =>
                 (_traced.Get() ?? _stretched.Get()) is { } at && at.AllDay == allDay ? at : (ScheduleRange?)null
             );
-            Element layer = Elements
-                .Row(Elements.Show(Computed.Create(() => range.Get() is not null), () => allDay ? RangeBar(range) : RangeDays(range)))
-                .HitTestVisible(false);
+            Element layer = Elements.Row(Elements.Show(Computed.Create(() => range.Get() is not null), () => make(range))).HitTestVisible(false);
             Fill(layer.Node);
             _tree.SetPartAccessibility(layer.Node, new AccessibilityInfo { Excluded = true });
             return layer;
         }
 
-        private Element RangeDays(Computed<ScheduleRange?> range)
+        private Element RangeDays(Computed<ScheduleRange?> range, Func<int, (float Left, float Width)> place)
         {
-            Element days = Elements.Row().For(_dates, static date => date, date => RangeDay(range, date.Get()));
+            Element days = Elements.Row().For(_dates, static date => date, date => RangeDay(range, date.Get(), place));
             Fill(days.Node);
             return days;
         }
 
-        private Element RangeDay(Computed<ScheduleRange?> range, DateOnly date)
+        private Element RangeDay(Computed<ScheduleRange?> range, DateOnly date, Func<int, (float Left, float Width)> place)
         {
             // The times are in the first day alone.
             Element box = Elements.Row(
@@ -90,13 +91,14 @@ public static partial class Primitive
                 }
 
                 _tree.SetVisibility(box.Node, end > start ? Visibility.Visible : Visibility.Hidden);
-                float width = 1f / _dates.Get().Count;
-                SetPlace(box.Node, day * width, start / DayMinutes, width, (end - start) / DayMinutes);
+                (float left, float width) = place(Math.Max(day, 0));
+                SetPlace(box.Node, left, start / DayMinutes, width, (end - start) / DayMinutes);
             });
             return box;
         }
 
-        private Element RangeBar(Computed<ScheduleRange?> range)
+        // The box over whole days, or the part of it in one day, where the days are not side by side.
+        private Element RangeBar(Computed<ScheduleRange?> range, int? only, Func<int, (float Left, float Width)> place)
         {
             Element box = Elements.Box();
             Tell(box, SchedulePart.Range);
@@ -110,8 +112,14 @@ public static partial class Primitive
 
                 int first = Math.Max(IndexOf(dates, DateOnly.FromDateTime(at.Start)), 0);
                 int last = Math.Max(IndexOf(dates, DateOnly.FromDateTime(at.End.AddTicks(-1))), first);
-                float width = 1f / dates.Count;
-                SetPlace(box.Node, first * width, 0, (last - first + 1) * width, 1);
+                if (only is int day)
+                {
+                    _tree.SetVisibility(box.Node, day >= first && day <= last ? Visibility.Visible : Visibility.Hidden);
+                    (first, last) = (day, day);
+                }
+
+                (float left, float width) = place(first);
+                SetPlace(box.Node, left, 0, (last - first + 1) * width, 1);
             });
             return box;
         }
@@ -147,7 +155,7 @@ public static partial class Primitive
         private ScheduleCell TraceCell(ScheduleCell to) =>
             to.IsDay == _from.IsDay ? to
             : _from.IsDay ? to with { Minute = -1 }
-            : ScheduleDragMath.SlotAt(to.Date, _scroll.OffsetValue.Y / (24 * _options.HourHeight), _options.SlotMinutes);
+            : ScheduleDragMath.SlotAt(to.Date, (_rows?.Scroll ?? _scroll).OffsetValue.Y / (24 * _options.HourHeight), _options.SlotMinutes);
 
         private void EndTrace(ScheduleRange range)
         {

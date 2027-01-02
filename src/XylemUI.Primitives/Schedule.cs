@@ -1116,7 +1116,7 @@ public static partial class Primitive
             }
             else if (step is ScheduleStep.StretchUp or ScheduleStep.StretchDown or ScheduleStep.StretchPrevious or ScheduleStep.StretchNext)
             {
-                if (OpensNew && e.TargetNode == _slot && TakesDrags)
+                if (OpensNew && e.TargetNode == _slot && TakesDrags && _rows?.Stretches(step) != false)
                 {
                     Stretch(step);
                 }

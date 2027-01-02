@@ -87,21 +87,18 @@ public static partial class Primitive
             /// <inheritdoc/>
             public override void FocusNear(TKey key)
             {
-                if (_lineOf.TryGetValue(_slotLine.Peek(), out int line))
+                // The column the focus was in first, then the others from the left.
+                int own = _lineOf.GetValueOrDefault(_slotLine.Peek(), -1);
+                if (own >= 0 && FocusIn(own, key))
                 {
-                    ScheduleLayout<TKey> places = Layout.Lines[line].Places;
-                    int from = Math.Max(IndexOf(Layout.Dates, _s._activeDate), 0);
-                    for (int i = 0; i < Layout.Dates.Count; i++)
+                    return;
+                }
+
+                for (int line = 0; line < Layout.Lines.Length; line++)
+                {
+                    if (line != own && Layout.Lines[line].Folded == 0 && FocusIn(line, key))
                     {
-                        // The day the focus was in first.
-                        int day = (from + i) % Layout.Dates.Count;
-                        List<ScheduleSegment<TKey>> order = OrderOf(places, day);
-                        int at = order.FindIndex(part => Keys.Equals(part.Appointment.Key, key));
-                        if (at >= 0)
-                        {
-                            FocusPart(line, order[at], day);
-                            return;
-                        }
+                        return;
                     }
                 }
 
@@ -299,11 +296,22 @@ public static partial class Primitive
             }
 
             // A press on a free time moves the slot there and leaves no appointment selected.
-            private void PressTime((ScheduleTimelineRowKind Kind, string Name) line, int day, int minute)
+            private void PressTime((ScheduleTimelineRowKind Kind, string Name) line, int day, int minute, int clicks)
             {
+                if (_s._wasTraced)
+                {
+                    return;
+                }
+
                 _s._selected.Set(null);
                 _slotLine.Set(line);
-                _s.FocusSlot(Layout.Dates[day], Math.Clamp(minute, 0, DayMinutes - 1) / _options.SlotMinutes);
+                int slot = Math.Clamp(minute, 0, DayMinutes - 1) / _options.SlotMinutes;
+                _s.FocusSlot(Layout.Dates[day], slot);
+                if (clicks == 2)
+                {
+                    var cell = new ScheduleCell(Layout.Dates[day], slot * _options.SlotMinutes);
+                    _s.Request(ScheduleDragMath.RangeOf(cell, cell, _options.SlotMinutes), ResourcesOf(line));
+                }
             }
 
             private int SlotColumn()
@@ -390,6 +398,25 @@ public static partial class Primitive
                     if (layout.Lines[line].Folded == 0 && Nearest(OrderOf(layout.Lines[line].Places, day), from) is { } to)
                     {
                         FocusPart(line, to, day);
+                        return true;
+                    }
+                }
+
+                return false;
+            }
+
+            // Gives the focus to an appointment in a column, if it is there, on the day the focus was in first.
+            private bool FocusIn(int line, TKey key)
+            {
+                int from = Math.Max(IndexOf(Layout.Dates, _s._activeDate), 0);
+                for (int i = 0; i < Layout.Dates.Count; i++)
+                {
+                    int day = (from + i) % Layout.Dates.Count;
+                    List<ScheduleSegment<TKey>> order = OrderOf(Layout.Lines[line].Places, day);
+                    int at = order.FindIndex(part => Keys.Equals(part.Appointment.Key, key));
+                    if (at >= 0)
+                    {
+                        FocusPart(line, order[at], day);
                         return true;
                     }
                 }
@@ -486,7 +513,9 @@ public static partial class Primitive
                 if (column >= 0)
                 {
                     (int line, int day) = Layout.At(column);
-                    name = _s._strings.Get().CalendarDayLabel(name, _s.Format("yMMMMEEEEd", Layout.Dates[day]));
+                    name = _s._stretched.Get() is { } range
+                        ? _s.NameOf(range)
+                        : _s._strings.Get().CalendarDayLabel(name, _s.Format("yMMMMEEEEd", Layout.Dates[day]));
                     _owner.Set(_made.GetValueOrDefault((IdOf(Layout.Lines[line]), day)));
                 }
 

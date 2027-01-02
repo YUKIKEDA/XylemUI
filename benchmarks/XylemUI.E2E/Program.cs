@@ -187,6 +187,9 @@
 //   schedule-timeline [--a11y-tree]  the timeline of a week of 300 rows with 60 appointments each: the rows' layout, the frames that
 //                              open it, show another week, scroll it both ways, change its width, and fold a group, and those of a
 //                              scroll without the lines of the times and without the titles that stay (row SC8, ScheduleCost.Timeline.cs)
+//   schedule-columns-drag      the week of 30 resources of schedule-columns without a look: the frames of drags of an appointment from a
+//                              column to the next and back, of its ends, with the pointer at the side edges, and of a trace over the free
+//                              time (row SC12, ScheduleCost.ColumnsDrag.cs)
 //   schedule-timeline-drag     the same timeline without a look: the frames of drags of an appointment from a row to the next and
 //                              back, of its start and its end, at the edges where it scrolls, and of a trace over free time (row SC9,
 //                              ScheduleCost.TimelineDrag.cs)
@@ -649,6 +652,7 @@ return SceneErrors.Finish(
         "calendar" => CalendarCost.Run(a11yTree: args.Contains("--a11y-tree")),
         "schedule-columns" => ScheduleCost.RunColumns(args.Contains("--a11y-tree")),
         "schedule-timeline" => ScheduleCost.RunTimeline(args.Contains("--a11y-tree")),
+        "schedule-columns-drag" => ScheduleCost.RunColumnsDrag(),
         "schedule-timeline-drag" => ScheduleCost.RunTimelineDrag(),
         "schedule" => ScheduleCost.Run(Option("--appointments", 500), a11yTree: args.Contains("--a11y-tree"), month: args.Contains("--month")),
         "datetimefield" => DateTimeFieldCost.Run(),

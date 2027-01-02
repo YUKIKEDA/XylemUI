@@ -50,7 +50,8 @@ internal sealed class ScheduleScene : IAsyncDisposable
     public static async Task<ScheduleScene> StartAsync(
         IReadOnlyList<Appointment<string>> data,
         Func<ScheduleOptions<string>, ScheduleOptions<string>>? options = null,
-        string? reason = null
+        string? reason = null,
+        ScheduleDress? dress = null
     )
     {
         var scene = new ScheduleScene(data);
@@ -77,7 +78,7 @@ internal sealed class ScheduleScene : IAsyncDisposable
         };
         given = options?.Invoke(given) ?? given;
         scene.App = await HeadlessApp.StartAsync(
-            () => Column(Show(scene.Shown, () => Schedule(_ => scene.Data.Get(), given).Width(764).Height(500))),
+            () => Column(Show(scene.Shown, () => Schedule(_ => scene.Data.Get(), given, dress ?? new ScheduleDress()).Width(764).Height(500))),
             new HeadlessOptions { SupportedLocales = [CldrLocales.En] }
         );
         _ = scene.App.PumpAndSettle();

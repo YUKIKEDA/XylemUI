@@ -256,6 +256,21 @@ internal sealed class ScheduleLayout<TKey>
         return order != 0 ? order : x.Lane.CompareTo(y.Lane);
     }
 
+    /// <summary>
+    /// Returns the part of a bar in one of its days, where the days are not side by side.
+    /// </summary>
+    /// <param name="bar">The bar.</param>
+    /// <param name="day">The index of the day.</param>
+    /// <returns>The part.</returns>
+    internal static ScheduleSegment<TKey> PartIn(in ScheduleSegment<TKey> bar, int day) =>
+        bar with
+        {
+            Day = day,
+            Days = 1,
+            ContinuesBefore = bar.ContinuesBefore || day > bar.Day,
+            ContinuesAfter = bar.ContinuesAfter || day < bar.Day + bar.Days - 1,
+        };
+
     // Adds the box of an appointment of whole days, or one for each day it covers.
     private static void AddBar(List<ScheduleSegment<TKey>> allDay, in ScheduleSegment<TKey> bar, bool splits)
     {
@@ -267,15 +282,7 @@ internal sealed class ScheduleLayout<TKey>
 
         for (int i = 0; i < bar.Days; i++)
         {
-            allDay.Add(
-                bar with
-                {
-                    Day = bar.Day + i,
-                    Days = 1,
-                    ContinuesBefore = bar.ContinuesBefore || i > 0,
-                    ContinuesAfter = bar.ContinuesAfter || i < bar.Days - 1,
-                }
-            );
+            allDay.Add(PartIn(bar, bar.Day + i));
         }
     }
 

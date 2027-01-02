@@ -19,12 +19,11 @@ public static partial class Primitive
             private readonly Signal<(int Row, float Start, float End)> _targetAt = Signal.Create((0, 0f, 0f));
             private readonly Signal<(int Row, float Start, float End)> _rangeAt = Signal.Create((0, 0f, 0f));
 
-            /// <summary>
-            /// Arms a drag from a press on an appointment's box or on a free time of a row.
-            /// </summary>
-            /// <param name="e">The press.</param>
-            /// <returns>Whether the press was the timeline's.</returns>
-            public bool Arm(in PointerEvent e)
+            /// <inheritdoc/>
+            public override ScrollState Scroll => _list.Scroll;
+
+            /// <inheritdoc/>
+            public override bool Arm(in PointerEvent e)
             {
                 for (NodeHandle node = e.TargetNode; !node.IsNone && node != _s._body; node = _tree.Nodes.GetRef(node).Parent)
                 {
@@ -63,12 +62,8 @@ public static partial class Primitive
                 return false;
             }
 
-            /// <summary>
-            /// Arms a drag from a long press on an appointment, which it selects and gives the focus, or on a free time.
-            /// </summary>
-            /// <param name="e">The long press.</param>
-            /// <returns>Whether the press was the timeline's; the drag has begun then.</returns>
-            public bool ArmLong(in PointerEvent e)
+            /// <inheritdoc/>
+            public override bool ArmLong(in PointerEvent e)
             {
                 NodeHandle box = BoxIn(e.TargetNode);
                 if (!Arm(e))
@@ -86,15 +81,8 @@ public static partial class Primitive
                 return true;
             }
 
-            /// <summary>
-            /// Returns the cursor over a box before a press: the one that resizes over its left and right edges.
-            /// </summary>
-            /// <param name="target">The node under the pointer.</param>
-            /// <param name="at">Where the pointer is in the window.</param>
-            /// <param name="input">The window's input.</param>
-            /// <param name="box">The box, or none.</param>
-            /// <returns>The cursor, or <see langword="null"/> for the box's own.</returns>
-            public CursorKind? EdgeCursor(NodeHandle target, Vector2 at, WindowInput input, out NodeHandle box)
+            /// <inheritdoc/>
+            public override CursorKind? EdgeCursor(NodeHandle target, Vector2 at, WindowInput input, out NodeHandle box)
             {
                 box = BoxIn(target);
                 if (box.IsNone || _marks[box].Mark.Kind != TimelineMarkKind.Appointment || !_s.CanMove(_marks[box].Mark.Item.Appointment))
@@ -105,14 +93,8 @@ public static partial class Primitive
                 return GripOf(box, _marks[box].Mark, at, input) == ScheduleGrip.Whole ? null : CursorKind.ResizeEW;
             }
 
-            /// <summary>
-            /// Returns the cell and the row under a place in the window. The cell is a day in a month and for an appointment of whole days,
-            /// else a slot; a resize and a trace stay in the row they started in.
-            /// </summary>
-            /// <param name="at">The place.</param>
-            /// <param name="row">The row.</param>
-            /// <returns>The cell.</returns>
-            public ScheduleCell CellAt(Vector2 at, out (ScheduleTimelineRowKind Kind, string Name) row)
+            /// <inheritdoc/>
+            public override ScheduleCell CellAt(Vector2 at, out (ScheduleTimelineRowKind Kind, string Name) row)
             {
                 WindowInput input = _s._input!;
                 Rect body = input.Frames.WindowBox(_s._body);
@@ -143,38 +125,8 @@ public static partial class Primitive
                 return cell;
             }
 
-            /// <summary>
-            /// Returns the appointment that a drag from one cell and row to another makes, and whether the row refuses it.
-            /// </summary>
-            /// <param name="before">The appointment before the drag.</param>
-            /// <param name="to">The cell under the pointer.</param>
-            /// <param name="row">The row under the pointer.</param>
-            /// <param name="refused">Whether the row takes no appointment: the heading of a group.</param>
-            /// <returns>The appointment, <paramref name="before"/> itself when it stays.</returns>
-            public Appointment<TKey> Apply(
-                Appointment<TKey> before,
-                ScheduleCell to,
-                (ScheduleTimelineRowKind Kind, string Name) row,
-                out bool refused
-            )
-            {
-                refused = row.Kind == ScheduleTimelineRowKind.Group;
-                Appointment<TKey> after = ScheduleDragMath.Apply(before, _s._grip, _s._from, to, _options.SlotMinutes);
-                if (refused)
-                {
-                    return after;
-                }
-
-                IReadOnlyList<string> resources = ScheduleDragMath.ResourcesAfter(before.Resources, ResourceOf(_s._fromRow), ResourceOf(row));
-                return ReferenceEquals(resources, before.Resources) ? after : after with { Resources = resources };
-            }
-
-            /// <summary>
-            /// Shows the box of the appointment where it would go: in the row under the pointer, over the time it would have.
-            /// </summary>
-            /// <param name="appointment">The appointment.</param>
-            /// <param name="row">The row.</param>
-            public void ShowTarget(Appointment<TKey> appointment, (ScheduleTimelineRowKind Kind, string Name) row)
+            /// <inheritdoc/>
+            public override void ShowTarget(Appointment<TKey> appointment, (ScheduleTimelineRowKind Kind, string Name) row)
             {
                 (float start, float end) = Minutes(appointment.Start, appointment.End, appointment.AllDay);
                 bool shown = end > start && _indexOf.ContainsKey(row);
@@ -186,22 +138,15 @@ public static partial class Primitive
                 _targetAt.Set(shown ? (_indexOf[row], start, end) : (0, 0, 0));
             }
 
-            /// <summary>
-            /// Shows the times traced in the row they started in.
-            /// </summary>
-            /// <param name="range">The times.</param>
-            public void ShowRange(in ScheduleRange range)
+            /// <inheritdoc/>
+            public override void ShowRange(in ScheduleRange range)
             {
                 (float start, float end) = Minutes(range.Start, range.End, range.AllDay);
                 _rangeAt.Set(_indexOf.TryGetValue(_s._fromRow, out int row) ? (row, start, end) : (0, 0, 0));
             }
 
-            /// <summary>
-            /// Sets the opacity of the boxes of an appointment, in each of its rows.
-            /// </summary>
-            /// <param name="key">The appointment's key.</param>
-            /// <param name="opacity">The opacity.</param>
-            public void MarkDragged(TKey key, float opacity)
+            /// <inheritdoc/>
+            public override void MarkDragged(TKey key, float opacity)
             {
                 foreach ((NodeHandle node, var at) in _marks)
                 {
@@ -212,11 +157,8 @@ public static partial class Primitive
                 }
             }
 
-            /// <summary>
-            /// Gives the focus to the slot where a trace starts, in its row, with no scroll.
-            /// </summary>
-            /// <param name="from">The cell the trace starts in.</param>
-            public void FocusTraceSlot(ScheduleCell from)
+            /// <inheritdoc/>
+            public override void FocusTraceSlot(ScheduleCell from)
             {
                 _slotRow.Set(_s._fromRow);
                 _s._slotDate.Set(from.Date);
@@ -228,11 +170,8 @@ public static partial class Primitive
                 _ = _tree.WindowOfPart(_s._root).Focus.Focus(_s._slot);
             }
 
-            /// <summary>
-            /// Ends a trace: the slot goes to its start, and the editor opens for a new appointment of the row.
-            /// </summary>
-            /// <param name="range">The times traced.</param>
-            public void EndTrace(in ScheduleRange range)
+            /// <inheritdoc/>
+            public override void EndTrace(in ScheduleRange range)
             {
                 _s._selected.Set(null);
                 _slotRow.Set(_s._fromRow);
@@ -240,11 +179,8 @@ public static partial class Primitive
                 _s.Request(range, ResourcesOf(_s._fromRow));
             }
 
-            /// <summary>
-            /// Opens the editor for a new appointment at the slot, in the slot's row.
-            /// </summary>
-            /// <returns>Whether there was a row to make it in.</returns>
-            public bool RequestAtSlot()
+            /// <inheritdoc/>
+            public override bool RequestAtSlot()
             {
                 if (_slotAt.Get() is not (int row and > 0))
                 {
@@ -257,12 +193,8 @@ public static partial class Primitive
                 return true;
             }
 
-            /// <summary>
-            /// Gives the focus to the box the drag held, and has the slot in the row it was dropped in: once the app's data has the
-            /// change, the focus goes to the box there.
-            /// </summary>
-            /// <param name="key">The appointment's key.</param>
-            public void FocusDropped(TKey key)
+            /// <inheritdoc/>
+            public override void FocusDropped(TKey key)
             {
                 StayInRow(_s._toRow);
                 foreach ((NodeHandle node, var at) in _marks)
@@ -275,18 +207,11 @@ public static partial class Primitive
                 }
             }
 
-            /// <summary>
-            /// Has the slot in a row, so that what takes the focus once the app's data changes is in that row.
-            /// </summary>
-            /// <param name="row">The row.</param>
-            public void StayInRow((ScheduleTimelineRowKind Kind, string Name) row) => _slotRow.Set(row);
+            /// <inheritdoc/>
+            public override void StayInRow((ScheduleTimelineRowKind Kind, string Name) row) => _slotRow.Set(row);
 
-            /// <summary>
-            /// Gives the focus, once the app's data has a change of a series, to the box in the row of the slot of the occurrence
-            /// at the times it was dropped at, else of the one held, else to the slot at those times.
-            /// </summary>
-            /// <param name="landed">The change.</param>
-            public void FocusSeries(in AppointmentChange<TKey> landed)
+            /// <inheritdoc/>
+            public override void FocusSeries(in AppointmentChange<TKey> landed)
             {
                 Appointment<TKey> after = landed.After;
                 NodeHandle box = default;
@@ -320,15 +245,8 @@ public static partial class Primitive
                 }
             }
 
-            /// <summary>
-            /// Returns how far the pointer is into the room at the edges of the rows that scrolls them, in each direction: negative at
-            /// the left and the top, positive at the right and the bottom. Only the time scrolls for a resize and a trace.
-            /// </summary>
-            /// <param name="pointer">The pointer in the window.</param>
-            /// <param name="pressedAt">Where the press was.</param>
-            /// <param name="room">The room at an edge.</param>
-            /// <returns>How far in each direction.</returns>
-            public Vector2 PastEdge(Vector2 pointer, Vector2 pressedAt, float room)
+            /// <inheritdoc/>
+            public override Vector2 PastEdge(Vector2 pointer, Vector2 pressedAt, float room)
             {
                 WindowInput input = _s._input!;
                 Rect body = input.Frames.WindowBox(_s._body);
@@ -340,24 +258,6 @@ public static partial class Primitive
                         : Past(pointer.Y - body.Y - HeadHeight, body.Y + view.Height - pointer.Y, pointer.Y - pressedAt.Y, room);
                 return new Vector2(x, y);
             }
-
-            /// <summary>
-            /// Scrolls the rows by an amount, and returns whether they moved.
-            /// </summary>
-            /// <param name="by">The amount.</param>
-            /// <returns>Whether the scroll changed.</returns>
-            public bool ScrollBy(Vector2 by)
-            {
-                Vector2 offset = _list.Scroll.OffsetValue;
-                _list.Scroll.ScrollTo(offset + by);
-                return _list.Scroll.OffsetValue != offset;
-            }
-
-            // The room inside the edge on the side the pointer has moved to: a press near an edge scrolls only once it moves that way.
-            private static float Past(float fromStart, float toEnd, float moved, float room) =>
-                fromStart < room && moved < 0 ? Math.Max(fromStart, 0) - room
-                : toEnd < room && moved > 0 ? room - Math.Max(toEnd, 0)
-                : 0;
 
             // A drag goes by days in a month, and for an appointment of whole days; a trace goes by the slots of the row's time.
             private bool ByDays => _wholeDays || (_s._before?.AllDay ?? false);
@@ -413,13 +313,6 @@ public static partial class Primitive
 
                 return null;
             }
-
-            // The resource a row stands for: none for those given to nobody, and for every appointment where the app gives no resources.
-            private static string? ResourceOf((ScheduleTimelineRowKind Kind, string Name) row) =>
-                row.Kind == ScheduleTimelineRowKind.Resource ? row.Name : null;
-
-            private static IReadOnlyList<string> ResourcesOf((ScheduleTimelineRowKind Kind, string Name) row) =>
-                ResourceOf(row) is { } key ? [key] : [];
 
             // The box of the target, and that of the times traced, over the time.
             private Element TargetBox()

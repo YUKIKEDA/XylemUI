@@ -175,10 +175,16 @@ public static partial class Primitive
                 return Across(Box().Width(_dress.AxisWidth).FlexShrink(0), cells).Height(height);
             }
 
-            private Element Across(Element label, Element cells)
+            private Element Across(Element label, Element cells, Element? over = null)
             {
                 _ = Effect.Create(() => _tree.SetTransform(cells.Node, Matrix3x2.CreateTranslation(-_list.Scroll.Offset.Get().X, 0)));
-                return Row(label, Box(cells).FlexGrow(1).MinWidth(0).Overflow(Overflow.Clip, Overflow.Clip));
+                Element shown = Box(cells).FlexGrow(1).MinWidth(0).Overflow(Overflow.Clip, Overflow.Clip);
+                if (over is { } layers)
+                {
+                    _tree.AppendChild(shown.Node, layers.Node);
+                }
+
+                return Row(label, shown);
             }
 
             // Tells the theme a head or a column, and whether the days or the resources, whichever come first, start anew at it.
@@ -363,7 +369,7 @@ public static partial class Primitive
                 });
                 Element cells = Box().VirtualCells(Widths(_lines), _lines, static run => (IdOf(run.Line), run.Day), run => AllDayCell(run, height));
                 _tree.SetPartAccessibility(cells.Node, Roles.Group);
-                Element row = Across(label, cells);
+                Element row = Across(label, cells, Layers(allDay: true));
                 _ = Effect.Create(() => row.Height(height.Get()));
                 _s.Tell(row, SchedulePart.AllDayRow);
                 return row;
@@ -445,7 +451,7 @@ public static partial class Primitive
                         }
                     );
                 _s.Fill(more.Node);
-                Element cell = Row(more, bars);
+                Element cell = Row(more, bars).On(PointerEventKind.Click, EventPhase.Bubble, PressDay);
                 _ = Effect.Create(() => cell.Height(height.Get()));
                 TellEdge(cell, run);
                 return cell;
@@ -513,8 +519,15 @@ public static partial class Primitive
                 _ = Effect.Create(SizeSlot);
                 _ = Effect.Create(MoveSlot);
                 _ = Effect.Create(NameSlot);
+                if (_s.OpensNew)
+                {
+                    // The slot has the focus during a trace, whose times show where it is.
+                    _ = Effect.Create(() => _tree.SetOpacity(slot.Node, _s._traced.Get() is null ? 1 : 0));
+                }
+
                 Element over = Row(slot).Overflow(Overflow.Clip, Overflow.Clip).HitTestVisible(false).Absolute(left: 0, top: 0, right: 0, bottom: 0);
-                Element body = Row(rows.FlexGrow(1).FlexShrink(1).MinWidth(0).MinHeight(0), over).FlexGrow(1).MinWidth(0).MinHeight(0);
+                Element layers = Row(Layers(allDay: false)).Overflow(Overflow.Clip, Overflow.Clip).Absolute(left: 0, top: 0, right: 0, bottom: 0);
+                Element body = Row(rows.FlexGrow(1).FlexShrink(1).MinWidth(0).MinHeight(0), layers, over).FlexGrow(1).MinWidth(0).MinHeight(0);
                 return Row(clip, body).FlexGrow(1).FlexShrink(1).MinHeight(0);
             }
 
@@ -581,7 +594,7 @@ public static partial class Primitive
                 });
                 Own((id, day), list);
                 return list.On(PointerEventKind.Click, EventPhase.Bubble, (in PointerEvent e) =>
-                    PressTime(id, day, (int)(e.LocalPosition.Y / _options.HourHeight * 60))
+                    PressTime(id, day, (int)(e.LocalPosition.Y / _options.HourHeight * 60), e.ClickCount)
                 );
             }
 

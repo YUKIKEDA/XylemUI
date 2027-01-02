@@ -132,34 +132,53 @@ public static partial class Primitive
         private Element DragLayer(bool allDay)
         {
             Element layer = allDay
-                ? Elements.Row(Elements.Show(_dragging, () => Target(TargetBar)), TouchHandles(allDay))
-                : Elements.Row(Elements.Show(_dragging, () => Target(0)), Elements.Show(_dragging, () => Target(1)), TouchHandles(allDay));
+                ? Elements.Row(Elements.Show(_dragging, () => Target(TargetBar, PlaceOfDay)), Handles())
+                : Elements.Row(
+                    Elements.Show(_dragging, () => Target(0, PlaceOfDay)),
+                    Elements.Show(_dragging, () => Target(1, PlaceOfDay)),
+                    Handles()
+                );
             Fill(layer.Node);
             _tree.SetPartAccessibility(layer.Node, new AccessibilityInfo { Excluded = true });
             return layer;
+
+            Element Handles() => TouchHandles(key => FirstOf(key, allDay), allDay, PlaceOfDay, holds: null);
         }
 
-        // A box that shows where the appointment would go, with its look and its times.
-        private Element Target(int part)
+        // Where a day is across the grid of the days, and how wide, as parts of the grid's width.
+        private (float Left, float Width) PlaceOfDay(int day)
         {
-            Signal<ScheduleSegment<TKey>> segment = _targets[part];
-            Signal<bool> shown = _targetShown[part];
-            bool allDay = part == TargetBar;
+            float width = 1f / _dates.Get().Count;
+            return (day * width, width);
+        }
+
+        // A box that shows where the appointment would go, with its look, and its times in the first.
+        private Element Target(int part, Func<int, (float Left, float Width)> place) =>
+            Target(Computed.Create(_targets[part].Get), Computed.Create(_targetShown[part].Get), part == TargetBar, part == 0, place);
+
+        private Element Target(
+            Computed<ScheduleSegment<TKey>> segment,
+            Computed<bool> shown,
+            bool allDay,
+            bool hasTimes,
+            Func<int, (float Left, float Width)> place
+        )
+        {
             Element box = Elements.Row(Look(segment, allDay, isPlaced: true, _always).FlexGrow(1).MinWidth(0)).HitTestVisible(false);
             _dress.Target?.Invoke(box, _refused);
-            if (part == 0)
+            if (hasTimes)
             {
                 box = Elements.Row(box.FlexGrow(1).MinWidth(0), TargetTimes(segment)).HitTestVisible(false);
             }
 
             NodeHandle node = box.Node;
             _ = Effect.Create(() => _tree.SetVisibility(node, shown.Get() ? Visibility.Visible : Visibility.Hidden));
-            _ = Effect.Create(() => PlaceBox(node, segment.Get(), allDay));
+            _ = Effect.Create(() => PlaceBox(node, segment.Get(), allDay, place));
             return box;
         }
 
         // The times next to a target whose look has no room for them: under it, or over it at the end of the day.
-        private Element TargetTimes(Signal<ScheduleSegment<TKey>> segment)
+        private Element TargetTimes(Computed<ScheduleSegment<TKey>> segment)
         {
             Element times = Elements.Text(
                 (ref NodeTextWriter text) =>
@@ -188,8 +207,9 @@ public static partial class Primitive
             return label;
         }
 
-        // The round handles at the ends of an appointment that a long press selected: a finger is too wide for the edges.
-        private Element TouchHandles(bool allDay)
+        // The round handles at the ends of an appointment that a long press selected, on the box that is found for it: a finger is too wide
+        // for the edges.
+        private Element TouchHandles(Func<TKey, ScheduleSegment<TKey>?> find, bool allDay, Func<int, (float Left, float Width)> place, Action? holds)
         {
             Computed<ScheduleSegment<TKey>?> segment = Computed.Create(() =>
             {
@@ -198,34 +218,40 @@ public static partial class Primitive
                     return null;
                 }
 
-                ScheduleLayout<TKey> layout = _layout.Get();
-                if (allDay)
-                {
-                    return Find(layout.AllDay, chosen.Key);
-                }
-
-                foreach (ScheduleSegment<TKey>[] day in layout.Timed)
-                {
-                    if (Find(day, chosen.Key) is { } found)
-                    {
-                        return found;
-                    }
-                }
-
-                return (ScheduleSegment<TKey>?)null;
+                return find(chosen.Key);
             });
             return Elements.Show(Computed.Create(() => segment.Get() is not null), () =>
             {
-                Element box = Elements.Row(Handle(segment, ScheduleGrip.Start, allDay), Handle(segment, ScheduleGrip.End, allDay));
+                Element box = Elements.Row(Handle(segment, ScheduleGrip.Start, allDay, holds), Handle(segment, ScheduleGrip.End, allDay, holds));
                 _ = Effect.Create(() =>
                 {
                     if (segment.Get() is { } at)
                     {
-                        PlaceBox(box.Node, at, allDay);
+                        PlaceBox(box.Node, at, allDay, place);
                     }
                 });
                 return box;
             });
+        }
+
+        // The first box of an appointment in the days, in the row of whole days or in the hours.
+        private ScheduleSegment<TKey>? FirstOf(TKey key, bool allDay)
+        {
+            ScheduleLayout<TKey> layout = _layout.Get();
+            if (allDay)
+            {
+                return Find(layout.AllDay, key);
+            }
+
+            foreach (ScheduleSegment<TKey>[] day in layout.Timed)
+            {
+                if (Find(day, key) is { } found)
+                {
+                    return found;
+                }
+            }
+
+            return null;
         }
 
         private static ScheduleSegment<TKey>? Find(ScheduleSegment<TKey>[] segments, TKey key)
@@ -289,8 +315,9 @@ public static partial class Primitive
             return null;
         }
 
-        // A handle outside an edge of the box: the room that takes the finger, with the theme's look at the edge.
-        private Element Handle(Computed<ScheduleSegment<TKey>?> segment, ScheduleGrip grip, bool allDay)
+        // A handle outside an edge of the box: the room that takes the finger, with the theme's look at the edge. A press tells the grid of
+        // the resources that it holds the box.
+        private Element Handle(Computed<ScheduleSegment<TKey>?> segment, ScheduleGrip grip, bool allDay, Action? holds)
         {
             const float Room = 32;
             Element dot = Elements.Box();
@@ -313,23 +340,25 @@ public static partial class Primitive
                 if (e.Button == PointerButton.Left && !_dragging.Peek() && segment.Get() is { } at)
                 {
                     e.StopPropagation();
+                    holds?.Invoke();
                     Arm(e, at.Appointment, grip);
                     Start();
                 }
             });
         }
 
-        private void PlaceBox(NodeHandle node, in ScheduleSegment<TKey> at, bool allDay)
+        // Puts a box in the layer over all the days, not in a day's column.
+        private void PlaceBox(NodeHandle node, in ScheduleSegment<TKey> at, bool allDay, Func<int, (float Left, float Width)> place)
         {
+            (float left, float width) = place(at.Day);
             if (allDay)
             {
-                PlaceBar(node, at);
-                return;
+                SetLine(node, left, width * at.Days, at.Lane * _dress.AllDayHeight, _dress.AllDayHeight);
             }
-
-            // In the layer over all the days, not in a day's column.
-            float day = 1f / _dates.Get().Count;
-            SetPlace(node, at.Day * day, at.Start / DayMinutes, day, (at.End - at.Start) / DayMinutes);
+            else
+            {
+                SetPlace(node, left, at.Start / DayMinutes, width, (at.End - at.Start) / DayMinutes);
+            }
         }
 
         // The box that a node of the schedule is in, or none.
@@ -570,7 +599,7 @@ public static partial class Primitive
             CursorKind? cursor =
                 _refused.Peek() ? CursorKind.NotAllowed
                 : _grip == ScheduleGrip.Whole ? null
-                : _from.IsDay || _rows is not null ? CursorKind.ResizeEW
+                : _from.IsDay || _isTimeline.Get() ? CursorKind.ResizeEW
                 : CursorKind.ResizeNS;
             _tree.SetCursor(_root, cursor);
         }
@@ -612,7 +641,7 @@ public static partial class Primitive
             ScheduleCell to = CellAt(_pointer);
             if (Traces)
             {
-                to = _rows is null ? TraceCell(to) : to;
+                to = TraceCell(to);
                 if (to != _to)
                 {
                     _to = to;
@@ -624,11 +653,7 @@ public static partial class Primitive
                 _to = to;
                 if (!_madeAt.TryGet((to, _toRow), out (Appointment<TKey> After, bool Refused) made))
                 {
-                    bool refusedThere = false;
-                    made.After = _rows is { } rows
-                        ? rows.Apply(_before!, to, _toRow, out refusedThere)
-                        : ScheduleDragMath.Apply(_before!, _grip, _from, to, _options.SlotMinutes);
-                    made.Refused = refusedThere;
+                    made = Apply(_before!, to);
                     _madeAt.Add((to, _toRow), made);
                 }
 
@@ -654,8 +679,30 @@ public static partial class Primitive
                 _tree.WindowOfPart(_root).Animations.Add(_scroller);
             }
 
-            WaitToTurn(_dragging.Peek() && _rows is null ? TurnAt() : 0);
+            WaitToTurn(!_dragging.Peek() ? 0 : _rows?.TurnAt(_pointer, _pressedAt, DragScrollMax) ?? TurnAt());
         }
+
+        // The appointment that the drag makes in a cell, the same one when it stays, and whether what the pointer is over takes none: the
+        // heading of a group, and a folded one. Between two resources, the one the drag held it in becomes the other.
+        private (Appointment<TKey> After, bool Refused) Apply(Appointment<TKey> before, ScheduleCell to)
+        {
+            Appointment<TKey> after = ScheduleDragMath.Apply(before, _grip, _from, to, _options.SlotMinutes);
+            if (_rows is null)
+            {
+                return (after, false);
+            }
+
+            if (_toRow.Kind == ScheduleTimelineRowKind.Group)
+            {
+                return (after, true);
+            }
+
+            IReadOnlyList<string> resources = ScheduleDragMath.ResourcesAfter(before.Resources, ResourceOf(_fromRow), ResourceOf(_toRow));
+            return (ReferenceEquals(resources, before.Resources) ? after : after with { Resources = resources }, false);
+        }
+
+        private static string? ResourceOf((ScheduleTimelineRowKind Kind, string Name) row) =>
+            row.Kind == ScheduleTimelineRowKind.Resource ? row.Name : null;
 
         // Whether the pointer is in the room at an edge that scrolls.
         private bool EdgeScrolls() => _rows is { } rows ? rows.PastEdge(_pointer, _pressedAt, DragScrollMax) != Vector2.Zero : PastEdge() != 0;
@@ -732,9 +779,10 @@ public static partial class Primitive
             if (_boxes.ContainsKey(_tree.WindowOfPart(_root).Focus.Focused))
             {
                 _slotForDrag = true;
+                _rows?.StayInRow(_toRow);
                 _slotDate.Set(ScheduleDate(_to.Date, days));
                 float height = _options.HourHeight * _options.SlotMinutes / 60;
-                float top = _scroll.OffsetValue.Y;
+                float top = (_rows?.Scroll ?? _scroll).OffsetValue.Y;
                 int first = (int)MathF.Ceiling(top / height);
                 int last = (int)((top + _tree.WindowBoxOf(_body).Height) / height) - 1;
                 _slotIndex.Set(Math.Clamp(_to.IsDay ? first : _to.Minute / _options.SlotMinutes, first, Math.Max(first, last)));
@@ -755,6 +803,12 @@ public static partial class Primitive
                 return;
             }
 
+            ShowParts(appointment, _layout.Get());
+        }
+
+        // Shows the parts of the target in the days, in a line that is free among those placed there.
+        private void ShowParts(Appointment<TKey> appointment, ScheduleLayout<TKey> layout)
+        {
             IReadOnlyList<DateOnly> dates = _dates.Get();
             bool bar = ScheduleDragMath.IsBar(appointment);
             int part = 0;
@@ -763,7 +817,7 @@ public static partial class Primitive
                 part = TargetBar;
                 if (ScheduleLayout<TKey>.TryPlaceDays(appointment, dates, out ScheduleSegment<TKey> at))
                 {
-                    Show(part++, at with { Lane = LaneOf(at) });
+                    Show(part++, at with { Lane = LaneOf(layout, at) });
                 }
             }
             else
@@ -794,9 +848,8 @@ public static partial class Primitive
 
         // The line of the all-day row for a target: its own while the bar is only moved, else the first with room on its days, and the
         // last one when none has.
-        private int LaneOf(in ScheduleSegment<TKey> target)
+        private static int LaneOf(ScheduleLayout<TKey> layout, in ScheduleSegment<TKey> target)
         {
-            ScheduleLayout<TKey> layout = _layout.Get();
             int lanes = Math.Clamp(layout.AllDayRows, 1, AllDayLines);
             for (int lane = 0; lane < lanes; lane++)
             {
@@ -840,7 +893,7 @@ public static partial class Primitive
         {
             if (_rows is { } rows)
             {
-                return ScrollTimeline(rows, elapsed);
+                return ScrollRows(rows, elapsed);
             }
 
             float past = Drags ? PastEdge() : 0;
@@ -866,8 +919,8 @@ public static partial class Primitive
             return Drags;
         }
 
-        // The scroll of a timeline at its edges, along the time and across the rows at once.
-        private bool ScrollTimeline(TimelineRows rows, TimeSpan elapsed)
+        // The scroll of a grid of resources at its edges, along the time and across the resources at once.
+        private bool ScrollRows(ResourceGrid rows, TimeSpan elapsed)
         {
             Vector2 past = Drags ? rows.PastEdge(_pointer, _pressedAt, DragScrollMax) : Vector2.Zero;
             if (past == Vector2.Zero)
@@ -1082,6 +1135,13 @@ public static partial class Primitive
 
             bool ofSeries = _landedIn is not null;
             (_landed, _landedIn) = (null, null);
+            if (_rows is not null)
+            {
+                // A resource's own list shows the change some effects later: until then the box it leaves has the appointment as it was.
+                ReactiveRuntime.WhenSettled(() => FocusLandedIn(landed, ofSeries));
+                return;
+            }
+
             if (ofSeries)
             {
                 FocusSeries(landed);
@@ -1089,21 +1149,6 @@ public static partial class Primitive
             }
 
             NodeHandle focused = _tree.WindowOfPart(_root).Focus.Focused;
-            if (_rows is { } rows)
-            {
-                if (rows.AppointmentAt(focused) is { } changed && Keys.Equals(changed.Key, landed.Before.Key))
-                {
-                    _tree.RenewAccessibility(focused);
-                    _selected.Set(changed);
-                }
-                else if (!_tree.Nodes.IsAlive(focused))
-                {
-                    rows.FocusNear(landed.Before.Key);
-                }
-
-                return;
-            }
-
             if (_boxes.TryGetValue(focused, out ScheduleSegment<TKey> at) && Keys.Equals(at.Appointment.Key, landed.Before.Key))
             {
                 _activeDate = _shown![at.Day];
@@ -1113,6 +1158,32 @@ public static partial class Primitive
             else if (!_tree.Nodes.IsAlive(focused) || (_slotForDrag && focused == _slot))
             {
                 FocusAppointment(landed.Before.Key);
+            }
+        }
+
+        // As above, in the rows or the columns of the resources, unless another view has come since.
+        private void FocusLandedIn(in AppointmentChange<TKey> landed, bool ofSeries)
+        {
+            if (_rows is not { } rows)
+            {
+                return;
+            }
+
+            if (ofSeries)
+            {
+                FocusSeries(landed);
+                return;
+            }
+
+            NodeHandle focused = _tree.WindowOfPart(_root).Focus.Focused;
+            if (rows.AppointmentAt(focused) is { } changed && Keys.Equals(changed.Key, landed.Before.Key))
+            {
+                _tree.RenewAccessibility(focused);
+                _selected.Set(changed);
+            }
+            else if (!_tree.Nodes.IsAlive(focused) || (_slotForDrag && focused == _slot))
+            {
+                rows.FocusNear(landed.Before.Key);
             }
         }
 
