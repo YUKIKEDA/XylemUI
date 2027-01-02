@@ -56,6 +56,9 @@ public sealed unsafe partial class Win32Window : IDisposable
     // Hidden by a change of the window's position, and hidden or minimized (ReadVisibility).
     private bool _hidden;
     private bool _stopped;
+
+    // Hidden because its owner was minimized or hidden with its own owner (FollowOwner).
+    private bool _hiddenWithOwner;
     private int _pendingWidth;
     private int _pendingHeight;
     private Action? _raiseTextRenderingChanged;
@@ -730,13 +733,45 @@ public sealed unsafe partial class Win32Window : IDisposable
 
     // A minimized window hides only the windows it owns itself, so a window that is hidden with its owner hides its own, and shows them
     // again when it is back (design §6.0.1, "Win32 の持ち主のある窓"). ShowOwnedPopups shows no window but those it or a minimized owner
-    // hid. A window that is minimized itself keeps its own hidden: restoring it shows them.
-    private static void PassVisibilityOn(HWND hwnd, bool shown, int reason)
+    // hid. A window that is minimized itself keeps its own hidden: restoring it shows them. It comes back minimized, where DefWindowProc
+    // would restore it (SW_SHOWNOACTIVATE), so DefWindowProc does not get that message. Returns whether the message was handled.
+    private bool FollowOwner(HWND hwnd, bool shown, int reason)
     {
-        if (shown ? IsIconic(hwnd) == BOOL.FALSE : reason == SW.SW_PARENTCLOSING)
+        if (!shown)
         {
-            _ = ShowOwnedPopups(hwnd, shown ? BOOL.TRUE : BOOL.FALSE);
+            if (reason == SW.SW_PARENTCLOSING)
+            {
+                _hiddenWithOwner |= IsWindowVisible(hwnd) != BOOL.FALSE;
+                _ = ShowOwnedPopups(hwnd, BOOL.FALSE);
+            }
+
+            return false;
         }
+
+        bool wasHidden = _hiddenWithOwner;
+        _hiddenWithOwner = false;
+        if (reason == SW.SW_PARENTOPENING)
+        {
+            if (!wasHidden)
+            {
+                // Hidden or shown by something else meanwhile. Windows may still count it as hidden with its owner, as it does after the
+                // case below.
+                return true;
+            }
+
+            if (IsIconic(hwnd) != BOOL.FALSE)
+            {
+                _ = ShowWindow(hwnd, SW.SW_SHOWNA);
+                return true;
+            }
+        }
+
+        if (IsIconic(hwnd) == BOOL.FALSE)
+        {
+            _ = ShowOwnedPopups(hwnd, BOOL.TRUE);
+        }
+
+        return false;
     }
 
     // A monitor of the same scale sends no WM_DPICHANGED (design §5.0.3, "ClearType"), so a move reads the text rendering again
@@ -1001,8 +1036,7 @@ public sealed unsafe partial class Win32Window : IDisposable
                 MoveMonitor(hwnd);
                 return false;
             case WmShowWindow:
-                PassVisibilityOn(hwnd, wParam != 0, (int)lParam);
-                return false;
+                return FollowOwner(hwnd, wParam != 0, (int)lParam);
             case WmDestroy:
                 Win32SessionWindow.WindowDestroyed(hwnd);
                 KeepLastPlacement();
