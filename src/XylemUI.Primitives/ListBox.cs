@@ -423,8 +423,58 @@ public static partial class Primitive
             };
 
         // Fills the box with the virtualized rows: from the list signal's splices, or from the whole list on each change.
-        protected virtual void Fill(Element box, VirtualListState list) =>
-            _ = _spliced is { } spliced ? box.VirtualFor(spliced, MakeRow, list, RowOptions) : box.VirtualFor(items, key, MakeRow, list, RowOptions);
+        protected virtual void Fill(Element box, VirtualListState list)
+        {
+            if (_spliced is { } spliced && MeasureVariant.Value != 0)
+            {
+                FillVariant(box, list, spliced, MeasureVariant.Value);
+                return;
+            }
+
+            _ = _spliced is { } s ? box.VirtualFor(s, MakeRow, list, RowOptions) : box.VirtualFor(items, key, MakeRow, list, RowOptions);
+        }
+
+        // Measuring only (DG1e, not for merge): the plain list with one part of the grouped grid's lines added at a time.
+        private void FillVariant(Element box, VirtualListState list, ListSignal<T, TKey> spliced, int variant)
+        {
+            IReadOnlyList<T> all = spliced.Get();
+            switch (variant)
+            {
+                case 1:
+                    _ = box.VirtualFor(spliced, item => MakeRow(new Reader<T>(item)), list, RowOptions);
+                    break;
+                case 2:
+                    _ = box.VirtualFor(
+                        Signal.CreateList<T, DataGridLineKey<TKey, int>>([.. all], t => DataGridLineKey<TKey, int>.OfRow(key(t))),
+                        MakeRow,
+                        list,
+                        RowOptions
+                    );
+                    break;
+                case 3:
+                    _ = box.VirtualFor(
+                        Signal.CreateList<(T Item, DataGridLineKey<TKey, int> Line), TKey>(
+                            [.. all.Select(t => (t, DataGridLineKey<TKey, int>.OfRow(key(t))))],
+                            l => l.Line.Row
+                        ),
+                        line => MakeRow(new PairReader<T, DataGridLineKey<TKey, int>>(line)),
+                        list,
+                        RowOptions
+                    );
+                    break;
+                default:
+                    _ = box.VirtualFor(
+                        Signal.CreateList<(T Item, DataGridLineKey<TKey, int> Line), DataGridLineKey<TKey, int>>(
+                            [.. all.Select(t => (t, DataGridLineKey<TKey, int>.OfRow(key(t))))],
+                            l => l.Line
+                        ),
+                        line => MakeRow(new PairReader<T, DataGridLineKey<TKey, int>>(line)),
+                        list,
+                        RowOptions
+                    );
+                    break;
+            }
+        }
 
         // Takes the items in, before the list reads them (a list with groups makes its headers' rows).
         protected virtual void TakeItems(IReadOnlyList<T> list) { }
@@ -1600,4 +1650,21 @@ public static partial class Primitive
             public Signal<bool>? Moving { get; set; }
         }
     }
+}
+
+// Measuring only (DG1e, not for merge).
+internal static class MeasureVariant
+{
+    // 0 the plain list; 1 a thin reader; 2 the line key; 3 the line value with a reader; 4 all three.
+    public static int Value { get; set; }
+}
+
+internal sealed class Reader<T>(IReadOnlySignal<T> item) : IReadOnlySignal<T>
+{
+    public T Get() => item.Get();
+}
+
+internal sealed class PairReader<T, TLine>(IReadOnlySignal<(T Item, TLine Line)> line) : IReadOnlySignal<T>
+{
+    public T Get() => line.Get().Item;
 }

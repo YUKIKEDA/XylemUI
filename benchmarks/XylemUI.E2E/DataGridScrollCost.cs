@@ -18,6 +18,12 @@ internal static class DataGridScrollCost
     private const int Width = 800;
     private const int Height = 600;
 
+    public static int Variant(int variant)
+    {
+        XylemUI.Primitives.MeasureVariant.Value = variant;
+        return Run();
+    }
+
     public static int Run()
     {
         UiThread.Initialize();
