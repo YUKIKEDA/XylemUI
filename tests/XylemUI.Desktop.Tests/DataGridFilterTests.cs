@@ -398,6 +398,79 @@ public sealed class DataGridFilterTests
     }
 
     /// <summary>
+    /// A value committed in a filtered column filters its row again, and a row whose new text is hidden leaves; clearing the filter
+    /// while a cell edits commits first, and a value the column refuses keeps the filter and the editing.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The grid, filtered by City hiding Tokyo; City refuses "bad".
+    ///
+    /// Steps:
+    /// - Make (r1, City) current; F2; type "Tokyo"; Enter; read the rows. Make (r5, City) current; F2; type "Kobe"; clear every filter
+    ///   from Owner's header; read the filter and r5's city. Hide Tokyo again; make (r4, City) current; F2; type "bad"; clear every
+    ///   filter again; read the filter and r4's city.
+    ///
+    /// Expected:
+    /// - r3, r4, r5. No filter and "Kobe". The filter unchanged and r4's empty city.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Commit_FiltersTheRowAgain_AndAFilterCommitsFirst()
+    {
+        await using Scene scene = await Scene.StartAsync();
+        scene.SetFilter(Hide(0, "Tokyo"));
+
+        scene.MakeCurrent("r1", 0);
+        scene.Press(Key.F2);
+        scene.ReplaceText("Tokyo");
+        scene.Press(Key.Enter);
+        string[] left = scene.Order();
+        scene.MakeCurrent("r5", 0);
+        scene.Press(Key.F2);
+        scene.ReplaceText("Kobe");
+        scene.Run(2, new DataGridActions.ClearAllFilters());
+        (DataGridFilter<int>[] Filter, string? City) committed = ([.. scene.Filter.Get()], scene.City("r5"));
+        scene.SetFilter(Hide(0, "Tokyo"));
+        scene.MakeCurrent("r4", 0);
+        scene.Press(Key.F2);
+        scene.ReplaceText("bad");
+        scene.Run(2, new DataGridActions.ClearAllFilters());
+
+        Assert.Equal(["r3", "r4", "r5"], left);
+        Assert.Empty(committed.Filter);
+        Assert.Equal("Kobe", committed.City);
+        Assert.Equal([Hide(0, "Tokyo")], scene.Filter.Get());
+        Assert.Equal(string.Empty, scene.City("r4"));
+    }
+
+    /// <summary>
+    /// A column that leaves the app's list of columns leaves the filter, and its hidden rows show; the other columns' filters stay.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The grid, filtered by City hiding Osaka and by Owner hiding Ann.
+    ///
+    /// Steps:
+    /// - Write the list of columns without City; read the filter and the rows.
+    ///
+    /// Expected:
+    /// - Owner's filter alone; the rows but Ann's: r1, r2, r4, r5.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task RemovedColumn_LeavesTheFilter()
+    {
+        await using Scene scene = await Scene.StartAsync();
+        scene.SetFilter(Hide(0, "Osaka"), Hide(2, "Ann"));
+
+        scene.Columns.Set([.. scene.Columns.Get().Where(column => column.Key != 0)]);
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Equal([Hide(2, "Ann")], scene.Filter.Get());
+        Assert.Equal(["r1", "r2", "r4", "r5"], scene.Order());
+    }
+
+    /// <summary>
     /// The app's row filter hides the rows it refuses before the columns' filters, and its value lists leave them out too.
     /// </summary>
     /// <remarks>
@@ -475,6 +548,8 @@ public sealed class DataGridFilterTests
 
         public IReadOnlyList<DataGridFilter<int>> Taken { get; private set; } = [];
 
+        public Signal<IReadOnlyList<IDataGridColumn<string, int>>> Columns { get; private set; } = null!;
+
         public static async Task<Scene> StartAsync(bool spliced = false, bool rowFilter = false, bool appFunctions = false)
         {
             var scene = new Scene();
@@ -491,6 +566,11 @@ public sealed class DataGridFilterTests
                 {
                     Commit = (row, value) =>
                     {
+                        if (value == "bad")
+                        {
+                            return "Not a city";
+                        }
+
                         scene._cities[row] = value;
                         return null;
                     },
@@ -503,6 +583,7 @@ public sealed class DataGridFilterTests
                 },
                 new DataGridColumn<string, int, string>(4, () => scene.MakeHeader(4), row => "t" + row, Width()) { CanFilter = false },
             ]);
+            scene.Columns = columns;
             var options = new DataGridOptions<string, string, int>
             {
                 CurrentCell = scene.Current,
@@ -550,6 +631,16 @@ public sealed class DataGridFilterTests
         public void Press(Key key, KeyModifiers modifiers = KeyModifiers.None)
         {
             _ = App.Keyboard.Press(key, modifiers);
+            _ = App.PumpAndSettle();
+        }
+
+        public string? City(string row) => _cities[row];
+
+        public void ReplaceText(string text)
+        {
+            _ = App.Keyboard.Press(Key.A, KeyModifiers.Control);
+            _ = App.Keyboard.Press(Key.Back);
+            _ = App.Keyboard.Type(text);
             _ = App.PumpAndSettle();
         }
 
