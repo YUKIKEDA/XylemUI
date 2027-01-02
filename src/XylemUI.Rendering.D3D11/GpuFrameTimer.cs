@@ -58,6 +58,11 @@ internal sealed unsafe class GpuFrameTimer : IDisposable
     public int Skipped { get; private set; }
 
     /// <summary>
+    /// Gets the number of finished frames with no time because the GPU's clock changed in them.
+    /// </summary>
+    public int ClockChanges { get; private set; }
+
+    /// <summary>
     /// Opens the measurement of a frame, before its first command.
     /// </summary>
     /// <param name="number">The number that <see cref="TryRead(out int, out double)"/> tells the frame by.</param>
@@ -139,6 +144,8 @@ internal sealed unsafe class GpuFrameTimer : IDisposable
                 milliseconds = (end - start) * 1000.0 / disjoint.Frequency;
                 return true;
             }
+
+            ClockChanges += disjoint.Disjoint ? 1 : 0;
         }
 
         return false;
