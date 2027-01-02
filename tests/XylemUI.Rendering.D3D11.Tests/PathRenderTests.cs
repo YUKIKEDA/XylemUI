@@ -280,6 +280,54 @@ public sealed class PathRenderTests(UiThreadFixture ui)
         });
 
     /// <summary>
+    /// At any angle, each pixel inside a path is painted once, also where the corner of a cell is in the middle of the side of a run that
+    /// is covered whole (Issue #2597).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A WARP renderer and a display list at scale 1; a circle of radius 70 around (120.3, 79.8).
+    ///
+    /// Steps:
+    /// - Fill it half white, turned about its center by 0.15 more each time, 84 times over two full turns; read the pixels within 67 of the
+    ///   center.
+    ///
+    /// Expected:
+    /// - All of them have the same color at every angle.
+    /// </remarks>
+    [Fact]
+    public void Fill_TurnedByAnyAngle_PaintsEachPixelOnce() =>
+        ui.Invoke(() =>
+        {
+            var center = new Vector2(120.3f, 79.8f);
+            PathGeometry circle = new PathBuilder().ArcAround(center.X, center.Y, 70, 70, 0, 360).Close().Build();
+            using D3D11Renderer renderer = Offscreen(isReady: true);
+            var list = new DisplayList();
+            var wrong = new List<string>();
+            for (int i = 1; i <= 84; i++)
+            {
+                list.Reset(1);
+                list.PushTransform(Matrix3x2.CreateRotation(i * 0.15f, center));
+                list.FillPath(circle, new Color(255, 255, 255, 128));
+                list.Pop();
+                renderer.Draw(list, Black);
+                Color[] pixels = Read(renderer);
+
+                Color inside = pixels[(80 * Width) + 120];
+                Assert.InRange(inside.R, 127, 129);
+                for (int at = 0; at < pixels.Length; at++)
+                {
+                    var place = new Vector2((at % Width) + 0.5f, (at / Width) + 0.5f);
+                    if (pixels[at] != inside && Vector2.Distance(place, center) <= 67)
+                    {
+                        wrong.Add($"angle {i}, pixel {place}: {pixels[at].R}");
+                    }
+                }
+            }
+
+            Assert.True(wrong.Count == 0, $"{wrong.Count} pixels: {string.Join("; ", wrong.Take(20))}");
+        });
+
+    /// <summary>
     /// A gradient of a path is over the box around it.
     /// </summary>
     /// <remarks>

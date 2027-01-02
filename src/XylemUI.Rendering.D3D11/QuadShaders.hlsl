@@ -767,11 +767,16 @@ float4 PSPainted(VS_OUT input) : SV_Target
 // start from; the first of its edges, and their number.
 struct PathVertexOut
 {
-    float4 position : SV_Position; nointerpolation float4 color : COLOR; float2 local : LOCAL; nointerpolation int4 cell : CELL;
-    nointerpolation uint shape : SHAPE; nointerpolation uint state : STATE;
+    float4 position : SV_Position; nointerpolation float4 color : COLOR; nointerpolation int4 cell : CELL;
+    nointerpolation uint shape : SHAPE;
+#ifdef STATED
+    nointerpolation uint state : STATE; nointerpolation float4 sides : SIDES;
+#endif
 };
-// The corners are computed from whole numbers of cells, so that cells side by side share their corners to the bit and no pixel
-// on their common side is drawn twice or left out. The cells reach a unit past the path, so the quads are not grown.
+// The corners are computed from whole numbers of cells, so that cells side by side share their sides to the bit and no pixel
+// on a common side is drawn twice or left out. In a turned state that is not enough: the corner of one quad may be in the middle of
+// another's side, and the GPU moves it off that side by up to a 256th of a pixel. There the quads are grown by a part of a unit, and
+// the pixel shader tells which one a pixel is in.
 #ifdef STATED
 PathVertexOut VSPath(VertexIn input, uint state : STATE, float texelScale : TEXELSCALE)
 #else
@@ -784,15 +789,15 @@ PathVertexOut VSPath(VertexIn input)
     float2 size = input.page == 0xFFFFFFFF ? input.rect.zw : (input.page > 0 ? float2(1, input.rect.z) : float2(input.rect.z, 1));
     float2 cell = input.rect.xy + corner * size;
     PathVertexOut output;
-    output.local = place.xy + cell * 8 * place.z;
 #ifdef STATED
+    output.sides = float4(input.rect.xy, input.rect.xy + size);
+    float2 local = place.xy + (cell * 8 + (corner - 0.5) * 0.5) * place.z;
     float4 axes = States.Load(state * StateRows);
     float4 move = States.Load(state * StateRows + 1);
-    float2 target = float2(dot(output.local, axes.xz) + move.x, dot(output.local, axes.yw) + move.y) - TargetOrigin;
+    float2 target = float2(dot(local, axes.xz) + move.x, dot(local, axes.yw) + move.y) - TargetOrigin;
     output.state = state;
 #else
-    float2 target = output.local;
-    output.state = 0;
+    float2 target = place.xy + cell * 8 * place.z;
 #endif
     output.position = float4(target.x * InverseSize.x * 2 - 1, 1 - target.y * InverseSize.y * 2, 0, 1);
     uint c = input.color;
@@ -939,16 +944,21 @@ float PathCoverage(float2 corner, float2 unit, float left, uint start, uint coun
 }
 float4 PSPath(PathVertexOut input) : SV_Target
 {
+    float4 place = Shapes.Load(input.shape);
 #ifdef STATED
+    // The pixel's place in the path comes from its own position, the same way in every quad, so that it is in one of them alone.
+    float4 axes = States.Load(input.state * StateRows);
+    float2 from = input.position.xy + TargetOrigin - States.Load(input.state * StateRows + 1).xy;
+    float2 p = float2(from.x * axes.w - from.y * axes.z, from.y * axes.x - from.x * axes.y) / (axes.x * axes.w - axes.y * axes.z);
+    float2 cell = (p - place.xy) / (place.z * 8);
+    [branch] if (any(cell < input.sides.xy) || any(cell >= input.sides.zw)) { return 0; }
     StatedOut stated = (StatedOut)0;
     stated.position = input.position;
     stated.state = input.state;
     float clip = BeginState(stated);
-    float2 p = input.local;
 #else
     float2 p = input.position.xy;
 #endif
-    float4 place = Shapes.Load(input.shape);
     float gradient = Shapes.Load(input.shape + 1).x;
     float coverage = 1;
     [branch]
@@ -957,7 +967,6 @@ float4 PSPath(PathVertexOut input) : SV_Target
         // The size of a pixel in the cell's units, along each of the path's sides: a transform may scale them apart. The cells'
         // margin holds 1.5 (PathRecord.Span).
     #ifdef STATED
-        float4 axes = States.Load(input.state * StateRows);
         float2 unit = min(1 / (float2(length(axes.xy), length(axes.zw)) * place.z), 1.5);
     #else
         float2 unit = 1 / place.z;
