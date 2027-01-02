@@ -22,6 +22,93 @@ internal sealed partial class WindowInput
         return !hit.IsNone && (_tree.Nodes.GetRef(hit).Pseudo & PseudoState.Disabled) == 0 && IsNativeView(hit);
     }
 
+    /// <summary>
+    /// Takes a key that a native view got and asks about (<see cref="UiWindow.NativeViewKey"/>, design §7, "WebView にフォーカスがある時"): it
+    /// goes to the keymap, without the rows left to the view (<see cref="KeyBinding.IsLeftToNativeView"/>), then Alt and a letter to the access
+    /// keys, and Alt alone and F10 to the menu bar. Nothing else of the window gets it: the view uses a key that is not taken. After the first
+    /// key of a longer binding the window takes the keyboard until the binding ends.
+    /// </summary>
+    /// <param name="input">The key.</param>
+    /// <returns>Whether the key was taken, so that the view does not use it.</returns>
+    internal bool HandleNativeViewKey(KeyInput input)
+    {
+        ReactiveRuntime.EnterBatch();
+        try
+        {
+            bool taken = TakeViewKey(input);
+            if (_pendingCount > 0 && _pendingFromNativeView)
+            {
+                _window.Focus.HoldKeyboard();
+            }
+
+            return taken;
+        }
+        finally
+        {
+            ReactiveRuntime.ExitBatch();
+        }
+    }
+
+    // A key the window got in a native view's place, as it waits for the next key of a binding: one that is none goes to nothing, since the
+    // view cannot be given it. Once the binding is finished or given up, the view has the keyboard again.
+    private bool HandleHeldKey(in KeyInput input)
+    {
+        bool taken = TakeViewKey(input);
+        if (_pendingCount == 0)
+        {
+            _window.Focus.GiveKeyboardBack();
+        }
+
+        // The OS still gets its own keys, such as Alt+F4; of the others it would make text.
+        return taken || (input.Modifiers & (KeyModifiers.Alt | KeyModifiers.Control)) != KeyModifiers.Alt;
+    }
+
+    private bool TakeViewKey(in KeyInput input)
+    {
+        bool before = _fromNativeView;
+        _fromNativeView = true;
+        try
+        {
+            if (DragKey(input))
+            {
+                return true;
+            }
+
+            if (input.Kind == KeyEventKind.Down && input.Key is Key.LeftAlt or Key.RightAlt)
+            {
+                _window.ShowAccessKeyCues();
+            }
+
+            bool altUpAlone = NoteAlt(input);
+            if (TryKeymap(input))
+            {
+                return true;
+            }
+
+            bool access = IsAccessKey(input);
+            if (!access && !altUpAlone && input.Key is not (Key.F10 or Key.LeftAlt or Key.RightAlt))
+            {
+                return false;
+            }
+
+            // What they open or focus was asked for with the keyboard; a key that did nothing leaves the rings as they were.
+            FocusManager focus = _window.Focus;
+            bool keyboard = focus.LastInputWasKeyboard;
+            focus.SetLastInputWasKeyboard(true);
+            bool taken = access ? AccessKeyTakes(input) : MenuBarTakes(input, altUpAlone);
+            if (!taken)
+            {
+                focus.SetLastInputWasKeyboard(keyboard);
+            }
+
+            return taken;
+        }
+        finally
+        {
+            _fromNativeView = before;
+        }
+    }
+
     // Whether a node shows a native view.
     private bool IsNativeView(NodeHandle node) => _frames.MayShowNativeViews && ShowsNativeView(node);
 

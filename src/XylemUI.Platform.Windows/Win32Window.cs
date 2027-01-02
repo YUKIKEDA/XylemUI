@@ -471,7 +471,7 @@ public sealed unsafe partial class Win32Window : IDisposable
             return;
         }
 
-        _ = DestroyWindow(_hwnd);
+        Destroy();
         if (!_waitsForDialog || _owner is not { } owner)
         {
             return;
@@ -659,6 +659,22 @@ public sealed unsafe partial class Win32Window : IDisposable
         }
     }
 
+    /// <summary>
+    /// Gets or sets what runs before the window is destroyed, while its window handle still works: the core closes the native views then
+    /// (design §5.0.6, decision 12). It runs again for the <c>WM_DESTROY</c>, which a window Windows destroys with its owner gets alone;
+    /// <see langword="null"/> for nothing.
+    /// </summary>
+    internal Action? Destroying { get; set; }
+
+    private void Destroy()
+    {
+        Destroying?.Invoke();
+        if (IsAlive)
+        {
+            _ = DestroyWindow(_hwnd);
+        }
+    }
+
     private void RaiseClosed() => Closed?.Invoke(this, EventArgs.Empty);
 
     // WM_CLOSE for a window with an owner that decides. One that has none left by now closes as a plain window does.
@@ -666,7 +682,7 @@ public sealed unsafe partial class Win32Window : IDisposable
     {
         if (IsAlive && CloseRequested?.Invoke() != true && !DeferDestroy())
         {
-            _ = DestroyWindow(_hwnd);
+            Destroy();
         }
     }
 
@@ -941,7 +957,7 @@ public sealed unsafe partial class Win32Window : IDisposable
                 {
                     if (!DeferDestroy())
                     {
-                        _ = DestroyWindow(hwnd);
+                        Destroy();
                     }
                 }
                 else
@@ -989,6 +1005,7 @@ public sealed unsafe partial class Win32Window : IDisposable
                 MoveMonitor(hwnd);
                 return false;
             case WmDestroy:
+                Destroying?.Invoke();
                 Win32SessionWindow.WindowDestroyed(hwnd);
                 KeepLastPlacement();
                 DestroyTouchpad();

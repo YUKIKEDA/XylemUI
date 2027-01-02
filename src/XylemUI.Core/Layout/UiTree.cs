@@ -3549,10 +3549,12 @@ internal sealed partial class UiTree
         // After the subtree's states are written: a watcher reads its own node's (a slider ends its drag, design §13.1).
         WindowOf(node).Rows.RunWatchers(static watcher => watcher.DisabledChanged());
 
-        // A node that keeps the focus while disabled takes no text then, and takes it again when enabled (TextInputClientOf).
+        // A node that keeps the focus while disabled takes no text and no native view's keys then, and takes them again when enabled
+        // (TextInputClientOf, NativeViewOf).
         if (FocusableWhenDisabledNodes > 0)
         {
             WindowOf(node).Focus.SyncTextInput();
+            WindowOf(node).Focus.SyncNativeView();
         }
     }
 
