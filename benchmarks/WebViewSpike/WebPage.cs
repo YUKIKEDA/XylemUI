@@ -93,7 +93,7 @@ internal sealed unsafe class WebPage : INativeView
         }
     }
 
-    public void Resized(int width, int height)
+    public void Resized(int width, int height, float scale)
     {
         (_width, _height) = (width, height);
         Line("resized", string.Create(CultureInfo.InvariantCulture, $"{width}x{height}"));

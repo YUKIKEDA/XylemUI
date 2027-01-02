@@ -30,12 +30,21 @@ internal interface INativeView
     void Attached(nint layer, INativeViewSite site);
 
     /// <summary>
-    /// Tells the part the size of its box, before the transforms around it: after <see cref="Attached"/>, and when it changes. The window
-    /// transforms the layer, so a transform that moves tells nothing.
+    /// Tells the part the size of its box, before the transforms around it: after <see cref="Attached"/>, and when it or the window's
+    /// scale changes. The window transforms the layer, so a transform that moves tells nothing here.
     /// </summary>
     /// <param name="width">The width, in physical pixels.</param>
     /// <param name="height">The height, in physical pixels.</param>
-    void Resized(int width, int height);
+    /// <param name="scale">The physical pixels of a logical pixel, such as 1.25 at 125 %.</param>
+    void Resized(int width, int height, float scale);
+
+    /// <summary>
+    /// Tells the part how many times the transforms around its box enlarge it: after <see cref="Attached"/>, before the size, and in each
+    /// frame that changes it, as those of a zoom that moves do. The window stretches the layer. A part that draws itself again, sharp
+    /// for the zoom, says so with <see cref="INativeViewSite.SetContentScale"/> (design §5.0.6, "拡大"); another does nothing.
+    /// </summary>
+    /// <param name="zoom">The zoom, along the axis the transforms enlarge most; 1 for none.</param>
+    void Zoomed(float zoom) { }
 
     /// <summary>
     /// Tells the part that the frame shows it no more, or that the window closes: the layer is let go after this returns. A later

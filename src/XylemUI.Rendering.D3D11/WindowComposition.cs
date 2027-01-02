@@ -20,6 +20,10 @@ internal sealed unsafe class WindowComposition : IDisposable, INativeViewSite
     // The backing is one pixel stretched past every side of the largest window, so no size message has to move it.
     private const float BackingSide = 65_536;
 
+    // The part of a zoom that is no change: a turn that moves changes the lengths of its matrix's rows by the rounding of its sines. Less
+    // than half a pixel at the far edge of a view of 5,000.
+    private const float ZoomStep = 1e-4f;
+
     // The layers over the frame, back to front: the native views, and the pictures over them, which _pictures has too.
     private readonly List<PlacedView> _views = [];
     private readonly List<PictureLayer> _pictures = [];
@@ -333,11 +337,18 @@ internal sealed unsafe class WindowComposition : IDisposable, INativeViewSite
 
                 PlacedView placed = _views[count++];
                 IsChanged |= placed.Layer!.Place(list, entry);
-                (int Width, int Height) size = ((int)MathF.Round(entry.Width), (int)MathF.Round(entry.Height));
+                float zoom = NativeViewLayer.ZoomOf(list, entry);
+                if (!(MathF.Abs(placed.Zoom - zoom) <= ZoomStep * zoom))
+                {
+                    placed.Zoom = zoom;
+                    Tell(entry.View, zoom, static (view, given) => view.Zoomed(given));
+                }
+
+                (int Width, int Height, float Scale) size = ((int)MathF.Round(entry.Width), (int)MathF.Round(entry.Height), list.Scale);
                 if (placed.Size != size)
                 {
                     placed.Size = size;
-                    Tell(entry.View, size, static (view, given) => view.Resized(given.Width, given.Height));
+                    Tell(entry.View, size, static (view, given) => view.Resized(given.Width, given.Height, given.Scale));
                     IsChanged = true;
                 }
             }
@@ -407,6 +418,16 @@ internal sealed unsafe class WindowComposition : IDisposable, INativeViewSite
         }
 
         Commit(wait: false);
+    }
+
+    /// <inheritdoc/>
+    void INativeViewSite.SetContentScale(INativeView view, float scale)
+    {
+        UiThread.VerifyAccess();
+        if (_device is not null && IndexOf(view) is >= 0 and int at && _views[at].Layer!.SetContentScale(scale))
+        {
+            ((INativeViewSite)this).ContentChanged();
+        }
     }
 
     /// <summary>
@@ -676,7 +697,7 @@ internal sealed unsafe class WindowComposition : IDisposable, INativeViewSite
         placed.Layer!.Dispose();
     }
 
-    // A native view with its layer, and the size it has now; or a picture, which releases its visual itself.
+    // A native view with its layer, and the size and the zoom it was told; or a picture, which releases its visual itself.
     private sealed class PlacedView(object content, NativeViewLayer? layer)
     {
         public object Content { get; } = content;
@@ -690,6 +711,8 @@ internal sealed unsafe class WindowComposition : IDisposable, INativeViewSite
         // The visual in the window's tree.
         public IDCompositionVisual* Visual => Layer is null ? Picture!.Visual : Layer.Outer;
 
-        public (int Width, int Height) Size { get; set; } = (-1, -1);
+        public (int Width, int Height, float Scale) Size { get; set; } = (-1, -1, 0);
+
+        public float Zoom { get; set; } = float.NaN;
     }
 }

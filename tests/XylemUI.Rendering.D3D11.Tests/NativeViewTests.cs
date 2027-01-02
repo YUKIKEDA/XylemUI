@@ -166,6 +166,84 @@ public sealed unsafe partial class NativeViewTests(UiThreadFixture ui)
         });
 
     /// <summary>
+    /// A native view is told its zoom when it changes, and one that draws itself larger than its box is shrunk back to its place and cut
+    /// at the box's edges, in the frame under way and between frames (design §5.0.6, "拡大").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An opaque window of 200 by 100 pixels that shows a green frame, and a red native view with the box (0, 0, 20, 20).
+    ///
+    /// Steps:
+    /// - Draw the view scaled by 2 and by 3 and moved to (40, 20). Between frames, the view paints itself 3 times larger than its box, and
+    ///   10 pixels larger than that, and says so to its site. Draw it turned by 90 degrees at the same zoom, and with no transform.
+    ///
+    /// Expected:
+    /// - The view is told 2, 3, and 1, its size once, and nothing for the turn. It shows in (40, 20, 60, 60) before and after it paints
+    ///   itself, with green right past the edges; in (40, 20, 60, 60) turned; and in its box.
+    /// </remarks>
+    [Fact]
+    public void AViewDrawnLargerThanItsBox_StaysInItsPlace() =>
+        ui.Invoke(() =>
+        {
+            using var shown = new ShownWindow(200, 100);
+            using var view = new ColorView(red: true);
+            (int, int, uint)[] placed = [(41, 21, Red), (98, 78, Red), (38, 50, Green), (102, 50, Green), (70, 18, Green), (70, 82, Green)];
+            Draw(Matrix3x2.CreateScale(2) * Matrix3x2.CreateTranslation(40, 20));
+            Draw(Matrix3x2.CreateScale(3) * Matrix3x2.CreateTranslation(40, 20));
+            bool stretched = shown.WaitFor(placed);
+
+            view.Paint(isRed: true, width: 70, height: 70);
+            view.Site!.SetContentScale(view, 3);
+            bool redrawn = shown.WaitFor(placed);
+            Draw(Matrix3x2.CreateScale(3) * Matrix3x2.CreateRotation(MathF.PI / 2) * Matrix3x2.CreateTranslation(100, 20));
+            bool turned = shown.WaitFor(placed);
+            shown.Render(list => list.NativeView(view, 0, 0, 20, 20));
+            bool plain = shown.WaitFor((1, 1, Red), (18, 18, Red), (22, 10, Green), (10, 22, Green), (70, 50, Green));
+
+            Assert.Equal((true, true, true, true), (stretched, redrawn, turned, plain));
+            Assert.Equal([2f, 3, 1], view.Zooms);
+            Assert.Equal(["attached", "20x20"], view.Calls);
+
+            void Draw(Matrix3x2 transform) =>
+                shown.Render(list =>
+                {
+                    list.PushTransform(transform);
+                    list.NativeView(view, 0, 0, 20, 20);
+                    list.Pop();
+                });
+        });
+
+    /// <summary>
+    /// A native view is told the window's scale with its size, and again when only the scale changes (design §5.0.6, "拡大").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An opaque window of 200 by 100 pixels, and a native view.
+    ///
+    /// Steps:
+    /// - Draw the view at 40 by 40 logical pixels in a frame at 100 %, two times; at the same size at 125 %; and at 32 by 32 at 125 % and
+    ///   at 40 by 40 at 100 %, which are 40 by 40 pixels both.
+    ///
+    /// Expected:
+    /// - The view is told 40 by 40 at 1, 50 by 50 at 1.25, 40 by 40 at 1.25, and 40 by 40 at 1.
+    /// </remarks>
+    [Fact]
+    public void NativeView_IsToldTheWindowsScale() =>
+        ui.Invoke(() =>
+        {
+            using var shown = new ShownWindow(200, 100);
+            using var view = new ColorView(red: true);
+            foreach ((float scale, float side) in (ReadOnlySpan<(float, float)>)[(1, 40), (1, 40), (1.25f, 40), (1.25f, 32), (1, 40)])
+            {
+                shown.Scale = scale;
+                shown.Render(list => list.NativeView(view, 0, 0, side, side));
+            }
+
+            Assert.Equal(["attached", "40x40", "50x50", "40x40", "40x40"], view.Calls);
+            Assert.Equal([1f, 1.25f, 1.25f, 1], view.Scales);
+        });
+
+    /// <summary>
     /// An opacity group with a native view and a rectangle behind it is blended as one: the rectangle does not show through the view.
     /// </summary>
     /// <remarks>
@@ -685,7 +763,7 @@ public sealed unsafe partial class NativeViewTests(UiThreadFixture ui)
     /// <remarks>
     /// Preconditions:
     /// - An opaque window that shows and moved for a native view, and a list that draws the view, in the same place or over a rectangle
-    ///   in an opacity group, a turn, and a rounded clip that differ from frame to frame. The window shows because the
+    ///   in an opacity group, a turn with a zoom, and a rounded clip that differ from frame to frame. The window shows because the
     ///   compositor may take no frame of a hidden one, and a present that waits for it then does not return (Issue #1809).
     ///
     /// Steps:
@@ -737,7 +815,7 @@ public sealed unsafe partial class NativeViewTests(UiThreadFixture ui)
                     frame++;
                     list.PushOpacity(0.5f + (frame * 0.01f));
                     list.FillRect(0, 0, 80, 80, Picture);
-                    list.PushTransform(Matrix3x2.CreateRotation(frame * 0.01f));
+                    list.PushTransform(Matrix3x2.CreateScale(1 + (frame * 0.01f)) * Matrix3x2.CreateRotation(frame * 0.01f));
                     list.PushClip(frame, 10, 60, 60, new CornerRadii(8));
                 }
 
@@ -991,6 +1069,9 @@ public sealed unsafe partial class NativeViewTests(UiThreadFixture ui)
 
         public GlyphAtlas? Atlas { get; set; }
 
+        // The scale of the frames, as a window on a display of that scale has.
+        public float Scale { get; set; } = 1;
+
         public void Render(Action<DisplayList> draw)
         {
             Draw(draw);
@@ -1000,7 +1081,7 @@ public sealed unsafe partial class NativeViewTests(UiThreadFixture ui)
         // A frame drawn and not presented.
         public void Draw(Action<DisplayList> draw)
         {
-            _list.Reset();
+            _list.Reset(Scale);
             _list.FillRect(0, 0, _width, _height, Picture);
             draw(_list);
             if (Atlas is not null)
@@ -1127,19 +1208,28 @@ public sealed unsafe partial class NativeViewTests(UiThreadFixture ui)
             Site = site;
         }
 
-        public void Resized(int width, int height)
+        public List<float> Zooms { get; } = new(64);
+
+        public List<float> Scales { get; } = [];
+
+        public void Zoomed(float zoom) => Zooms.Add(zoom);
+
+        public void Resized(int width, int height, float scale)
         {
             Calls.Add($"{width}x{height}");
+            Scales.Add(scale);
             (_width, _height) = (width, height);
             Paint(_red);
         }
 
-        // Puts a new swap chain of the color in the layer, at the size the view was told.
-        public void Paint(bool isRed)
+        public void Paint(bool isRed) => Paint(isRed, _width, _height);
+
+        // Puts a new swap chain of the color in the layer.
+        public void Paint(bool isRed, int width, int height)
         {
             _red = isRed;
             ReleaseContent();
-            _content = WindowComposition.TryCreateSwapChain(_device.Device, _width, _height, DXGI_ALPHA_MODE.DXGI_ALPHA_MODE_IGNORE, 0);
+            _content = WindowComposition.TryCreateSwapChain(_device.Device, width, height, DXGI_ALPHA_MODE.DXGI_ALPHA_MODE_IGNORE, 0);
             Assert.True(_content is not null, "The view's swap chain could not be made.");
             ID3D11Texture2D* buffer;
             ID3D11RenderTargetView* target;

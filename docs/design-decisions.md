@@ -6763,6 +6763,34 @@ Reason:
 Rejected:
   - 知らせごとに、答えを返す async の関数を 1 つ渡す形（例: `Func<WebPermissionRequest, Task>`。WebView2 と WinUI 3 の形と違い、イベントに関数を何人も付けられない）
 
+## 拡大した WebView の頁（行 WV1、Issue #1810）
+
+Decision（[2027-01-02 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1810#issuecomment-8307240185)。設計書 §5.0.6「拡大した頁の描き直し」）:
+  アプリの変形が頁を拡大する時、動く間は絵を伸ばし、止まったらその大きさで描き直す。描き直すのは 4 倍までで、それより上は伸ばす。拡大率が 300 ms 変わらなければ止まったとみなす。箱より小さく見せる時は、1 倍で描いた絵を縮める（この 2 つは[2027-01-02 の続きの決定](https://github.com/YUKIKEDA/XylemUI/issues/1810#issuecomment-8308485413)）。
+
+Reason:
+  伸ばしただけの頁は、文字の縁がぼやけたまま残る。XylemUI の文字は、拡大が止まるとくっきりする（行 R13）ので、頁だけがぼやけて見える。4 倍で止めるのは、頁のプロセスの GPU のメモリが、240×150 の小さな頁でも 5.3〜6.0 MB から 24〜31 MB に増えるためである（i7-1065G7、125 %）。300 ms は、拡大が動く文字（行 R13）と同じ値で、頁の周りの文字と頁が同じ時にくっきりする。
+
+Rejected:
+  - 伸ばすだけにする（WinUI 3 と Flutter の webview_windows の形。作りは要らないが、止まった後もぼやけたままである）
+  - 止まったとみなすまでを 100 ms にする（拡大の変わり方がゆっくりだと、動く途中で何度も描き直す）
+  - 止まったとみなすまでを 500 ms にする（描き直しは減るが、ぼやけた絵が長く残る）
+  - 箱より小さく見せる時も、その大きさで描き直す（小さな字はくっきりするが、縮めるたびに描き直しが起きる）
+  - `put_ZoomFactor` で頁を拡大する（`SetBoundsAndZoomFactor`。3 回とも、4 倍で頁から見える高さが 151 から 150 に変わり、頁が並べ直された。頁の拡大は、利用者が Ctrl+ホイールで変える値でもある）
+  - 画素の大きさ（`Bounds`）と `RasterizationScale` を 2 つの呼び出しで変える（1 つの呼び出しで済む形に比べて利点が無い。重い頁の 4 倍で、GPU のメモリが 31 MB でなく 36 MB になった）
+
+## WebView の頁の色（行 WV1、Issue #1810）
+
+Decision（[2027-01-02 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1810#issuecomment-8309081884)。設計書 §5.0.6「頁の色と XylemUI の色」）:
+  色のプロファイルを持つ画面で、頁の色を XylemUI の部品の色にそろえない。起動の引数 `force-color-profile` は渡さない。違いは、知られた違いとして設計書に書く。
+
+Reason:
+  頁の色は Edge と同じで、画面に合った色になる。Microsoft は、製品でブラウザーの引数を使わないように書いている（edge-developer の `webview2/concepts/webview-features-flags.md` 21〜24 行目。いつでも無くなったり変わったりしうるため）。WinUI 3 の部品も、言葉の設定だけを渡す（MUX `WebView2.cpp` 892〜903 行目）。測った違いは、頁の `#2060E0` が `#4755DB` に見え、灰色の `#404040` は同じだった（[Issue #1808 の記録](https://github.com/YUKIKEDA/XylemUI/issues/1808#issuecomment-8084592450)）。
+
+Rejected:
+  - `--force-color-profile=srgb` をいつも渡す（XylemUI と同じ色になる見込みだが、写真や動画の色が画面に合わなくなり、HDR の表示も失う。Chromium 6bafe861 の `ui/display/win/screen_win.cc` 289〜302 行目）
+  - 渡すかどうかを、アプリが選べる設定にする（Microsoft の注意書きに反する引数を、公開の API にすることになる）
+
 ## 文書の表示の行の単位、引用の飾り、一覧の字下げ（行 DV6、Issue #2344）
 
 Decision（[2027-01-02 にオーナーが 3 つとも決定](https://github.com/YUKIKEDA/XylemUI/issues/2344#issuecomment-8302355910)。設計書 §13.1「文書の表示」の「行」と「見た目の口」）:

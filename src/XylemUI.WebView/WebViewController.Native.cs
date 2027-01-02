@@ -34,10 +34,14 @@ public sealed unsafe partial class WebViewController
         /// <param name="visible">Whether it shows.</param>
         void SetVisible(bool visible);
 
-        /// <summary>Sets the browser's size in the layer (<c>put_Bounds</c>).</summary>
-        /// <param name="width">The width in pixels.</param>
-        /// <param name="height">The height in pixels.</param>
+        /// <summary>Sets the page's size (<c>put_Bounds</c>).</summary>
+        /// <param name="width">The width in logical pixels.</param>
+        /// <param name="height">The height in logical pixels.</param>
         void SetBounds(int width, int height);
+
+        /// <summary>Draws the page at a scale (<c>put_RasterizationScale</c>): its picture has this many pixels for a logical pixel.</summary>
+        /// <param name="scale">The scale.</param>
+        void SetScale(double scale);
     }
 
     /// <summary>
@@ -59,11 +63,14 @@ public sealed unsafe partial class WebViewController
     /// </summary>
     /// <param name="language">The app's language, as <c>ja-JP</c>.</param>
     /// <param name="background">The color behind the window's tree.</param>
-    internal void UseDefaults(string language, Color background) => (_language, _background) = (language, background);
+    /// <param name="clock">Gives the clock of the window the page shows in.</param>
+    internal void UseDefaults(string language, Color background, Func<TimeProvider> clock) =>
+        (_language, _background, _clock) = (language, background, clock);
 
     private void Attach(void* layer, INativeViewSite site)
     {
         _attachments++;
+        _isNewLayer = true;
         Show(layer, site);
     }
 
@@ -107,6 +114,7 @@ public sealed unsafe partial class WebViewController
 
         _layer = null;
         _site = null;
+        StopSettling();
 
         // The window that held the part tells its pointers' leave first (design §5.0.6, "ポインタ"); none is over a hidden page.
         _entered.Clear();
@@ -117,12 +125,6 @@ public sealed unsafe partial class WebViewController
             placement.SetVisible(false);
             placement.SetTarget(0);
         }
-    }
-
-    private void Resize(int width, int height)
-    {
-        (_width, _height) = (width, height);
-        _placement?.SetBounds(width, height);
     }
 
     private void Fail()
@@ -236,7 +238,8 @@ public sealed unsafe partial class WebViewController
             return;
         }
 
-        void* controller = hr >= 0 && composition != null ? Com.Query(composition, WebView2.Controller.Iid) : null;
+        // ICoreWebView2Controller3, for the scale the page is drawn at, has the slots of the interfaces before it.
+        void* controller = hr >= 0 && composition != null ? Com.Query(composition, WebView2.Controller.Iid3) : null;
         void* webView = null;
         if (
             controller == null
@@ -254,19 +257,36 @@ public sealed unsafe partial class WebViewController
         _webView = webView;
         Configure();
         Listen();
-        Placed(new ComPlacement(composition, controller, _environment));
+        Placed(NewPlacement(composition, controller, _environment));
+    }
+
+    /// <summary>
+    /// Returns what places a browser of WebView2, and has WebView2 take the page's scale from it: the window knows its own scale and the
+    /// zoom around the page, so WebView2 follows no monitor, and the page's size is in logical pixels, so that a scale alone draws it
+    /// again without laying it out anew (<c>COREWEBVIEW2_BOUNDS_MODE_USE_RASTERIZATION_SCALE</c>).
+    /// </summary>
+    /// <param name="composition">The browser's <c>ICoreWebView2CompositionController</c>.</param>
+    /// <param name="controller">The <c>ICoreWebView2Controller3</c> of the same browser.</param>
+    /// <param name="environment">The <c>ICoreWebView2Environment</c> it was made in.</param>
+    /// <returns>What places the browser.</returns>
+    internal static IBrowserPlacement NewPlacement(void* composition, void* controller, void* environment)
+    {
+        _ = Com.PutBool(controller, WebView2.Controller.PutShouldDetectMonitorScaleChanges, false);
+        _ = Com.PutInt(controller, WebView2.Controller.PutBoundsMode, 1);
+        return new ComPlacement(composition, controller, environment);
     }
 
     // The browser is made: it goes in the layer the window gave meanwhile, and the navigation that waited starts.
     private void Placed(IBrowserPlacement placement)
     {
         _placement = placement;
+        placement.SetScale(_rasterScale);
+        SetBounds();
         if (_layer != null && _site != null)
         {
             Show(_layer, _site);
         }
 
-        Resize(_width, _height);
         _state.Set(WebViewState.Ready);
         Action? pending = _pending;
         _pending = null;
@@ -286,13 +306,9 @@ public sealed unsafe partial class WebViewController
             Com.Release(settings);
         }
 
-        if (Com.Query(_controller, WebView2.Controller.Iid2) is var controller2 && controller2 != null)
-        {
-            Color color = _settings.Background ?? _background;
-            var argb = new Argb(color.A == 0 ? (byte)0 : (byte)255, color.R, color.G, color.B);
-            _ = ((delegate* unmanaged<void*, Argb, int>)Com.Slot(controller2, WebView2.Controller.PutDefaultBackgroundColor))(controller2, argb);
-            Com.Release(controller2);
-        }
+        Color color = _settings.Background ?? _background;
+        var argb = new Argb(color.A == 0 ? (byte)0 : (byte)255, color.R, color.G, color.B);
+        _ = ((delegate* unmanaged<void*, Argb, int>)Com.Slot(_controller, WebView2.Controller.PutDefaultBackgroundColor))(_controller, argb);
 
         double zoom = ZoomFactor.Peek();
         if (zoom != 1)
@@ -633,6 +649,9 @@ public sealed unsafe partial class WebViewController
                 controller,
                 new Bounds(0, 0, width, height)
             );
+
+        public void SetScale(double scale) =>
+            _ = ((delegate* unmanaged<void*, double, int>)Com.Slot(controller, WebView2.Controller.PutRasterizationScale))(controller, scale);
     }
 
     // The part the window places; it is internal, as the seam is (design §5.0.6, row NV1), so that the controller's API has none of it.
@@ -642,7 +661,9 @@ public sealed unsafe partial class WebViewController
 
         public void Attached(nint layer, INativeViewSite site) => owner.Attach((void*)layer, site);
 
-        public void Resized(int width, int height) => owner.Resize(width, height);
+        public void Resized(int width, int height, float scale) => owner.Resize(width, height, scale);
+
+        public void Zoomed(float zoom) => owner.Zoom(zoom);
 
         public void Detached() => owner.Detach();
 

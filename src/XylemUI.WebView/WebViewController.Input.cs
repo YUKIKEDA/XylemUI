@@ -1,3 +1,4 @@
+using System.Numerics;
 using System.Runtime.InteropServices;
 using XylemUI.RecordTextSwitches.WebView;
 using XylemUI.WebView.Native;
@@ -114,8 +115,7 @@ public sealed unsafe partial class WebViewController
         }
 
         _dragged = drop.Kind is NativeViewDropKind.Enter or NativeViewDropKind.Over;
-        int x = (int)MathF.Floor(drop.Position.X);
-        int y = (int)MathF.Floor(drop.Position.Y);
+        (int x, int y) = Pixel(drop.Position);
         return (DragEffects)(input.Drag(drop.Kind, drop.Data, drop.KeyState, x, y, (int)drop.Allowed) & 7);
     }
 
@@ -141,10 +141,10 @@ public sealed unsafe partial class WebViewController
         }
     }
 
-    private static void Mouse(IBrowserInput input, in NativeViewPointer pointer)
+    private void Mouse(IBrowserInput input, in NativeViewPointer pointer)
     {
         PointerInput given = pointer.Input;
-        (int x, int y) = Pixel(pointer);
+        (int x, int y) = Pixel(pointer.Position);
         int keys = Keys(given.Buttons, given.Modifiers);
         switch (pointer.Kind)
         {
@@ -232,7 +232,7 @@ public sealed unsafe partial class WebViewController
     private BrowserPointer Describe(in NativeViewPointer pointer, int flags, ButtonChange change)
     {
         PointerInput given = pointer.Input;
-        (int x, int y) = Pixel(pointer);
+        (int x, int y) = Pixel(pointer.Position);
         bool pen = given.PointerType == PointerType.Pen;
         if (given.IsPrimary)
         {
@@ -266,8 +266,9 @@ public sealed unsafe partial class WebViewController
         );
     }
 
-    // The pixel of the input's point in the page: its center's floor (NativeViewPointer.Position).
-    private static (int X, int Y) Pixel(in NativeViewPointer pointer) => ((int)MathF.Floor(pointer.Position.X), (int)MathF.Floor(pointer.Position.Y));
+    // The page's pixel at a point of the box, which is a pixel's center (NativeViewPointer.Position): the page drawn again for a zoom
+    // has more pixels than the box.
+    private (int X, int Y) Pixel(Vector2 position) => ((int)MathF.Floor(position.X * _contentScale), (int)MathF.Floor(position.Y * _contentScale));
 
     // The MK_ flags of a mouse message: COREWEBVIEW2_MOUSE_EVENT_VIRTUAL_KEYS.
     private static int Keys(PointerButtons buttons, KeyModifiers modifiers) =>

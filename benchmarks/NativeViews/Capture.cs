@@ -61,6 +61,7 @@ internal sealed unsafe class Capture : IDisposable
         void* interop = Native.Factory("Windows.Graphics.Capture.GraphicsCaptureItem", Native.IID_IGraphicsCaptureItemInterop);
         void* item;
         Guid itemIid = Native.IID_IGraphicsCaptureItem;
+
         // IGraphicsCaptureItemInterop: 3 CreateForWindow, 4 CreateForMonitor.
         Native.Check(
             ((delegate* unmanaged<void*, HWND, Guid*, void**, int>)Native.Slot(interop, 3))(interop, window, &itemIid, &item),
@@ -75,6 +76,7 @@ internal sealed unsafe class Capture : IDisposable
 
         void* statics = Native.Factory("Windows.Graphics.Capture.Direct3D11CaptureFramePool", Native.IID_IDirect3D11CaptureFramePoolStatics2);
         void* pool;
+
         // IDirect3D11CaptureFramePoolStatics2: 6 CreateFreeThreaded(device, DirectXPixelFormat, buffers, SizeInt32, pool).
         // 87 is DirectXPixelFormat.B8G8R8A8UIntNormalized.
         Native.Check(
@@ -85,6 +87,7 @@ internal sealed unsafe class Capture : IDisposable
         _pool = pool;
 
         void* session;
+
         // IDirect3D11CaptureFramePool: 10 CreateCaptureSession(item, session).
         Native.Check(((delegate* unmanaged<void*, void*, void**, int>)Native.Slot(pool, 10))(pool, item, &session), "CreateCaptureSession");
         _session = session;
@@ -115,6 +118,7 @@ internal sealed unsafe class Capture : IDisposable
         while (true)
         {
             void* frame;
+
             // IDirect3D11CaptureFramePool: 7 TryGetNextFrame.
             if (((delegate* unmanaged<void*, void**, int>)Native.Slot(_pool, 7))(_pool, &frame) < 0 || frame == null)
             {
@@ -125,6 +129,7 @@ internal sealed unsafe class Capture : IDisposable
             {
                 long time;
                 void* surface;
+
                 // IDirect3D11CaptureFrame: 6 get_Surface, 7 get_SystemRelativeTime.
                 Native.Check(((delegate* unmanaged<void*, long*, int>)Native.Slot(frame, 7))(frame, &time), "get_SystemRelativeTime");
                 Native.Check(((delegate* unmanaged<void*, void**, int>)Native.Slot(frame, 6))(frame, &surface), "get_Surface");
@@ -132,6 +137,7 @@ internal sealed unsafe class Capture : IDisposable
                 Native.Check(Native.QueryInterface(surface, Native.IID_IDirect3DDxgiInterfaceAccess, &access), "IDirect3DDxgiInterfaceAccess");
                 ID3D11Texture2D* texture;
                 Guid textureIid = __uuidof<ID3D11Texture2D>();
+
                 // IDirect3DDxgiInterfaceAccess: 3 GetInterface.
                 Native.Check(
                     ((delegate* unmanaged<void*, Guid*, void**, int>)Native.Slot(access, 3))(access, &textureIid, (void**)&texture),

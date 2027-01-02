@@ -24,6 +24,10 @@ internal sealed unsafe class NativeViewLayer : IDisposable
     private int _used;
     private float _opacity = 1;
     private Matrix3x2 _transform = Matrix3x2.Identity;
+    private Matrix3x2 _place = Matrix3x2.Identity;
+    private Vector2 _box;
+    private Vector2 _clipped = new(float.NaN);
+    private float _contentScale = float.NaN;
 
     private NativeViewLayer(IDCompositionDevice2* device)
     {
@@ -110,14 +114,38 @@ internal sealed unsafe class NativeViewLayer : IDisposable
             transform = transform * states[entry.State].Transform * toLast;
         }
 
-        if (_transform != transform)
+        _place = transform;
+        _box = new Vector2(entry.Width, entry.Height);
+        return PlaceContent() | changed;
+    }
+
+    /// <summary>
+    /// Takes the content as drawn this many times larger than the box: it is shrunk by it, and cut at the box's edges.
+    /// </summary>
+    /// <param name="scale">The content's pixels for a pixel of the box, above 0.</param>
+    /// <returns>Whether a visual changed.</returns>
+    /// <exception cref="InvalidOperationException">DirectComposition failed.</exception>
+    public bool SetContentScale(float scale)
+    {
+        _contentScale = scale;
+        return PlaceContent();
+    }
+
+    /// <summary>
+    /// Returns how many times the transforms around a native view enlarge its box, along the axis they enlarge most.
+    /// </summary>
+    /// <param name="list">The list the entry is in.</param>
+    /// <param name="entry">The native view's entry.</param>
+    /// <returns>The zoom; 1 with no transform around it.</returns>
+    public static float ZoomOf(DisplayList list, in NativeViewEntry entry)
+    {
+        if (entry.State < 0)
         {
-            changed = true;
-            SetTransform(Content, transform);
-            _transform = transform;
+            return 1;
         }
 
-        return changed;
+        Matrix3x2 transform = list.States[entry.State].Transform;
+        return MathF.Max(new Vector2(transform.M11, transform.M12).Length(), new Vector2(transform.M21, transform.M22).Length());
     }
 
     /// <summary>
@@ -133,6 +161,40 @@ internal sealed unsafe class NativeViewLayer : IDisposable
         }
 
         _levels.Clear();
+    }
+
+    // A part that never set a scale has no clip of its own: its content ends at its box.
+    private bool PlaceContent()
+    {
+        bool changed = false;
+        Matrix3x2 transform = _place;
+        if (!float.IsNaN(_contentScale))
+        {
+            transform = Matrix3x2.CreateScale(1 / _contentScale) * transform;
+            Vector2 clip = _box * _contentScale;
+            if (_clipped != clip)
+            {
+                changed = true;
+                var edges = new D2D_RECT_F
+                {
+                    left = 0,
+                    top = 0,
+                    right = clip.X,
+                    bottom = clip.Y,
+                };
+                HResults.ThrowIfFailed(Content->SetClip(&edges), "IDCompositionVisual::SetClip");
+                _clipped = clip;
+            }
+        }
+
+        if (_transform != transform)
+        {
+            changed = true;
+            SetTransform(Content, transform);
+            _transform = transform;
+        }
+
+        return changed;
     }
 
     private static IDCompositionVisual* NewVisual(IDCompositionDevice2* device)

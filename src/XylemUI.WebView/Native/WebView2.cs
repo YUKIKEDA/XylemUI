@@ -109,7 +109,7 @@ internal static class WebView2
         public const int PutAreHostObjectsAllowed = 16;
     }
 
-    /// <summary><c>ICoreWebView2Controller</c> and <c>ICoreWebView2Controller2</c>.</summary>
+    /// <summary><c>ICoreWebView2Controller</c>, and <c>ICoreWebView2Controller2</c> and <c>3</c>, which add to its slots.</summary>
     public static class Controller
     {
         /// <summary>The slot of <c>put_IsVisible</c>.</summary>
@@ -139,11 +139,17 @@ internal static class WebView2
         /// <summary>The slot of <c>put_DefaultBackgroundColor</c>.</summary>
         public const int PutDefaultBackgroundColor = 27;
 
-        /// <summary>The IID of <c>Iid</c>.</summary>
-        public static readonly Guid Iid = new("4d00c0d1-9434-4eb6-8078-8697a560334f");
+        /// <summary>The slot of <c>put_RasterizationScale</c> (<c>ICoreWebView2Controller3</c>).</summary>
+        public const int PutRasterizationScale = 29;
 
-        /// <summary>The IID of <c>Iid2</c>.</summary>
-        public static readonly Guid Iid2 = new("c979903e-d4ca-4228-92eb-47ee3fa96eab");
+        /// <summary>The slot of <c>put_ShouldDetectMonitorScaleChanges</c>.</summary>
+        public const int PutShouldDetectMonitorScaleChanges = 31;
+
+        /// <summary>The slot of <c>put_BoundsMode</c>.</summary>
+        public const int PutBoundsMode = 35;
+
+        /// <summary>The IID of <c>ICoreWebView2Controller3</c>, which takes the scale the page is drawn at.</summary>
+        public static readonly Guid Iid3 = new("f9614724-5d2b-41dc-aef7-73d62b51543b");
     }
 
     /// <summary><c>ICoreWebView2CompositionController</c>.</summary>

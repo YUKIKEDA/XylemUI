@@ -28,7 +28,11 @@
     <Compile Remove="WebPage.cs;ComHandler.cs" />
   </ItemGroup>
   <ItemGroup Condition="'$(WebViewSpikeVariant)' != 'part'">
-    <Compile Remove="PartPage.cs;PointerCheck.cs;DropCheck.cs" />
+    <Compile Remove="PartPage.cs;PointerCheck.cs;DropCheck.cs;FollowCheck.cs" />
+  </ItemGroup>
+  <!-- The capture of a window, which FollowCheck reads, is the one of the spike of row NV0. -->
+  <ItemGroup Condition="'$(WebViewSpikeVariant)' == 'part'">
+    <Compile Include="..\NativeViews\Capture.cs;..\NativeViews\Gpu.cs;..\NativeViews\Native.cs" Link="NativeViews\%(Filename)%(Extension)" />
   </ItemGroup>
   <Import Project="..\..\src\XylemUI.Core\XylemUI.Core.targets" />
   <Import Project="..\..\src\XylemUI.Text\XylemUI.Text.targets" />

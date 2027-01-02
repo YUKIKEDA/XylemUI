@@ -22,6 +22,17 @@ internal interface INativeViewSite
     void ContentChanged();
 
     /// <summary>
+    /// Takes the part's content as drawn this many times larger than its box, such as a page drawn again for a zoom: the window shrinks
+    /// the layer by it, and cuts what lies past the box, so the part stays in its place. It shows as <see cref="ContentChanged"/> does.
+    /// It is 1 until the part sets it, and is forgotten with the layer. Calls come on the UI thread; after the window closes, one does
+    /// nothing, as does one of a part with no layer.
+    /// </summary>
+    /// <param name="view">The part.</param>
+    /// <param name="scale">How many of the content's pixels there are for a pixel of the box, above 0.</param>
+    /// <exception cref="InvalidOperationException">The calling thread is not the UI thread, or the compositor failed.</exception>
+    void SetContentScale(INativeView view, float scale);
+
+    /// <summary>
     /// Shows the part's new cursor (<see cref="INativeView.Cursor"/>) at once while the pointer is over the part, such as the hand a web
     /// page set over a link after the pointer stopped (design §5.0.6, "カーソル"). Calls come on the UI thread; after the window closes,
     /// one does nothing.

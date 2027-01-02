@@ -102,7 +102,7 @@ internal sealed unsafe class ViewScene : INativeView, IDisposable
         _layer = (IDCompositionVisual*)layer;
     }
 
-    public void Resized(int width, int height)
+    public void Resized(int width, int height, float scale)
     {
         Sizes++;
         ReleaseContent();
