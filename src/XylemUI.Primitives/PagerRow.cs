@@ -112,7 +112,7 @@ public static partial class Primitive
         // The focus left the row: Tab coming back stops at the selected item again.
         private void FocusOut(in FocusEvent e)
         {
-            NodeHandle now = tree.Focus.Focused;
+            NodeHandle now = tree.WindowOfPart(_row).Focus.Focused;
             if (!_focused.IsNone && (!tree.Nodes.IsAlive(now) || !IsWithin(tree, now, _row)))
             {
                 _focused = default;
@@ -132,9 +132,9 @@ public static partial class Primitive
                 for (int k = at + by; k >= 0 && k < Items.Count; k += by)
                 {
                     NodeHandle next = Items[k];
-                    if (!next.IsNone && tree.Focus.CanFocus(next))
+                    if (!next.IsNone && tree.WindowOfPart(_row).Focus.CanFocus(next))
                     {
-                        _ = tree.Focus.Focus(next);
+                        _ = tree.WindowOfPart(_row).Focus.Focus(next);
                         return;
                     }
                 }

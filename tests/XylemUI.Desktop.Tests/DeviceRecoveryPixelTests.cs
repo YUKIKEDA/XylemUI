@@ -52,7 +52,7 @@ public sealed class DeviceRecoveryPixelTests
         Settle(app);
         Color[] before = app.Capture(out _, out _);
         Rect box = app.Tree.GetRect(image.Node);
-        int decodes = app.Tree.CachedImages.Decodes;
+        int decodes = app.Tree.MainWindow.CachedImages.Decodes;
 
         D3D11SharedDevice device = warp!.Device!;
         DeviceLossFaults.RingLossEvent(device);
@@ -68,7 +68,7 @@ public sealed class DeviceRecoveryPixelTests
         NodeHandle cover = app.Tree.Nodes.GetRef(loading.Node).Parent;
         Assert.Equal(image.Node, app.Tree.Nodes.GetRef(cover).Parent);
         Assert.Equal(new Rect(0, 0, box.Width, box.Height), app.Tree.GetRect(cover));
-        Assert.Equal(decodes + 1, app.Tree.CachedImages.Decodes);
+        Assert.Equal(decodes + 1, app.Tree.MainWindow.CachedImages.Decodes);
 
         Settle(app);
         Assert.True(app.Tree.Nodes.GetRef(image.Node).FirstChild.IsNone);

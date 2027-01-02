@@ -458,7 +458,7 @@ public sealed class LayoutSizeTests(UiThreadFixture ui)
 
             Assert.Equal(10, scene.Frames.LayoutPasses);
             Assert.Equal(10, writes);
-            Assert.NotEmpty(scene.Tree.LayoutRoots);
+            Assert.NotEmpty(scene.Tree.MainWindow.LayoutRoots);
             Assert.True(scene.Scheduler.Pending);
 
             scene.Scheduler.Run();
@@ -599,7 +599,7 @@ public sealed class LayoutSizeTests(UiThreadFixture ui)
                 reported.AddRange(HeadlessSession.TakeExceptions().Select(report => report.Exception));
                 _ = Assert.Single(reported);
                 Assert.Equal(1, scene.Frames.LayoutPasses);
-                Assert.NotEmpty(scene.Tree.LayoutRoots);
+                Assert.NotEmpty(scene.Tree.MainWindow.LayoutRoots);
                 Assert.False(scene.Scheduler.Pending);
             }
             finally
@@ -677,7 +677,7 @@ public sealed class LayoutSizeTests(UiThreadFixture ui)
                 Assert.Equal(2, scene.Frames.LayoutPasses);
                 Rect rect = scene.Tree.GetRect(leaf);
                 Assert.Equal((10f, 10f), (rect.Width, rect.Height));
-                Assert.Empty(scene.Tree.LayoutRoots);
+                Assert.Empty(scene.Tree.MainWindow.LayoutRoots);
                 Assert.True(scene.Scheduler.Pending);
             }
             finally

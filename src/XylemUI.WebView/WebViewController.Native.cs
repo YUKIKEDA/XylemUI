@@ -10,6 +10,7 @@ public sealed unsafe partial class WebViewController
     private string _language = string.Empty;
     private Color _background = Color.FromRgb(0xFFFFFF);
     private void* _layer;
+    private INativeViewSite? _site;
     private int _width;
     private int _height;
 
@@ -21,9 +22,10 @@ public sealed unsafe partial class WebViewController
     /// <param name="background">The color behind the window's tree.</param>
     internal void UseDefaults(string language, Color background) => (_language, _background) = (language, background);
 
-    private void Attach(void* layer, nint window)
+    private void Attach(void* layer, INativeViewSite site)
     {
         _layer = layer;
+        _site = site;
         if (_composition != null)
         {
             Com.Check(
@@ -34,17 +36,22 @@ public sealed unsafe partial class WebViewController
                 "put_RootVisualTarget"
             );
             _ = Com.PutBool(_controller, WebView2.Controller.PutIsVisible, true);
+
+            // The browser's visual is in the layer; the window shows it with the frame under way, or at once between frames (Issue
+            // #2436: the first run on a PC with a screen showed no page when the controller came after the frame).
+            site.ContentChanged();
         }
         else if (!_started && !_disposed && _state.Peek() == WebViewState.Starting)
         {
             _started = true;
-            StartEnvironment(window);
+            StartEnvironment(site.Window);
         }
     }
 
     private void Detach()
     {
         _layer = null;
+        _site = null;
         if (_composition != null)
         {
             _ = Com.PutBool(_controller, WebView2.Controller.PutIsVisible, false);
@@ -154,9 +161,9 @@ public sealed unsafe partial class WebViewController
         _webView = webView;
         Configure();
         Listen();
-        if (_layer != null)
+        if (_layer != null && _site != null)
         {
-            Attach(_layer, 0);
+            Attach(_layer, _site);
         }
 
         Resize(_width, _height);
@@ -380,7 +387,7 @@ public sealed unsafe partial class WebViewController
     {
         public bool IsOpaque => owner._settings.Background is not { A: 0 };
 
-        public void Attached(nint layer, nint window) => owner.Attach((void*)layer, window);
+        public void Attached(nint layer, INativeViewSite site) => owner.Attach((void*)layer, site);
 
         public void Resized(int width, int height) => owner.Resize(width, height);
 

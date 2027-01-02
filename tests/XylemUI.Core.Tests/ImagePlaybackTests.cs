@@ -209,7 +209,7 @@ public sealed class ImagePlaybackTests(UiThreadFixture ui)
                 {
                     using var scene = new ImageScene();
                     scene.Target.TakesUploads = true;
-                    scene.Tree.Animations.ReduceMotion = true;
+                    scene.Tree.MainWindow.Animations.ReduceMotion = true;
                     _ = scene.Show(Sized(2, 2));
                     posts.Settle();
                     _ = scene.Draw();
@@ -220,7 +220,7 @@ public sealed class ImagePlaybackTests(UiThreadFixture ui)
 
                     // The setting's going asks for a frame, which draws the image and so asks for the next frame of the animation.
                     scene.Scheduler.Requests = 0;
-                    scene.Tree.Animations.ReduceMotion = false;
+                    scene.Tree.MainWindow.Animations.ReduceMotion = false;
                     Assert.Equal(1, scene.Scheduler.Requests);
                     scene.Scheduler.Run();
                     posts.Settle();
@@ -230,12 +230,12 @@ public sealed class ImagePlaybackTests(UiThreadFixture ui)
                     Assert.Equal([0, 1], scene.Target.Uploads);
 
                     posts.Settle();
-                    scene.Tree.Animations.ReduceMotion = true;
+                    scene.Tree.MainWindow.Animations.ReduceMotion = true;
                     scene.Time.Advance(TimeSpan.FromMilliseconds(100));
                     _ = scene.Draw();
                     Assert.Equal([0, 1], scene.Target.Uploads);
 
-                    scene.Tree.Animations.ReduceMotion = false;
+                    scene.Tree.MainWindow.Animations.ReduceMotion = false;
                     _ = scene.Draw();
                     Assert.Equal([0, 1, 2], scene.Target.Uploads);
                 },
@@ -284,12 +284,12 @@ public sealed class ImagePlaybackTests(UiThreadFixture ui)
                     scene.Frames.SetVisible(false);
                     scene.Scheduler.Requests = 0;
                     scene.Time.Advance(TimeSpan.FromMilliseconds(100));
-                    Assert.Equal((1, 0, 0), (scene.Tree.Animations.Count, scene.Scheduler.Requests, scene.Time.PendingTimers));
+                    Assert.Equal((1, 0, 0), (scene.Tree.MainWindow.Animations.Count, scene.Scheduler.Requests, scene.Time.PendingTimers));
                     scene.Frames.RunFrame();
                     scene.Time.Advance(TimeSpan.FromSeconds(1));
                     posts.Settle();
                     Assert.Equal([0], scene.Target.Uploads);
-                    Assert.Equal((1, 1, 0), (frames.Calls, scene.Tree.Animations.Count, scene.Time.PendingTimers));
+                    Assert.Equal((1, 1, 0), (frames.Calls, scene.Tree.MainWindow.Animations.Count, scene.Time.PendingTimers));
 
                     scene.Frames.SetVisible(true);
                     Assert.Equal(1, scene.Scheduler.Requests);
@@ -297,7 +297,7 @@ public sealed class ImagePlaybackTests(UiThreadFixture ui)
                     Assert.Equal([0, 1], scene.Target.Uploads);
                     posts.Settle();
                     scene.Time.Advance(TimeSpan.FromMilliseconds(99));
-                    Assert.Equal(0, scene.Tree.Animations.Count);
+                    Assert.Equal(0, scene.Tree.MainWindow.Animations.Count);
                     scene.Time.Advance(TimeSpan.FromMilliseconds(1));
                     scene.Scheduler.Run();
                     Assert.Equal([0, 1, 2], scene.Target.Uploads);
@@ -319,11 +319,11 @@ public sealed class ImagePlaybackTests(UiThreadFixture ui)
                     posts.Settle();
                     scene.Frames.SetVisible(false);
                     scene.Time.Advance(TimeSpan.FromMilliseconds(100));
-                    Assert.Equal(1, scene.Tree.Animations.Count);
+                    Assert.Equal(1, scene.Tree.MainWindow.Animations.Count);
 
                     Scope.Dispose(shown.Scope);
                     scene.Cache.Evict(source);
-                    Assert.Equal((true, 0), (gone.Disposed, scene.Tree.Animations.Count));
+                    Assert.Equal((true, 0), (gone.Disposed, scene.Tree.MainWindow.Animations.Count));
                     scene.Frames.SetVisible(true);
                     scene.Scheduler.Run();
                     Assert.Equal([0], scene.Target.Uploads);
@@ -370,12 +370,12 @@ public sealed class ImagePlaybackTests(UiThreadFixture ui)
                     Assert.False(frames.Disposed);
                     Step(scene, posts, 100);
                     Assert.Equal((true, 16L), (frames.Disposed, scene.Cache.CountedBytes));
-                    _ = scene.Tree.Images.GetSlot(image.Index, out _, out _, out byte[]? kept);
+                    _ = scene.Tree.MainWindow.Images.GetSlot(image.Index, out _, out _, out byte[]? kept);
                     Assert.Null(kept);
                     scene.Time.Advance(TimeSpan.FromSeconds(1));
                     _ = scene.Draw();
                     Assert.Equal([0, 1], scene.Target.Uploads);
-                    Assert.Equal((2, 0, 0), (frames.Calls, scene.Tree.Animations.Count, scene.Time.PendingTimers));
+                    Assert.Equal((2, 0, 0), (frames.Calls, scene.Tree.MainWindow.Animations.Count, scene.Time.PendingTimers));
                 },
                 posts,
                 (_, _, _) => frames.First(sourceBytes: 300)
@@ -423,7 +423,7 @@ public sealed class ImagePlaybackTests(UiThreadFixture ui)
                     Assert.Empty(scene.Draw());
                     Assert.False(scene.Tree.Nodes.GetRef(first.Element.Node).FirstChild.IsNone);
                     Assert.False(scene.Tree.Nodes.GetRef(second.Element.Node).FirstChild.IsNone);
-                    Assert.Equal((true, 0, 0, 0), (frames.Disposed, scene.Tree.Images.Count, scene.Cache.Count, scene.Cache.CountedCount));
+                    Assert.Equal((true, 0, 0, 0), (frames.Disposed, scene.Tree.MainWindow.Images.Count, scene.Cache.Count, scene.Cache.CountedCount));
 
                     frames.BreakAt = 1;
                     _ = scene.Show(source);
@@ -520,11 +520,14 @@ public sealed class ImagePlaybackTests(UiThreadFixture ui)
                     _ = scene.Draw();
                     posts.Settle();
                     scene.Time.Advance(TimeSpan.FromMilliseconds(100));
-                    Assert.Equal(1, scene.Tree.Animations.Count);
+                    Assert.Equal(1, scene.Tree.MainWindow.Animations.Count);
 
                     Scope.Dispose(shown.Scope);
                     scene.Cache.Evict(source);
-                    Assert.Equal((true, 0, 0, 0), (evicted.Disposed, scene.Tree.Animations.Count, scene.Time.PendingTimers, scene.Tree.Images.Count));
+                    Assert.Equal(
+                        (true, 0, 0, 0),
+                        (evicted.Disposed, scene.Tree.MainWindow.Animations.Count, scene.Time.PendingTimers, scene.Tree.MainWindow.Images.Count)
+                    );
                 },
                 posts,
                 (_, _, _) => evicted.First()
@@ -566,7 +569,7 @@ public sealed class ImagePlaybackTests(UiThreadFixture ui)
                     Assert.False(left.Disposed);
 
                     Scope.Dispose(shown.Scope);
-                    Assert.Equal((true, 0, 0), (left.Disposed, scene.Tree.Images.Count, scene.Time.PendingTimers));
+                    Assert.Equal((true, 0, 0), (left.Disposed, scene.Tree.MainWindow.Images.Count, scene.Time.PendingTimers));
                 },
                 posts,
                 (_, _, _) => left.First()
@@ -581,7 +584,7 @@ public sealed class ImagePlaybackTests(UiThreadFixture ui)
                     Assert.True(SpinWait.SpinUntil(() => ImageDecodeQueue.InFlight == 0, TimeSpan.FromSeconds(30)));
                     scene.Cache.ReleaseAll();
                     posts.RunAll();
-                    Assert.Equal((true, 0), (late.Disposed, scene.Tree.Images.Count));
+                    Assert.Equal((true, 0), (late.Disposed, scene.Tree.MainWindow.Images.Count));
                 },
                 posts,
                 (_, _, _) => late.First()
@@ -668,13 +671,13 @@ public sealed class ImagePlaybackTests(UiThreadFixture ui)
                     _ = scene.Show(Sized(2, 2));
                     posts.Settle();
                     _ = scene.Draw();
-                    Assert.Equal(0, scene.Tree.Images.PendingUploads.Length);
+                    Assert.Equal(0, scene.Tree.MainWindow.Images.PendingUploads.Length);
                     posts.Settle();
                     Assert.Equal(1, frames.Calls);
 
                     scene.Time.Advance(TimeSpan.FromMilliseconds(100));
                     _ = scene.Draw();
-                    Assert.Equal(0, scene.Tree.Images.PendingUploads.Length);
+                    Assert.Equal(0, scene.Tree.MainWindow.Images.PendingUploads.Length);
                     posts.Settle();
                     Assert.Equal(2, frames.Calls);
                 },

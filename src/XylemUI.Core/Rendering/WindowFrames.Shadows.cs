@@ -44,7 +44,7 @@ internal sealed partial class WindowFrames
         if (highContrast != _highContrast)
         {
             _highContrast = highContrast;
-            _tree.MarkRootsToBuild();
+            _window.MarkRootsToBuild();
         }
     }
 
@@ -246,6 +246,14 @@ internal sealed partial class WindowFrames
             return;
         }
 
+        if (style == DecorationStyle.Wavy)
+        {
+            // Until the shadows of paths can blur the wave itself (row R5, PR #2018), it is an even band as high as the wave reaches, of the
+            // share the wave covers: 0.58 of it, whatever the thickness.
+            DrawEvenShadow(from, to, center, 2 * thickness, 0.58f, shadow);
+            return;
+        }
+
         float unit = size / 14;
         (float on, float off) = style switch
         {
@@ -264,9 +272,7 @@ internal sealed partial class WindowFrames
         if (period * _building.Scale < 0.25f)
         {
             // A pattern finer than a quarter of a pixel is an even line of the share it covers: its dots are not counted out one by one.
-            Color color = shadow.Color;
-            var even = new Color(color.R, color.G, color.B, (byte)MathF.Round(color.A * on / period));
-            _building.DrawRectShadow(from, top, to - from, thickness, shadow with { Color = even });
+            DrawEvenShadow(from, to, center, thickness, on / period, shadow);
             return;
         }
 
@@ -279,6 +285,14 @@ internal sealed partial class WindowFrames
                 _building.DrawRectShadow(start, top, end - start, thickness, shadow);
             }
         }
+    }
+
+    // The shadow of a line that covers a share of a band, in the middle of its height.
+    private void DrawEvenShadow(float from, float to, float center, float height, float share, in TextShadow shadow)
+    {
+        Color color = shadow.Color;
+        var even = new Color(color.R, color.G, color.B, (byte)MathF.Round(color.A * share));
+        _building.DrawRectShadow(from, center - (height / 2), to - from, height, shadow with { Color = even });
     }
 
     // What a decoration's lines are drawn as: the lines in a color, or one of their shadows, left out where the selection is

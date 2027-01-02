@@ -72,7 +72,7 @@ public sealed class LayoutRandomTests(UiThreadFixture ui)
                         }
 
                         LayoutEngine.RunLayoutPass(tree);
-                        Assert.Empty(tree.ContentSnapshots);
+                        Assert.Empty(tree.MainWindow.ContentSnapshots);
                         foreach ((int leaf, bool boundary) in changed)
                         {
                             // A leaf that was a boundary is its own layout root, and its own flags carry the repaint.
@@ -80,7 +80,7 @@ public sealed class LayoutRandomTests(UiThreadFixture ui)
                             NodeHandle carrier = boundary ? nodes[leaf] : changedLeaf.Parent;
                             Assert.True(
                                 IsHidden(tree, nodes[leaf])
-                                    || tree.PaintUpdates.Contains(nodes[leaf])
+                                    || tree.MainWindow.PaintUpdates.Contains(nodes[leaf])
                                     || (tree.Nodes.GetRef(carrier).Dirty.SubtreeDirty & DirtyFlags.Paint) != 0,
                                 $"seed {seed}, step {step}: the repaint of leaf {leaf} was not passed on"
                             );
@@ -123,7 +123,7 @@ public sealed class LayoutRandomTests(UiThreadFixture ui)
     // layout flags, which the layout pass clears itself.
     private static void TakeRepaints(UiTree tree, List<NodeHandle> nodes)
     {
-        tree.PaintUpdates.Clear();
+        tree.MainWindow.PaintUpdates.Clear();
         foreach (NodeHandle node in nodes)
         {
             ref DirtyState dirty = ref tree.Nodes.GetRef(node).Dirty;

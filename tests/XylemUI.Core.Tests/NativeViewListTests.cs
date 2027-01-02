@@ -175,7 +175,7 @@ public sealed class NativeViewListTests
     {
         public bool IsOpaque { get; init; } = true;
 
-        public void Attached(nint layer, nint window) { }
+        public void Attached(nint layer, INativeViewSite site) { }
 
         public void Resized(int width, int height) { }
 

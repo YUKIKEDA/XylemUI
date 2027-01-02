@@ -56,7 +56,7 @@ public sealed class TableLooksTests
         Assert.True(after);
         Assert.Equal(AccessibilityStates.Selected, states & AccessibilityStates.Selected);
         Assert.True(scene.SeenSelected["r0"].Get());
-        Assert.Equal(row.Node, scene.App.Tree.Focus.Focused);
+        Assert.Equal(row.Node, scene.App.Tree.MainWindow.Focus.Focused);
     }
 
     /// <summary>
@@ -134,7 +134,7 @@ public sealed class TableLooksTests
         bool rowHolds = scene.Parent(scene.HeaderBox.Node) == scene.HeaderRowLook.Node;
         _ = scene.App.Focus(header);
         _ = scene.App.PumpAndSettle();
-        NodeHandle focused = scene.App.Tree.Focus.Focused;
+        NodeHandle focused = scene.App.Tree.MainWindow.Focus.Focused;
         _ = scene.App.Keyboard.Press(Key.F10, KeyModifiers.Shift);
         _ = scene.App.PumpAndSettle();
         _ = scene.App.Keyboard.Press(Key.Escape);

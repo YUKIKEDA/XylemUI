@@ -51,7 +51,7 @@ public sealed class Win32AccessibilityTests
         _ = app.PumpAndSettle();
         int updates = 0;
         bool comesIn = false;
-        using var provider = new Win32Accessibility(app.Tree, update =>
+        using var provider = new Win32Accessibility(app.Tree.MainWindow, update =>
         {
             AccessKit.TreeUpdateFree(update);
             updates++;
@@ -59,11 +59,11 @@ public sealed class Win32AccessibilityTests
             {
                 comesIn = false;
                 text.Set("two");
-                app.Tree.UpdateAccessibility();
+                app.Tree.MainWindow.UpdateAccessibility();
             }
         });
         provider.StartIfAsked();
-        AccessibilityNodeId id = app.Tree.Accessibility.Find(more.Node)!.Id;
+        AccessibilityNodeId id = app.Tree.MainWindow.Accessibility.Find(more.Node)!.Id;
         bool closed = !provider.SentExpanded(id);
 
         (updates, comesIn) = (0, true);

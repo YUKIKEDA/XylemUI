@@ -157,7 +157,7 @@ internal static class HoverCardCost
 
         private void Check(int popups, string message)
         {
-            if (_tree.Popups.Count != popups)
+            if (_tree.MainWindow.Popups.Count != popups)
             {
                 throw new InvalidOperationException(message);
             }

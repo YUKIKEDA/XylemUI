@@ -58,7 +58,7 @@ public sealed partial class PopupTests
 
         transient.Set(true);
         _ = app.PumpAndSettle();
-        (int, bool, bool) afterTransient = (app.Popups.Count, app.Tree.Focus.Focused == m.Node, menu.Get());
+        (int, bool, bool) afterTransient = (app.Popups.Count, app.Tree.MainWindow.Focus.Focused == m.Node, menu.Get());
         sibling.Set(true);
         _ = app.PumpAndSettle();
 
@@ -300,7 +300,7 @@ public sealed partial class PopupTests
 
         _ = app.Keyboard.Press(Key.Escape);
         _ = app.PumpAndSettle();
-        (int, bool, bool, bool) afterEscape = (app.Popups.Count, standard.Get(), transient.Get(), app.Tree.Focus.Focused == x.Node);
+        (int, bool, bool, bool) afterEscape = (app.Popups.Count, standard.Get(), transient.Get(), app.Tree.MainWindow.Focus.Focused == x.Node);
         bool canDismiss = x.CanDispatch(new PopupActions.Dismiss());
         bool handled = app.Keyboard.Press(Key.Escape);
 
@@ -350,10 +350,10 @@ public sealed partial class PopupTests
         open.Set(true);
         _ = app.PumpAndSettle();
         NodeHandle root = app.Popups[0].Node;
-        bool scopeBefore = app.Tree.Focus.HasScope(root);
+        bool scopeBefore = app.Tree.MainWindow.Focus.HasScope(root);
         bool canDismissBefore = dismiss!.Get();
         Assert.True(app.Focus(k));
-        bool scopeIn = app.Tree.Focus.HasScope(root);
+        bool scopeIn = app.Tree.MainWindow.Focus.HasScope(root);
         bool canDismiss = dismiss.Get();
 
         _ = app.Keyboard.Press(Key.Escape);
@@ -363,8 +363,8 @@ public sealed partial class PopupTests
         Assert.Equal(lightDismiss, canDismissBefore);
         Assert.True(scopeIn);
         Assert.True(canDismiss);
-        Assert.Equal(x.Node, app.Tree.Focus.Focused);
-        Assert.False(app.Tree.Focus.HasScope(root));
+        Assert.Equal(x.Node, app.Tree.MainWindow.Focus.Focused);
+        Assert.False(app.Tree.MainWindow.Focus.HasScope(root));
         Assert.Equal(!lightDismiss, open.Get());
         Assert.Equal(lightDismiss ? 0 : 1, app.Popups.Count);
     }
@@ -416,7 +416,7 @@ public sealed partial class PopupTests
         void Tab(KeyModifiers modifiers = KeyModifiers.None)
         {
             _ = app.Keyboard.Press(Key.Tab, modifiers);
-            steps.Add(app.Tree.Focus.Focused);
+            steps.Add(app.Tree.MainWindow.Focus.Focused);
         }
 
         Assert.True(app.Focus(a));
@@ -433,12 +433,12 @@ public sealed partial class PopupTests
         Tab();
         Tab();
         _ = app.Keyboard.Press(Key.Escape);
-        steps.Add(app.Tree.Focus.Focused);
+        steps.Add(app.Tree.MainWindow.Focus.Focused);
         Assert.True(app.Focus(b));
         Tab(KeyModifiers.Shift);
         Tab(KeyModifiers.Shift);
         _ = app.Keyboard.Press(Key.Escape);
-        steps.Add(app.Tree.Focus.Focused);
+        steps.Add(app.Tree.MainWindow.Focus.Focused);
         _ = app.PumpAndSettle();
 
         Assert.Equal([anchor.Node, c.Node, b.Node, anchor.Node, c.Node, p1a.Node, p1b.Node, p1a.Node, c.Node, p2.Node, p2.Node, b.Node], steps);
@@ -497,21 +497,21 @@ public sealed partial class PopupTests
         NodeHandle root = app.Popups[0].Node;
 
         app.Pointer.Click(k1);
-        (bool, bool) afterPress = (app.Tree.Focus.Focused == k1.Node, app.Tree.Focus.HasScope(root));
+        (bool, bool) afterPress = (app.Tree.MainWindow.Focus.Focused == k1.Node, app.Tree.MainWindow.Focus.HasScope(root));
         _ = app.Keyboard.Press(Key.Tab);
-        bool onK2 = app.Tree.Focus.Focused == k2.Node;
+        bool onK2 = app.Tree.MainWindow.Focus.Focused == k2.Node;
         _ = app.Keyboard.Press(Key.Tab);
-        bool backOnK1 = app.Tree.Focus.Focused == k1.Node;
+        bool backOnK1 = app.Tree.MainWindow.Focus.Focused == k1.Node;
         app.Pointer.Click(y);
-        (bool, bool, int) afterY = (app.Tree.Focus.Focused == y.Node, app.Tree.Focus.HasScope(root), app.Popups.Count);
+        (bool, bool, int) afterY = (app.Tree.MainWindow.Focus.Focused == y.Node, app.Tree.MainWindow.Focus.HasScope(root), app.Popups.Count);
         Assert.True(app.Focus(k2));
-        bool scopeAgain = app.Tree.Focus.HasScope(root);
+        bool scopeAgain = app.Tree.MainWindow.Focus.HasScope(root);
         second.Set(true);
         _ = app.PumpAndSettle();
         app.Pointer.Click(l);
         second.Set(false);
         _ = app.PumpAndSettle();
-        NodeHandle afterSecond = app.Tree.Focus.Focused;
+        NodeHandle afterSecond = app.Tree.MainWindow.Focus.Focused;
         open.Set(false);
         _ = app.PumpAndSettle();
 
@@ -521,7 +521,7 @@ public sealed partial class PopupTests
         Assert.Equal((true, false, 1), afterY);
         Assert.True(scopeAgain);
         Assert.Equal(k2.Node, afterSecond);
-        Assert.Equal(y.Node, app.Tree.Focus.Focused);
+        Assert.Equal(y.Node, app.Tree.MainWindow.Focus.Focused);
     }
 
     /// <summary>
@@ -583,7 +583,7 @@ public sealed partial class PopupTests
         void Press(KeyModifiers modifiers = KeyModifiers.None)
         {
             _ = app.Keyboard.Press(Key.F6, modifiers);
-            steps.Add(app.Tree.Focus.Focused);
+            steps.Add(app.Tree.MainWindow.Focus.Focused);
         }
 
         Press();
@@ -594,7 +594,7 @@ public sealed partial class PopupTests
         _ = app.PumpAndSettle();
         Assert.True(app.Focus(m));
         bool handledInModal = app.Keyboard.Press(Key.F6);
-        steps.Add(app.Tree.Focus.Focused);
+        steps.Add(app.Tree.MainWindow.Focus.Focused);
         inModal.Set(true);
         _ = app.PumpAndSettle();
         Press();
@@ -838,7 +838,7 @@ public sealed partial class PopupTests
             Step(i);
         }
 
-        Assert.Equal(x.Node, app.Tree.Focus.Focused);
+        Assert.Equal(x.Node, app.Tree.MainWindow.Focus.Focused);
         PerformanceAssert.DoesNotAllocate(1_000, Step);
     }
 
@@ -879,16 +879,16 @@ public sealed partial class PopupTests
         _ = app.PumpAndSettle();
         NodeHandle root = app.Popups[0].Node;
         _ = app.Keyboard.Press(Key.F6);
-        (bool, bool) afterF6 = (app.Tree.Focus.Focused == k.Node, app.Tree.Focus.HasScope(root));
+        (bool, bool) afterF6 = (app.Tree.MainWindow.Focus.Focused == k.Node, app.Tree.MainWindow.Focus.HasScope(root));
         disabled.Set(true);
         _ = app.PumpAndSettle();
-        (bool, bool, int) afterLoss = (app.Tree.Focus.Focused.IsNone, app.Tree.Focus.HasScope(root), app.Popups.Count);
+        (bool, bool, int) afterLoss = (app.Tree.MainWindow.Focus.Focused.IsNone, app.Tree.MainWindow.Focus.HasScope(root), app.Popups.Count);
         _ = app.Keyboard.Press(Key.Tab);
         _ = app.PumpAndSettle();
 
         Assert.Equal((true, true), afterF6);
         Assert.Equal((true, false, 1), afterLoss);
-        Assert.Equal(x.Node, app.Tree.Focus.Focused);
+        Assert.Equal(x.Node, app.Tree.MainWindow.Focus.Focused);
     }
 
     /// <summary>
@@ -934,7 +934,7 @@ public sealed partial class PopupTests
         steps.Add(tab.Get());
 
         Assert.Equal([true, false, true], steps);
-        Assert.Equal(x.Node, app.Tree.Focus.Focused);
+        Assert.Equal(x.Node, app.Tree.MainWindow.Focus.Focused);
     }
 
     /// <summary>
@@ -1043,7 +1043,7 @@ public sealed partial class PopupTests
         {
             _ = app.Keyboard.Press(key, modifiers);
             _ = app.PumpAndSettle();
-            steps.Add(app.Tree.Focus.Focused);
+            steps.Add(app.Tree.MainWindow.Focus.Focused);
         }
 
         Assert.Equal([a.Node, k.Node, k.Node, a.Node, s1.Node, s2.Node], steps);
@@ -1099,7 +1099,15 @@ public sealed partial class PopupTests
         NodeHandle outer = RootOf(app, a1);
         NodeHandle inner = RootOf(app, b1);
         var steps = new List<(NodeHandle Focused, bool Outer, bool Inner, int Popups)>();
-        void Read() => steps.Add((app.Tree.Focus.Focused, app.Tree.Focus.HasScope(outer), app.Tree.Focus.HasScope(inner), app.Popups.Count));
+        void Read() =>
+            steps.Add(
+                (
+                    app.Tree.MainWindow.Focus.Focused,
+                    app.Tree.MainWindow.Focus.HasScope(outer),
+                    app.Tree.MainWindow.Focus.HasScope(inner),
+                    app.Popups.Count
+                )
+            );
 
         Read();
         _ = app.Keyboard.Press(Key.Escape);
@@ -1169,19 +1177,19 @@ public sealed partial class PopupTests
         Assert.True(app.Focus(x));
         open.Set(true);
         _ = app.PumpAndSettle();
-        PopupHandle popup = app.Tree.Popups.Opened[0];
+        PopupHandle popup = app.Tree.MainWindow.Popups.Opened[0];
         var standard = new PopupOptions { Placement = PopupPlacement.Right, ConsumeOutsidePress = true };
         bool turned = popup.Block.ShowStandard(standard);
         bool again = popup.Block.ShowStandard(standard);
-        (bool, int) scope = (app.Tree.Focus.HasScope(popup.Root), app.Tree.Popups.TransientCount);
+        (bool, int) scope = (app.Tree.MainWindow.Focus.HasScope(popup.Root), app.Tree.MainWindow.Popups.TransientCount);
         app.Pointer.Click(150, 110);
         _ = app.PumpAndSettle();
         (bool, int) afterTurned = (open.Get(), clicks);
 
         open.Set(true);
         _ = app.PumpAndSettle();
-        PopupHandle next = app.Tree.Popups.Opened[0];
-        (bool, bool) reopened = (next.Options.IsTransientShow, app.Tree.Focus.HasScope(next.Root));
+        PopupHandle next = app.Tree.MainWindow.Popups.Opened[0];
+        (bool, bool) reopened = (next.Options.IsTransientShow, app.Tree.MainWindow.Focus.HasScope(next.Root));
         app.Pointer.Click(150, 110);
         _ = app.PumpAndSettle();
 
@@ -1240,23 +1248,28 @@ public sealed partial class PopupTests
         _ = app.PumpAndSettle();
         Assert.True(app.Focus(b));
         _ = app.PumpAndSettle();
-        bool before = app.Tree.Focus.CanToggleTransientFocus();
-        PopupHandle popup = app.Tree.Popups.Opened[0];
+        bool before = app.Tree.MainWindow.Focus.CanToggleTransientFocus();
+        PopupHandle popup = app.Tree.MainWindow.Popups.Opened[0];
         bool turned = popup.Block.ShowStandard(new PopupOptions { Placement = PopupPlacement.Right, ConsumeOutsidePress = true });
         (bool, bool, int, bool, bool) after = (
             turned,
-            app.Tree.Focus.HasScope(popup.Root),
-            app.Tree.Popups.TransientCount,
-            app.Tree.Focus.CanToggleTransientFocus(),
-            app.Tree.Focus.Focused == b.Node
+            app.Tree.MainWindow.Focus.HasScope(popup.Root),
+            app.Tree.MainWindow.Popups.TransientCount,
+            app.Tree.MainWindow.Focus.CanToggleTransientFocus(),
+            app.Tree.MainWindow.Focus.Focused == b.Node
         );
         app.Pointer.Click(150, 110);
         _ = app.PumpAndSettle();
-        (bool, int, bool, bool) closed = (open.Get(), clicks, app.Tree.Focus.Focused == x.Node, app.Tree.Focus.CanToggleTransientFocus());
+        (bool, int, bool, bool) closed = (
+            open.Get(),
+            clicks,
+            app.Tree.MainWindow.Focus.Focused == x.Node,
+            app.Tree.MainWindow.Focus.CanToggleTransientFocus()
+        );
 
         open.Set(true);
         _ = app.PumpAndSettle();
-        PopupHandle next = app.Tree.Popups.Opened[0];
+        PopupHandle next = app.Tree.MainWindow.Popups.Opened[0];
         Assert.True(app.Focus(b));
         Assert.True(app.Focus(x));
         _ = app.PumpAndSettle();
@@ -1264,7 +1277,7 @@ public sealed partial class PopupTests
         Assert.True(before);
         Assert.Equal((true, true, 0, false, true), after);
         Assert.Equal((false, 0, true, false), closed);
-        Assert.False(app.Tree.Focus.HasScope(next.Root));
+        Assert.False(app.Tree.MainWindow.Focus.HasScope(next.Root));
     }
 
     /// <summary>
@@ -1323,7 +1336,7 @@ public sealed partial class PopupTests
         Assert.Equal((live, live ? 1 : 0), (open.Get(), app.Popups.Count));
         if (live)
         {
-            Assert.Equal(anchor.Node, app.Tree.Focus.Focused);
+            Assert.Equal(anchor.Node, app.Tree.MainWindow.Focus.Focused);
         }
     }
 }

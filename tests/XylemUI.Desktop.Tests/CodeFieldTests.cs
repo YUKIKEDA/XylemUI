@@ -44,7 +44,7 @@ public sealed class CodeFieldTests
             string outdented = field.Text;
             _ = field.App.Keyboard.Press(Key.M, KeyModifiers.Control);
             _ = field.App.Keyboard.Press(Key.Tab);
-            (string, NodeHandle) moved = (field.Text, field.App.Tree.Focus.Focused);
+            (string, NodeHandle) moved = (field.Text, field.App.Tree.MainWindow.Focus.Focused);
             Assert.True(field.App.Focus(field.Element));
             _ = field.App.Keyboard.Press(Key.M, KeyModifiers.Control);
             _ = field.App.Keyboard.Press(Key.Tab);
@@ -53,12 +53,12 @@ public sealed class CodeFieldTests
             Assert.Equal("    n", indented);
             Assert.Equal("n", outdented);
             Assert.Equal(("n", field.Other.Node), moved);
-            Assert.Equal(("    n", field.Element.Node), (field.Text, field.App.Tree.Focus.Focused));
+            Assert.Equal(("    n", field.Element.Node), (field.Text, field.App.Tree.MainWindow.Focus.Focused));
         }
 
         await using Field readOnly = await Field.StartAsync("n", new CodeFieldOptions { ReadOnly = true });
         _ = readOnly.App.Keyboard.Press(Key.Tab);
-        Assert.Equal(("n", readOnly.Other.Node), (readOnly.Text, readOnly.App.Tree.Focus.Focused));
+        Assert.Equal(("n", readOnly.Other.Node), (readOnly.Text, readOnly.App.Tree.MainWindow.Focus.Focused));
         _ = readOnly.App.PumpAndSettle();
     }
 
@@ -190,7 +190,7 @@ public sealed class CodeFieldTests
         Assert.Equal(new Vector2(0, 500 * LineHeight), left);
         Assert.Equal(left, back);
         Assert.Equal("n", copied);
-        Assert.Equal((field.Element.Node, Vector2.Zero), (field.App.Tree.Focus.Focused, field.ScrollOffset));
+        Assert.Equal((field.Element.Node, Vector2.Zero), (field.App.Tree.MainWindow.Focus.Focused, field.ScrollOffset));
     }
 
     /// <summary>
@@ -263,18 +263,18 @@ public sealed class CodeFieldTests
 
         _ = app.Keyboard.Press(Key.G, KeyModifiers.Control);
         _ = app.PumpAndSettle();
-        bool focused = app.Tree.Focus.Focused == input.Node;
+        bool focused = app.Tree.MainWindow.Focus.Focused == input.Node;
         _ = app.Keyboard.Type("500");
         _ = app.PumpAndSettle();
         float shown = field.ScrollOffset.Y;
         _ = app.Keyboard.Press(Key.Escape);
         _ = app.PumpAndSettle();
-        (float, NodeHandle) back = (field.ScrollOffset.Y, app.Tree.Focus.Focused);
+        (float, NodeHandle) back = (field.ScrollOffset.Y, app.Tree.MainWindow.Focus.Focused);
 
         _ = app.Keyboard.Press(Key.G, KeyModifiers.Control);
         _ = app.Keyboard.Type("x");
         _ = app.Keyboard.Press(Key.Enter);
-        bool open = app.Tree.Focus.Focused == input.Node;
+        bool open = app.Tree.MainWindow.Focus.Focused == input.Node;
         _ = app.Keyboard.Press(Key.A, KeyModifiers.Control);
         _ = app.Keyboard.Type("9999");
         _ = app.Keyboard.Press(Key.Enter);
@@ -294,7 +294,7 @@ public sealed class CodeFieldTests
         app.Pointer.Up();
         _ = app.PumpAndSettle();
         Assert.False(app.Tree.Nodes.IsAlive(input.Node));
-        Assert.Equal(field.Element.Node, app.Tree.Focus.Focused);
+        Assert.Equal(field.Element.Node, app.Tree.MainWindow.Focus.Focused);
     }
 
     /// <summary>

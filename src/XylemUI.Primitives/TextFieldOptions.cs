@@ -72,6 +72,14 @@ public sealed record TextFieldOptions
     public bool Password { get; init; }
 
     /// <summary>
+    /// Gets what decides the direction each paragraph of the text and of the placeholder is read in (design §4.2);
+    /// <see langword="null"/>, the default, for what the nodes around the field give (<c>ReadingOrder</c> of an element), else
+    /// <see cref="TextReadingOrder.Content"/>. The text of a field with <see cref="Password"/> follows the layout's direction
+    /// whatever this says, since its direction would tell the language of what is hidden.
+    /// </summary>
+    public TextReadingOrder? ReadingOrder { get; init; }
+
+    /// <summary>
     /// Gets whether a password field shows its text, which its part writes (design §13.1, "パスワードの欄"); <see langword="null"/>
     /// for a field that always hides it. Only a field with <see cref="Password"/> reads it.
     /// </summary>

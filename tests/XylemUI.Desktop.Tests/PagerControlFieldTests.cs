@@ -246,7 +246,7 @@ public sealed class PagerControlFieldTests
         Element text = app.FindByRole(SemanticsRole.Text).First(t => IsWithin(app.Tree, t.Node, boxPager.Node));
         (bool, bool, string?, double, string?) box = (
             spinAfter.Node == spin.Node,
-            app.Tree.Focus.Focused == spin.Node,
+            app.Tree.MainWindow.Focus.Focused == spin.Node,
             info.Value,
             info.Range!.Value.Maximum,
             app.AccessibilityOf(text).Name
@@ -260,7 +260,7 @@ public sealed class PagerControlFieldTests
         selectPages.Set(8);
         _ = app.PumpAndSettle();
         Element comboAfter = app.FindByRole(SemanticsRole.ComboBox).Single();
-        (bool, bool) select = (comboAfter.Node == combo.Node, app.Tree.Focus.Focused == combo.Node);
+        (bool, bool) select = (comboAfter.Node == combo.Node, app.Tree.MainWindow.Focus.Focused == combo.Node);
         _ = app.Keyboard.Press(Key.Down);
         _ = app.PumpAndSettle();
 

@@ -241,7 +241,7 @@ public sealed partial class DialogHost
                             DialogOptions options = request.Dialog ?? DialogPresenter.Current.Use().Dialog ?? new DialogOptions();
                             PopupBlock block = Primitive.OpenDialog(
                                 tree,
-                                tree.Root,
+                                tree.MainWindow.Root,
                                 _open,
                                 Content,
                                 () => options with { Kind = request.Kind },
