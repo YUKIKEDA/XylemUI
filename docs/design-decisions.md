@@ -4734,7 +4734,7 @@ Rejected（理由は作者の整理。2 つの記録にあるのは退けた案�
   - はみ出す最後のラベルを溝の中へずらして残す（ずらしたラベルは、そのラベルの位置を指さなくなる。WinUI ははみ出すラベルを最後でも隠す。PR #1379 の O1 のオーナーの判断）
 
 Decision（実装の 4 つ目の PR の問い 1〜5、Theme.Fluent の棒の見た目。2026-12-13 にオーナーが 5 問とも推奨の (a) を選んで決定。記録は [Issue #1310 のコメント 7669714737](https://github.com/YUKIKEDA/XylemUI/issues/1310#issuecomment-7669714737)）:
-  `Fluent.ScrollBarOptions(visibility, style)` が溝・つまみ・矢印を埋めた `ScrollBarOptions` を返す。つまみは WinUI の `ControlStrongFillColorDefault`、溝は in-app Acrylic の FallbackColor、つまみの太さは縁を引いた見える太さ（細い時 2 画素、広がった時 6 画素）、矢印は同梱の Fluent System Icons の Caret の Filled 12 を 8 画素で描く（設計書 §13.1「スクロールの組」の「Theme.Fluent の見た目」）。
+  `Fluent.ScrollBarOptions(visibility, style)` が溝・つまみ・矢印を埋めた `ScrollBarOptions` を返す。つまみは WinUI の `ControlStrongFillColorDefault`、溝は in-app Acrylic の FallbackColor、つまみの太さは縁を引いた見える太さ（細い時 2 画素、広がった時 6 画素）、矢印は同梱の Fluent System Icons の Caret の Filled 16 を 16 画素で描き、WinUI の Segoe の矢印を 8 で描いた大きさにする（設計書 §13.1「スクロールの組」の「Theme.Fluent の見た目」。決定、[Issue #1795 のコメント 8302975721](https://github.com/YUKIKEDA/XylemUI/issues/1795#issuecomment-8302975721)）。
 Reason:
   fluentui `1f59fc2` の Fluent v9 には ScrollBar の部品も棒の token も無い。Windows のアプリの棒に合わせるため、WinUI `3f2cbed9` の `ScrollBar_themeresources.xaml` の値を写した。入口を Primitives の 2 つのままにすると、Fluent の部品が自分の箱に棒を付ける時も同じ口を使える。
 Rejected:

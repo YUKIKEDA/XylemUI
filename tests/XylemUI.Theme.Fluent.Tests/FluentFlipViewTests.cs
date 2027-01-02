@@ -41,7 +41,7 @@ public sealed class FluentFlipViewTests
     ///
     /// Expected:
     /// - The box: corners 4, no border, colorNeutralBackground1. The faces at (1, 116) and (383, 116), 16 by 38, corners 4, no
-    ///   border, #F9F9F9. The carets CaretLeft12Filled and CaretRight12Filled of the Filled font at 8, centered in the faces. The
+    ///   border, #F9F9F9. The carets CaretLeft16Filled and CaretRight16Filled of the Filled font at 16, centered in the faces. The
     ///   page has no background. The box's and the page's focus-visible looks hold the inner ring of strokeWidthThick.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
@@ -63,7 +63,7 @@ public sealed class FluentFlipViewTests
             Assert.Equal((new CornerRadii(4), (Paint?)Fill(0xF9F9F9)), (face.Radii, face.Background));
             Assert.Equal(0f, scene.App.Tree.Nodes.GetRef(parts.Face).Layout.Border.Left);
             Assert.Equal(
-                (8f, FluentIconFonts.Filled),
+                (16f, FluentIconFonts.Filled),
                 (scene.App.Tree.TextStyleOf(parts.Icon).Size, scene.App.Tree.TextStyleOf(parts.Icon).Font.Family)
             );
             Rect arrow = scene.BoxOf(parts.Icon);
@@ -74,8 +74,8 @@ public sealed class FluentFlipViewTests
             );
         }
 
-        Assert.Equal(Glyph(FluentIcons.CaretLeft12Filled), scene.TextOf(back.Icon));
-        Assert.Equal(Glyph(FluentIcons.CaretRight12Filled), scene.TextOf(next.Icon));
+        Assert.Equal(Glyph(FluentIcons.CaretLeft16Filled), scene.TextOf(back.Icon));
+        Assert.Equal(Glyph(FluentIcons.CaretRight16Filled), scene.TextOf(next.Icon));
         Assert.Null(scene.Visual(scene.Pages["p0"]).Background);
         float thick = FluentTheme.Create(ThemeVariant.Light, Density.Standard, null, null).Sizes.StrokeWidths.StrokeWidthThick;
         foreach (NodeHandle focused in new[] { scene.Box, scene.Pages["p0"] })
@@ -96,7 +96,7 @@ public sealed class FluentFlipViewTests
     /// - Settle; read the buttons' faces and carets.
     ///
     /// Expected:
-    /// - The faces at (181, 1) and (181, 253), 38 by 16; the carets CaretUp12Filled and CaretDown12Filled.
+    /// - The faces at (181, 1) and (181, 253), 38 by 16; the carets CaretUp16Filled and CaretDown16Filled.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -107,8 +107,8 @@ public sealed class FluentFlipViewTests
         Parts next = scene.Button("Next page");
 
         Assert.Equal((new Rect(181, 1, 38, 16), new Rect(181, 253, 38, 16)), (scene.BoxOf(back.Face), scene.BoxOf(next.Face)));
-        Assert.Equal(Glyph(FluentIcons.CaretUp12Filled), scene.TextOf(back.Icon));
-        Assert.Equal(Glyph(FluentIcons.CaretDown12Filled), scene.TextOf(next.Icon));
+        Assert.Equal(Glyph(FluentIcons.CaretUp16Filled), scene.TextOf(back.Icon));
+        Assert.Equal(Glyph(FluentIcons.CaretDown16Filled), scene.TextOf(next.Icon));
     }
 
     /// <summary>
