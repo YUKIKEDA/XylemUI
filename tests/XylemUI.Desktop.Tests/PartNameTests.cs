@@ -1,12 +1,15 @@
+using XylemUI.Primitives;
 using XylemUI.Testing;
 using XylemUI.Testing.XUnit;
 using static XylemUI.Elements;
 using static XylemUI.Primitives.Primitive;
 
-namespace XylemUI.Primitives.Tests;
+namespace XylemUI.Desktop.Tests;
 
 // An app's name on a primitive whose role or other information the primitive gives (Issue #2527, PR #2558's review): the
 // primitive's information is the part's, below the app's.
+// The icon's glyph and the document's text need HarfBuzz (Windows only until rows P04 and P06), so these tests are here, not in
+// XylemUI.Primitives.Tests.
 public sealed class PartNameTests
 {
     private const string AppName = "Named by the app";
