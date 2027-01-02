@@ -22,6 +22,7 @@ alwaysApply: true
 ## Changing the design
 
 - Contract, public API, invariant, or phase: open a `design` Issue, update `docs/design/` (and `docs/design-decisions.md` for what was rejected) in its PR, and merge it before implementation Issues.
+- A rejection in `docs/design-decisions.md` rests on what the rejected form does (work in proportion to all rows, against the rows of the group toggled), not on a figure. A JIT figure or one from a busy PC may stand beside it only as 参考, with the build (JIT), the PC, and the commit; an acceptance figure is NativeAOT (`bench.mdc`). PR #2514 first rejected the rebuild of a data grid's lines with JIT figures alone (its review's B1).
 - Wording, typos, and examples: may ship in the same PR as code.
 - Do not implement first and update the design later. If code and design conflict, stop and fix the design through the process above.
 - A scope the design ties to a named product ("a showcase like WinUI 3 Gallery") is proposed after that product's own list is read, at a commit or a version: in D14 the agent proposed 13 components plus 7 for G1 without opening the Gallery, which has 126 pages in 19 groups, and the owner pointed it out. And the range of what the framework ships is not a vote among the compared frameworks: the first proposal kept a component only when two of the three had it, and the owner decided to cover the components desktop apps commonly use, whether or not the three have them (Issue #169).
