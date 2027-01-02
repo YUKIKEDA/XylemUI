@@ -1230,7 +1230,7 @@ public sealed class SampleSpeechTests
         log.AssertSaid(overlay, "Graph over app トグルボタン 押されていません", "Graph over app toggle button not pressed");
         AssertSaidWith(log, row, "Parts", log.InLocale("ツリービュー", "tree view"));
         AssertSaidWith(log, row, "Save", "save");
-        log.AssertSaid(details, "Values タブ 選択 1の2", "Values tab selected 1 of 2");
+        log.AssertSaid(details, "Values タブ 選択 1の3", "Values tab selected 1 of 3");
         AssertSaidWith(log, place, "InspectedApp", log.InLocale("リンク", "link"));
         AssertSaidWith(log, state, "Normal", log.InLocale("タブ", "tab"));
         log.AssertSaid(line, "All parts of this line チェックボックス チェックなし", "All parts of this line check box not checked");

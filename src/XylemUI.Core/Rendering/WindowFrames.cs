@@ -609,7 +609,7 @@ internal sealed partial class WindowFrames
         // its animated images ask for no next frame, which would be dropped too (design §5.0.2, "インスタンスのバッファの上限"). The
         // frame is presented at once when the GPU has finished the one presented before; otherwise the scheduler presents it when
         // the GPU has, handling the window's messages meanwhile (design §2.11, "待つ順"). The scheduler reads the event either way,
-        // and after the present it tells when the GPU finishes this frame (row R2's 2 ms rule).
+        // and after the present it tells when the GPU finishes this frame (row R2, the margin of the late start).
         if (!_target.DroppedLastDraw)
         {
             _unpresented = true;
