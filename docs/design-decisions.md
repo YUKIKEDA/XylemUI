@@ -6596,7 +6596,7 @@ Rejected:
 
 ## 画面を止めない並べ替えと絞り込み（行 DG1j、Issue #2466）
 
-Decision（2027-01-02 にオーナーが決定。Issue #1822 の [1 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8302158063)、[2 巡目の 1 つ目](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8302212360)、[2 巡目の 2 つ目](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8302238371)。設計書 §13.1「画面を止めない並べ替えと絞り込み」）:
+Decision（2027-01-02 にオーナーが決定。Issue #1822 の [1 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8302158063)、[2 巡目の 1 つ目](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8302212360)、[2 巡目の 2 つ目](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8302238371)、[3 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8302596842)。設計書 §13.1「画面を止めない並べ替えと絞り込み」）:
   表は裏のスレッドで比べ、並べている間は前の順の行を見せて、終わったら一度に入れ替える。値を直した時は、直した行だけを移す。`SortRows` は `CancellationToken` を受け取り、`Task` で答えを返す。絞り込みも同じ形にする。
 
 Reason:
@@ -6615,6 +6615,8 @@ Rejected:
   - `SortRows` を、答えをその場で返す形のままにする（データベースに任せると、答えが来るまで画面が止まる）
   - 足した行を、並び終わる前に一番下へ出す（早く見えるが、並び終わると動く）
   - アプリが行を変えるたびに、最初から並べ直す（1 回の並べ替えより短い間隔で行が届く表は、いつまでも並ばない）
+  - `SortRows` の答えを待つ間に足した行を、すぐ一番下に出す（足したことはすぐ分かるが、並んでいない行が下にたまり、答えのたびに動く。AG Grid のサーバー側に近い形）
+  - 行が変わるたびに `SortRows` の呼び出しを取り消して呼び直す（行が届き続ける間、答えがいつまでも出ない）
   - 失敗しても、矢印を新しい向きのまま残す（並んでいないのに、並んだように見える）
   - `Value` と `Comparer` の両方を裏で呼ぶ（`Value` がシグナルを読む表は、並べ替えられなくなる）
   - 両方を UI スレッドで分けて呼ぶ（1 フレームに 4 ms 使うと、100 万行を比べるだけで約 290 フレーム、60 Hz で約 5 秒かかる計算になる）
