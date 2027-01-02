@@ -6601,3 +6601,16 @@ Reason:
 
 Rejected:
   - 知らせごとに、答えを返す async の関数を 1 つ渡す形（例: `Func<WebPermissionRequest, Task>`。WebView2 と WinUI 3 の形と違い、イベントに関数を何人も付けられない）
+
+## 表の行の箱の役（行 AX9、Issue #2455）
+
+Decision（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/2455#issuecomment-8302525351)。設計書 §13.1「表」の「行の箱の役」）:
+  表・列のあるツリー・編集できる表の行を入れる箱は、公開の役 `SemanticsRole.RowGroup` の節にする。AccessKit の `RowGroup` で、UIA の名前の無い Group になる。
+
+Reason:
+  CI の NVDA に 3 つの形を読ませた（[Issue #2455 のコメント 8302497911](https://github.com/YUKIKEDA/XylemUI/issues/2455#issuecomment-8302497911)）。`RowGroup` だけが、行に入る時に「リスト」と読まず、根の行の位置（1の4・1の2）も残した。表・列のあるツリー・編集できる表で同じだった。
+
+Rejected:
+  - 箱を今の List のままにする（見出しから行に入ると「リスト」と読み、表なのにリストと聞こえる）
+  - 箱を GenericContainer にする（AccessKit が箱を木から外し、根の行の位置の「1の4」が読まれなくなる）
+  - `RowGroup` を内部の値にとどめ、公開しない（NVDA に渡る内容は同じだが、アプリが自分の表の行の箱に使えない。オーナーが公開を選んだ）
