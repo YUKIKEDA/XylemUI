@@ -384,6 +384,36 @@ public sealed class FluentDataGridTests
     }
 
     /// <summary>
+    /// Fluent's panel of a column's filter names its search field "Search" (design §13.1, "絞り込み", the name
+    /// <c>FilterSearchHint</c>), as the grid's own panel does, and not by its placeholder alone.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app of the Fluent grid that can filter, in en.
+    ///
+    /// Steps:
+    /// - Focus Name's header; press Alt+Down.
+    ///
+    /// Expected:
+    /// - The focus is in a field of role Edit named "Search".
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Filter_Opened_NamesItsSearchField()
+    {
+        await using HeadlessApp app = await StartEditingAsync(ThemeVariant.Light, 100, renders: false, filter: []);
+        NodeHandle header = app.FindByRole(SemanticsRole.ColumnHeader).First(h => app.AccessibilityOf(h).Name == "Name").Node;
+        _ = app.Focus(new Element(app.Tree, header));
+        _ = app.PumpAndSettle();
+        _ = app.Keyboard.Press(Key.Down, KeyModifiers.Alt);
+        _ = app.PumpAndSettle();
+
+        AccessibilityNodeInfo focused = app.AccessibilityOf(new Element(app.Tree, app.Tree.MainWindow.Focus.Focused));
+
+        Assert.Equal((SemanticsRole.Edit, "Search"), (focused.Role, focused.Name));
+    }
+
+    /// <summary>
     /// The selected row shows its details below its cells, on the surface of Neutral Background 2, and the row's ground and its
     /// selection's frame stay on the cells' band, above the details (design §13.1, "行の詳細"; the owner's answer on Issue #1822's
     /// comment 8116220848); the row's line is below the details, and the rows below move down by their height.

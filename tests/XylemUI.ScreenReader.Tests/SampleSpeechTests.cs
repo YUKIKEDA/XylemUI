@@ -1887,7 +1887,7 @@ public sealed class SampleSpeechTests
     /// - Tab to Name's header; Alt+Down; Tab to "(Select All)"; Tab to the list; Space; Tab to OK; Enter.
     ///
     /// Expected:
-    /// - The search field; "(Select All)" checked; Reports, 1 of 4, the first value, as the values are in Ordinal order (design
+    /// - The search field by its name, before its role; "(Select All)" checked; Reports, 1 of 4, the first value, as the values are in Ordinal order (design
     ///   §13.1, "絞り込み", ②), where capitals come first; Space reads Reports as "not selected", what Space did (NVDA says nothing
     ///   for a selected item of a list that selects several); OK; "3 of 4 rows" and Name's header with "Filtered".
     /// </remarks>
@@ -1908,7 +1908,7 @@ public sealed class SampleSpeechTests
 
         SpeechLog log = NvdaRun.Run("DataGrid", locale, keys.Text);
 
-        AssertSaidWith(log, open, log.InLocale("検索", "Search"), log.InLocale("エディット", "edit"));
+        AssertSaidFirst(log, open, log.InLocale("検索 エディット", "Search edit"));
         AssertSaidWith(log, all, log.InLocale("(すべて選択)", "(Select All)"), log.InLocale("チェックボックス チェック", "check box checked"));
         log.AssertSaid(list, "Reports 1の4", "Reports 1 of 4");
         log.AssertSaid(off, "選択なし", "not selected");
@@ -3467,6 +3467,16 @@ public sealed class SampleSpeechTests
 
     // Fails unless one utterance after the step holds both parts: NVDA reads an edit's name, role, states, and description in one
     // utterance, and the states between them (フォーカス, focused, on NVDA+Tab) depend on the key.
+    // Fails unless an utterance after the step begins with the text: a field read with its name says the name before its role, and
+    // one with a placeholder alone says the role first ("edit Search blank", PR #2509's CI).
+    private static void AssertSaidFirst(SpeechLog log, int step, string start)
+    {
+        if (!log[step].Any(said => said.StartsWith(start, StringComparison.Ordinal)))
+        {
+            log.Fail($"After step {step}, NVDA said nothing that begins with \"{start}\".");
+        }
+    }
+
     private static void AssertSaidWith(SpeechLog log, int step, string first, string second)
     {
         if (!log[step].Any(said => said.Contains(first, StringComparison.Ordinal) && said.Contains(second, StringComparison.Ordinal)))

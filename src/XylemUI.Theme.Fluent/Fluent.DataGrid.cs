@@ -164,7 +164,13 @@ public static partial class Fluent
         // (TableViewFilterItemsControl.xaml lines 24 to 84).
         private Element FilterPanel(DataGridFilterLook look)
         {
-            Element search = Fluent.TextField(look.Query, look.Search, size: InputSize.Medium);
+            // The settings have a placeholder and no name, and NVDA reads a field with no name by its role first. The name goes on as the
+            // app's information, as the grid's own panel gives it: the field's box passes that to the node that takes the focus, and the
+            // app cannot reach the field.
+            IReadOnlySignal<PrimitiveStrings> strings = PrimitiveStrings.Use();
+            Element search = Fluent
+                .TextField(look.Query, look.Search, size: InputSize.Medium)
+                .Accessible(Computed.Create(() => new AccessibilityInfo { Name = strings.Get().FilterSearchHint }));
 
             // The dialog's buttons side by side: a dialog stacks them in a window of 480 or less, which a popover of 240 does not follow.
             Element buttons = Primitive.DialogButtons(look.Buttons, look.Choose, new DialogButtonsOptions { Button = DialogButton }).Gap(DialogGap);
