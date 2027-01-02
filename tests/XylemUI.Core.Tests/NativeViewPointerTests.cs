@@ -7,7 +7,8 @@ using static XylemUI.Tests.LayoutTestTree;
 namespace XylemUI.Tests;
 
 // The pointer over a native view (row NV1, design §5.0.6, "ポインタ"): which node is hit where the view hides its siblings, what the view is told
-// and in which coordinates, that nothing around it gets the input, and its cursor. The view records what it is given.
+// and in which coordinates, that nothing around it gets the input, its cursor, and a drag from outside the app (row WV1). The view records
+// what it is given.
 [Collection(UiThreadGroup.Name)]
 public sealed class NativeViewPointerTests(UiThreadFixture ui)
 {
@@ -444,6 +445,57 @@ public sealed class NativeViewPointerTests(UiThreadFixture ui)
         });
 
     /// <summary>
+    /// A drag from outside the app goes to the view in front at its point, with the OS's data, in the view's box (design §5.0.6,
+    /// "OS からのドロップ"): the view hears that it came and left as the point crosses its edge, the effect is one the source allows, and no view
+    /// is left with the drag after the drop.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A view at (10, 10, 40 x 40) that answers Copy and Link.
+    ///
+    /// Steps:
+    /// - Give the drag, with data 5 and Copy and Move allowed: over (20, 20) and (21, 20); over (100, 20); over (30, 30); a drop at (30, 30);
+    ///   the leave.
+    ///
+    /// Expected:
+    /// - Copy twice, none, Copy twice, none.
+    /// - The view is told: an enter with the data at (10.5, 10.5); a move with no data at (11.5, 10.5); a leave; an enter at (20.5, 20.5); a
+    ///   drop with the data there.
+    /// </remarks>
+    [Fact]
+    public void OsDrag_GoesToTheViewUnderIt() =>
+        ui.Invoke(() =>
+        {
+            var scene = new Scene();
+            var view = new Recorder();
+            _ = scene.Place(scene.Root, 10, 10, 40, 40, view);
+            scene.Draw();
+            const DragEffects Allowed = DragEffects.Copy | DragEffects.Move;
+
+            DragEffects?[] effects =
+            [
+                scene.Input.DropOnNativeView(NativeViewDropKind.Over, 5, 1, 20, 20, Allowed),
+                scene.Input.DropOnNativeView(NativeViewDropKind.Over, 5, 1, 21, 20, Allowed),
+                scene.Input.DropOnNativeView(NativeViewDropKind.Over, 5, 1, 100, 20, Allowed),
+                scene.Input.DropOnNativeView(NativeViewDropKind.Over, 5, 1, 30, 30, Allowed),
+                scene.Input.DropOnNativeView(NativeViewDropKind.Drop, 5, 0, 30, 30, Allowed),
+                scene.Input.DropOnNativeView(NativeViewDropKind.Leave, 5, 0, 0, 0, DragEffects.None),
+            ];
+
+            Assert.Equal([DragEffects.Copy, DragEffects.Copy, null, DragEffects.Copy, DragEffects.Copy, null], effects);
+            Assert.Equal(
+                [
+                    (NativeViewDropKind.Enter, (nint)5, new Vector2(10.5f, 10.5f)),
+                    (NativeViewDropKind.Over, 0, new Vector2(11.5f, 10.5f)),
+                    (NativeViewDropKind.Leave, 0, Vector2.Zero),
+                    (NativeViewDropKind.Enter, 5, new Vector2(20.5f, 20.5f)),
+                    (NativeViewDropKind.Drop, 5, new Vector2(20.5f, 20.5f)),
+                ],
+                view.Drops
+            );
+        });
+
+    /// <summary>
     /// A view inside a title bar takes its presses: the OS's hit test gives the client area over it, and the platform is told that a view is there.
     /// </summary>
     /// <remarks>
@@ -656,6 +708,14 @@ public sealed class NativeViewPointerTests(UiThreadFixture ui)
         public void Detached() { }
 
         public void Refused() { }
+
+        public List<(NativeViewDropKind Kind, nint Data, Vector2 Position)> Drops { get; } = [];
+
+        public DragEffects Drop(in NativeViewDrop drop)
+        {
+            Drops.Add((drop.Kind, drop.Data, drop.Position));
+            return DragEffects.Copy | DragEffects.Link;
+        }
 
         public void Pointer(in NativeViewPointer pointer)
         {

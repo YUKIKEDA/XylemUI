@@ -273,6 +273,8 @@ public sealed unsafe partial class Win32PlatformWindowTests
 
         public DragEffects Drop(int x, int y, KeyModifiers modifiers) => Note("drop");
 
+        public DragEffects? DropOnNativeView(NativeViewDropKind kind, nint data, int keyState, int x, int y, DragEffects allowed) => null;
+
         private DragEffects Note(string name)
         {
             Names.Add(name);
