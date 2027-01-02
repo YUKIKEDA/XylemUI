@@ -239,6 +239,9 @@ internal sealed class Win32PlatformWindow : IPlatformWindow
         Window.KeyInputReceived = input.Handle;
         Window.TextInputReceived = input.Handle;
         Window.ActivationChanged = _core.SetActive;
+        Window.KeyboardTaken = _core.Tree.MainWindow.Focus.WindowTookKeyboard;
+        Window.Destroying = _core.Tree.MainWindow.CloseNativeViews;
+        _core.Tree.MainWindow.TakeKeyboard = Window.TakeKeyboard;
         Window.MaximizedChanged = _core.SetMaximized;
         Window.PlacementChanged = _core.PlacementChanged;
 
@@ -280,6 +283,9 @@ internal sealed class Win32PlatformWindow : IPlatformWindow
         Window.ExternalDrops = null;
         Window.TextInputReceived = null;
         Window.ActivationChanged = null;
+        Window.KeyboardTaken = null;
+        Window.Destroying = null;
+        _core.Tree.MainWindow.TakeKeyboard = null;
         Window.MaximizedChanged = null;
         Window.PlacementChanged = null;
         Window.WindowControlHitTest = null;

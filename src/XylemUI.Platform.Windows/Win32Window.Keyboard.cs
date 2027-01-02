@@ -66,6 +66,13 @@ public sealed unsafe partial class Win32Window
     /// </summary>
     internal bool IsTool { get; init; }
 
+    /// <summary>
+    /// Gets or sets what is told that the OS gave the keyboard to the window itself (<c>WM_SETFOCUS</c>); <see langword="null"/> for
+    /// nothing.
+    /// </summary>
+    internal Action? KeyboardTaken { get; set; }
+
+    private Action? _raiseKeyboardTaken;
     private Action? _raiseActivated;
     private Action? _raiseDeactivated;
 
@@ -74,6 +81,18 @@ public sealed unsafe partial class Win32Window
     /// starts to listen to <see cref="ActivationChanged"/> after the window was shown, whose first <c>WM_ACTIVATE</c> it missed.
     /// </summary>
     internal bool IsActive => _hwnd != HWND.NULL && GetActiveWindow() == _hwnd;
+
+    /// <summary>
+    /// Gives the OS's keyboard focus to the window itself, from a native view's window (<c>SetFocus</c>). A window that is not active does
+    /// nothing, since <c>SetFocus</c> would activate it.
+    /// </summary>
+    internal void TakeKeyboard()
+    {
+        if (IsActive && GetFocus() != _hwnd)
+        {
+            _ = SetFocus(_hwnd);
+        }
+    }
 
     /// <summary>
     /// Delivers a key down of a XylemUI window before the message loop translates it (design §4.9, "Text input on Windows"; GPUI's
@@ -343,6 +362,33 @@ public sealed unsafe partial class Win32Window
                 or VK.VK_RWIN
                 or VK.VK_APPS;
 
+    /// <summary>
+    /// Returns the input a key message reports, with the modifiers held and the character the key types now: for the window's own messages,
+    /// and for a key that a native view reports with a message's values, as WebView2's <c>AcceleratorKeyPressed</c> does.
+    /// </summary>
+    /// <param name="message">The message (<see cref="DecodeKey"/>).</param>
+    /// <param name="wParam">The message's <c>wParam</c>.</param>
+    /// <param name="lParam">The message's <c>lParam</c>.</param>
+    /// <param name="timestamp">When the key was received (<see cref="Now"/>).</param>
+    /// <returns>The input; <see langword="null"/> for a key that goes to the OS alone.</returns>
+    internal static KeyInput? ReadKey(uint message, WPARAM wParam, LPARAM lParam, TimeSpan timestamp)
+    {
+        uint virtualKey = (uint)(nuint)wParam & 0xFFFF;
+        lParam = WithScanCode(virtualKey, lParam);
+        if (DecodeKey(message, wParam, lParam, ReadModifiers(), default, timestamp) is not { } input)
+        {
+            return null;
+        }
+
+        if (input.Kind == KeyEventKind.Down)
+        {
+            (Rune keyChar, bool prefers, Rune without) = ReadTypedCharacter(virtualKey, ((uint)(nint)lParam >> 16) & 0xFF);
+            input = input with { KeyChar = keyChar, PrefersCharacter = prefers, CharWithoutModifiers = without };
+        }
+
+        return input;
+    }
+
     // The keyboard's messages and the window's activation. Returns whether the message was handled, with the result it returns.
     private bool HandleKeyMessage(uint message, WPARAM wParam, LPARAM lParam, ref LRESULT result)
     {
@@ -360,16 +406,9 @@ public sealed unsafe partial class Win32Window
 
                 return false;
             case WmKeyDown or WmSysKeyDown or WmKeyUp or WmSysKeyUp:
-                lParam = WithScanCode((uint)(nuint)wParam & 0xFFFF, lParam);
-                if (DecodeKey(message, wParam, lParam, ReadModifiers(), default, Now()) is not { } input)
+                if (ReadKey(message, wParam, lParam, Now()) is not { } input)
                 {
                     return false;
-                }
-
-                if (input.Kind == KeyEventKind.Down)
-                {
-                    (Rune keyChar, bool prefers, Rune without) = ReadTypedCharacter((uint)(nuint)wParam & 0xFFFF, ((uint)(nint)lParam >> 16) & 0xFF);
-                    input = input with { KeyChar = keyChar, PrefersCharacter = prefers, CharWithoutModifiers = without };
                 }
 
                 // A key a handler stopped returns 0, "if an application processes this message" (WM_KEYDOWN's documentation); the
@@ -398,6 +437,10 @@ public sealed unsafe partial class Win32Window
                 // Alt and a character that no menu has: close, with no beep (Avalonia's AppWndProc.cs lines 245 to 249).
                 result = MNC_CLOSE << 16;
                 return true;
+            case WmSetFocus:
+                // After the notice of the activation, which waits for a synchronous render too.
+                SynchronousRenderGuard.RunOrDefer(_raiseKeyboardTaken ??= () => KeyboardTaken?.Invoke());
+                return false;
             case WmActivate:
                 // The low word is WA_INACTIVE, WA_ACTIVE, or WA_CLICKACTIVE. DefWindowProc still runs: it gives the window the
                 // keyboard's focus when it is not minimized. During a synchronous render the core is in a frame, and the notice
