@@ -25,6 +25,13 @@ public sealed unsafe partial class Win32Window
     private IDropTargetHelper* _dropHelper;
     private bool _dropRegistered;
 
+    // The OS's drag over the window, from its enter to its leave or drop: its data object, with a reference of the window's; whether it is
+    // the app's own; the value read from it; and whether the input has it as a drag of the app, which it has not while it is over a view.
+    private IDataObject* _osDragData;
+    private bool _osDragOwn;
+    private object? _osDragValue;
+    private bool _osDragInInput;
+
     /// <summary>
     /// Gets or sets what the drags from the OS over the window are handed to: the window's input (design §7, "Drag and drop").
     /// </summary>
@@ -335,6 +342,7 @@ public sealed unsafe partial class Win32Window
 
     private void DestroyDropTarget(HWND hwnd)
     {
+        EndOsDrag();
         if (_dropRegistered)
         {
             _ = RevokeDragDrop(hwnd);
@@ -351,7 +359,8 @@ public sealed unsafe partial class Win32Window
 
     /// <summary>
     /// A drag from the OS came over the window (<c>IDropTarget::DragEnter</c>): its value is read, and the input starts a drag of it, or
-    /// goes on with the app's own drag that the OS runs; the shell's helper draws the drag's image.
+    /// goes on with the app's own drag that the OS runs; over a native view the view gets the OS's data instead (design §5.0.6,
+    /// "OS からのドロップ"). The shell's helper draws the drag's image.
     /// </summary>
     /// <param name="data">The drag's data object.</param>
     /// <param name="keyState">The key state.</param>
@@ -360,19 +369,12 @@ public sealed unsafe partial class Win32Window
     /// <returns>The effect a drop would choose now.</returns>
     internal uint DropEnter(IDataObject* data, uint keyState, POINTL point, uint allowed)
     {
-        uint effect = 0;
-        if (ExternalDrops is { } target)
-        {
-            (int x, int y) = ClientPoint(point);
-            KeyModifiers modifiers = Ole.Modifiers(keyState);
-            effect =
-                (uint)(
-                    IsOwnDrag(data) ? target.DropReturn(x, y, modifiers)
-                    : ReadDropped(data) is { } value ? target.DropEnter(value, x, y, (DragEffects)(allowed & 7), modifiers)
-                    : DragEffects.None
-                ) & allowed;
-        }
-
+        EndOsDrag();
+        _osDragData = data;
+        _ = data->AddRef();
+        _osDragOwn = IsOwnDrag(data);
+        _osDragValue = _osDragOwn ? null : ReadDropped(data);
+        uint effect = RouteOsDrag(NativeViewDropKind.Over, keyState, point, allowed);
         if (_dropHelper is not null)
         {
             var at = new POINT { x = point.x, y = point.y };
@@ -391,13 +393,7 @@ public sealed unsafe partial class Win32Window
     /// <returns>The effect a drop would choose now.</returns>
     internal uint DropOver(uint keyState, POINTL point, uint allowed)
     {
-        uint effect = 0;
-        if (ExternalDrops is { } target)
-        {
-            (int x, int y) = ClientPoint(point);
-            effect = (uint)target.DropOver(x, y, Ole.Modifiers(keyState)) & allowed;
-        }
-
+        uint effect = RouteOsDrag(NativeViewDropKind.Over, keyState, point, allowed);
         if (_dropHelper is not null)
         {
             var at = new POINT { x = point.x, y = point.y };
@@ -412,7 +408,8 @@ public sealed unsafe partial class Win32Window
     /// </summary>
     internal void DropLeave()
     {
-        ExternalDrops?.DropLeave();
+        _ = RouteOsDrag(NativeViewDropKind.Leave, 0, default, 0);
+        EndOsDrag();
         if (_dropHelper is not null)
         {
             _ = _dropHelper->DragLeave();
@@ -429,13 +426,8 @@ public sealed unsafe partial class Win32Window
     /// <returns>The effect the drop chose.</returns>
     internal uint DropDrop(IDataObject* data, uint keyState, POINTL point, uint allowed)
     {
-        uint effect = 0;
-        if (ExternalDrops is { } target)
-        {
-            (int x, int y) = ClientPoint(point);
-            effect = (uint)target.Drop(x, y, Ole.Modifiers(keyState)) & allowed;
-        }
-
+        uint effect = RouteOsDrag(NativeViewDropKind.Drop, keyState, point, allowed);
+        EndOsDrag();
         if (_dropHelper is not null)
         {
             var at = new POINT { x = point.x, y = point.y };
@@ -443,6 +435,85 @@ public sealed unsafe partial class Win32Window
         }
 
         return effect;
+    }
+
+    // Gives one of the OS's calls to the native view in front at the point, else to the input as a drag of the app: the drag of the app
+    // starts when the point first leaves the views, and ends when it comes over one (design §5.0.6, "OS からのドロップ").
+    private uint RouteOsDrag(NativeViewDropKind kind, uint keyState, POINTL point, uint allowed)
+    {
+        if (ExternalDrops is not { } target)
+        {
+            return 0;
+        }
+
+        (int x, int y) = kind == NativeViewDropKind.Leave ? default : ClientPoint(point);
+        if (!_osDragOwn && target.DropOnNativeView(kind, (nint)_osDragData, (int)keyState, x, y, (DragEffects)(allowed & 7)) is { } viewEffect)
+        {
+            if (_osDragInInput)
+            {
+                _osDragInInput = false;
+                target.DropLeave();
+            }
+
+            return (uint)viewEffect & allowed;
+        }
+
+        KeyModifiers modifiers = Ole.Modifiers(keyState);
+        switch (kind)
+        {
+            case NativeViewDropKind.Leave:
+                if (_osDragInInput)
+                {
+                    _osDragInInput = false;
+                    target.DropLeave();
+                }
+
+                return 0;
+            case NativeViewDropKind.Drop:
+                if (!_osDragInInput && !EnterInput(target, x, y, allowed, modifiers, out _))
+                {
+                    return 0;
+                }
+
+                _osDragInInput = false;
+                return (uint)target.Drop(x, y, modifiers) & allowed;
+            default:
+                if (!_osDragInInput)
+                {
+                    return EnterInput(target, x, y, allowed, modifiers, out DragEffects entered) ? (uint)entered & allowed : 0;
+                }
+
+                return (uint)target.DropOver(x, y, modifiers) & allowed;
+        }
+    }
+
+    // Starts the input's drag of the OS's drag: the app's own drag, or the value read at the enter. Returns whether it started.
+    private bool EnterInput(IExternalDropTarget target, int x, int y, uint allowed, KeyModifiers modifiers, out DragEffects effect)
+    {
+        if (_osDragOwn)
+        {
+            effect = target.DropReturn(x, y, modifiers);
+        }
+        else if (_osDragValue is { } value)
+        {
+            effect = target.DropEnter(value, x, y, (DragEffects)(allowed & 7), modifiers);
+        }
+        else
+        {
+            effect = DragEffects.None;
+            return false;
+        }
+
+        _osDragInInput = true;
+        return true;
+    }
+
+    private void EndOsDrag()
+    {
+        _osDragInInput = false;
+        _osDragOwn = false;
+        _osDragValue = null;
+        Com.Release(ref _osDragData);
     }
 
     // While OLE's DoDragDrop runs its loop, the timer runs the frames waiting, every window's (design §2.11.1).

@@ -3,8 +3,8 @@ namespace XylemUI;
 /// <summary>
 /// A part the window shows but does not draw: a layer of the OS's compositor over the window's picture, such as a web view's (design
 /// §5.0.6). A draw function gives its place with <see cref="DrawingContext.NativeView"/>, and the renderer of the window makes the
-/// layer and tells the part. Every call comes on the UI thread: <see cref="Pointer"/> and <see cref="TakeKeyboard"/> while an input is
-/// delivered or the focus moves, the others while a frame is drawn or the window closes. A part that changes its layer's content outside
+/// layer and tells the part. Every call comes on the UI thread: <see cref="Pointer"/>, <see cref="Drop"/>, and <see cref="TakeKeyboard"/>
+/// while an input is delivered or the focus moves, the others while a frame is drawn or the window closes. A part that changes its layer's content outside
 /// a frame asks the window to show it (<see cref="INativeViewSite.ContentChanged"/>).
 /// </summary>
 internal interface INativeView
@@ -70,4 +70,12 @@ internal interface INativeView
     /// (<see cref="Detached"/>). It is told once, whether it has a layer or not.
     /// </summary>
     void WindowClosing() { }
+
+    /// <summary>
+    /// Gives the part a drag from outside the app over it (design §5.0.6, "OS からのドロップ"): it came over the part, moved, left, or dropped.
+    /// No drop target of the nodes around it sees the drag while it is over the part. A part that takes no drop does nothing.
+    /// </summary>
+    /// <param name="drop">What the drag did, its data, and where it is in the part's box.</param>
+    /// <returns>The effect a drop would choose now, or the one the drop chose; <see cref="DragEffects.None"/> for the leave.</returns>
+    DragEffects Drop(in NativeViewDrop drop) => DragEffects.None;
 }
