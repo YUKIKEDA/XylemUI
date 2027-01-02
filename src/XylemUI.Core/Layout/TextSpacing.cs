@@ -17,6 +17,14 @@ public enum TextSpacing : byte
     /// </summary>
     TrimPunctuation = 1,
 
+    /// <summary>
+    /// 1/8 of the size of the character before it is added between Japanese (Han and kana) and Latin text: where an ideograph
+    /// meets a letter or digit that is not full width, and nowhere beside a space, punctuation, or a symbol. The space is no
+    /// character: it is copied as nothing, the caret crosses it in one step, and a line that starts or ends there has none. Code
+    /// ranges take none inside them.
+    /// </summary>
+    AutoSpace = 2,
+
     /// <summary>The default: <see cref="TrimPunctuation"/>.</summary>
     Default = TrimPunctuation,
 }

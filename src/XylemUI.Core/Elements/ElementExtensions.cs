@@ -860,7 +860,7 @@ public static partial class ElementExtensions
     public static Element TextSpacing(this Element element, global::XylemUI.TextSpacing value)
     {
         UiThread.VerifyAccess();
-        if ((value & ~global::XylemUI.TextSpacing.TrimPunctuation) != 0)
+        if ((value & ~(global::XylemUI.TextSpacing.TrimPunctuation | global::XylemUI.TextSpacing.AutoSpace)) != 0)
         {
             throw new ArgumentOutOfRangeException(nameof(value), value, "The spacing is a combination of the values of TextSpacing.");
         }

@@ -229,6 +229,13 @@ internal sealed class TextLeaf
     public TextSpacing Spacing => (TextSpacing)(_spacing & ~(OwnSpacingBit | OwnReadingOrderBit | LayoutOrderBit | CodeBit));
 
     /// <summary>
+    /// Gets the spacing the text is shaped with: <see cref="Spacing"/>, or <see cref="TextSpacing.None"/> for code, whose columns
+    /// an inherited spacing would break (design §4.14, "和文と欧文の間"; CSS Text 4 gives <c>pre</c> and <c>code</c>
+    /// <c>text-spacing: none</c>).
+    /// </summary>
+    public TextSpacing ShapedSpacing => (_spacing & CodeBit) != 0 ? TextSpacing.None : Spacing;
+
+    /// <summary>
     /// Gets or sets a value indicating whether the leaf set its spacing of punctuation itself, which its ancestors do not change.
     /// </summary>
     public bool OwnSpacing
@@ -290,6 +297,8 @@ internal sealed class TextLeaf
     /// <summary>
     /// Makes every line run left to right for good, whatever its text and the locale: lines of code keep their indentation and their
     /// comment marks at the left (design §4.2, "コードの行").
+    /// Its text is shaped with no spacing of punctuation and no space between Japanese and Latin text, whatever it inherits
+    /// (<see cref="ShapedSpacing"/>).
     /// </summary>
     public void RunAsCode()
     {

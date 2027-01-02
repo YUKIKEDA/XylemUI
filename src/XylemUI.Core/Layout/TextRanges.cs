@@ -14,6 +14,7 @@ namespace XylemUI;
 /// <param name="Language">The language, or <see langword="null"/>.</param>
 /// <param name="LetterSpacing">The logical pixels added to each grapheme cluster's advance, or <see langword="null"/>.</param>
 /// <param name="Features">The OpenType features, or <see langword="null"/>.</param>
+/// <param name="Code">Whether the range is code, with no space between Japanese and Latin text inside it (<see cref="SpanStyle.Code"/>).</param>
 internal readonly record struct LayoutRun(
     int Start,
     int Length,
@@ -21,7 +22,8 @@ internal readonly record struct LayoutRun(
     float? Size,
     TextLanguage? Language,
     float? LetterSpacing,
-    FontFeatures? Features
+    FontFeatures? Features,
+    bool Code = false
 )
 {
     /// <inheritdoc/>
@@ -47,7 +49,8 @@ internal readonly record struct LayoutRun(
         && Size == style.Size
         && Language == style.Language
         && LetterSpacing == style.LetterSpacing
-        && ReferenceEquals(Features, style.Features);
+        && ReferenceEquals(Features, style.Features)
+        && Code == style.Code;
 }
 
 /// <summary>
@@ -389,7 +392,16 @@ internal sealed class TextRanges
         else
         {
             Grow(ref _layout, _layoutCount);
-            _layout[_layoutCount++] = new LayoutRun(start, length, style.Font, style.Size, style.Language, style.LetterSpacing, style.Features);
+            _layout[_layoutCount++] = new LayoutRun(
+                start,
+                length,
+                style.Font,
+                style.Size,
+                style.Language,
+                style.LetterSpacing,
+                style.Features,
+                style.Code
+            );
         }
 
         if (_paintCount > 0 && _paint[_paintCount - 1].SameLook(style, link) && TextShadows.Same(ShadowsOf(_paint[_paintCount - 1]), style.Shadows))

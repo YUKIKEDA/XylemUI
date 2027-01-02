@@ -198,6 +198,7 @@ internal sealed partial class ShapingResult
         _trimUnsafeCount = 0;
         int covered = 0;
         int room = 0;
+        bool autoSpace = false;
 
         // The text is searched once, and its runs only when it has such a character: a search of each run cost a text of 917 runs,
         // one emoji in each word, 2.6 % of its shaping (PR #2096, on an Intel N100).
@@ -211,6 +212,7 @@ internal sealed partial class ShapingResult
             }
 
             covered += run.Length;
+            autoSpace |= styles[r].AutoSpace;
             AddRun(run, styles[r]);
             if (room < placeholders.Length && placeholders[room] < covered)
             {
@@ -290,6 +292,7 @@ internal sealed partial class ShapingResult
             throw new ArgumentException("The font runs do not cover the text in order.", nameof(runs));
         }
 
+        AddAutoSpaces(text, autoSpace);
         MarkTrimmedPairs();
         SumAdvances();
     }
@@ -865,6 +868,17 @@ internal sealed partial class ShapingResult
             {
                 ShapedGlyph glyph = shaped[g];
                 float spaced = Spacing(scratch, shaped, g, style.LetterSpacing);
+
+                // The space between Japanese and Latin text, inside the line only: the line's end takes none.
+                if (_spaceCount > 0)
+                {
+                    int next = g + 1 < shaped.Length ? shaped[g + 1].Cluster + contextStart : runEnd;
+                    if (next != glyph.Cluster + contextStart && next < contextEnd)
+                    {
+                        spaced += AutoSpaceAt(next);
+                    }
+                }
+
                 var laid = new LaidGlyph(
                     glyph.GlyphId,
                     glyph.Cluster + contextStart,
@@ -976,7 +990,11 @@ internal sealed partial class ShapingResult
     // method it replaces was: NativeAOT called it from Wrap<NoTabs> without the hint, and wrapping took 8 to 13 % longer (PR #2097).
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private float TrimmedWidth<T>(int start, int end)
-        where T : struct, ITabStops => T.Any ? Width(start, TrimSpacesAndTabs(start, end)) : _x[TrimSpaces(start, end)] - _x[start];
+        where T : struct, ITabStops
+    {
+        int trimmed = T.Any ? TrimSpacesAndTabs(start, end) : TrimSpaces(start, end);
+        return (T.Any ? Width(start, trimmed) : _x[trimmed] - _x[start]) - AutoSpaceAt(trimmed);
+    }
 
     // The width of a line's text from its start: the difference of the running sums, and with tabs, each tab taken to its stop.
     // Wrap asks it for each break opportunity of a line, from the same start and with a later end: the tabs it has taken to their
@@ -1218,7 +1236,7 @@ internal sealed partial class ShapingResult
         int last = first;
         for (int boundary = first; boundary < limit; )
         {
-            if (_x[boundary] - _x[start] > width + Tolerance)
+            if (_x[boundary] - _x[start] - AutoSpaceAt(boundary) > width + Tolerance)
             {
                 break;
             }

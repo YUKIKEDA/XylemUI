@@ -251,7 +251,7 @@ internal static class DocumentBlocks
     {
         InlineMarks marks = run.Marks;
         InlineStyle? own = run.Style;
-        SpanStyle style = (marks & InlineMarks.Code) != 0 ? look.Code : default;
+        SpanStyle style = (marks & InlineMarks.Code) != 0 ? look.Code with { Code = true } : default;
         if ((marks & (InlineMarks.Strong | InlineMarks.Emphasis)) != 0 || own?.FontFamily is not null)
         {
             FontRequest font = style.Font ?? outer.Font ?? FontRequest.Default;
