@@ -713,6 +713,7 @@ return SceneErrors.Finish(
         "timeline" => TimelineCost.Run(),
         "table" => TableCost.Run(),
         "datagrid-sort" => DataGridSortCost.Run(),
+        "datagrid-scroll" => DataGridScrollCost.Run(),
         "table-fluent" => TableCost.RunFluent(),
         "datagrid-edit" => TableCost.RunGrid(),
         "datagrid-copy" => GridCopyCost.Run(),
