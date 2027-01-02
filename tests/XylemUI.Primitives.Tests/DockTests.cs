@@ -1301,8 +1301,8 @@ public sealed partial class DockTests
     }
 
     /// <summary>
-    /// A drag of a line lays the rows of a panel out about as often as a split view alone does, which is 3 times a frame: the boxes of
-    /// the dock around the content do not multiply the layouts.
+    /// A drag of a line lays the rows of a panel out about twice a frame, as a split view alone does: the boxes of the dock
+    /// around the content do not multiply the layouts.
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -1312,8 +1312,9 @@ public sealed partial class DockTests
     /// - 100 moves by 2, each to a place not met before, each with its frame.
     ///
     /// Expected:
-    /// - At most 4 layout runs a row and a frame on average, and every move changed the width. A frame has 3, and one in eight has 5,
-    ///   as a box above the content asks for more sizes than a node's measure cache keeps (Issue #1361).
+    /// - Every move changed the width, and a row has at most 2.25 layout runs a frame on average: one that measures its height, one that
+    ///   places it, and every eighth frame another measuring one, as a node keeps four measured sizes. With a cell around the content
+    ///   that asks for its size, the average is 2.43.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -1340,7 +1341,7 @@ public sealed partial class DockTests
         _ = scene.App.PumpAndSettle();
 
         Assert.Equal((40, 100), (scene.Rows.Count, changed));
-        Assert.InRange((double)runs / (40 * 100), 1, 4);
+        Assert.InRange((double)runs / (40 * 100), 2, 2.25);
     }
 
     /// <summary>
