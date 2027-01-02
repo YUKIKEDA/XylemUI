@@ -19,9 +19,9 @@ namespace XylemUI.E2E;
 //   *_gpu                       the GPU's time of the frame; null where the GPU gave none: gpu_frames_skipped counts the frames not
 //                               measured while older ones had no result yet, gpu_clock_changes those whose clock changed
 //   *_done                      in frames of their own: from the end of the draw, with the present, until the GPU had finished the
-//                               frame; it may hold a wait for the display
+//                               frame, each after a pause in which the display takes the frame before it
 //   *_interval                  from the frame's start to the next one's: a frame that held the compositor up has a longer one
-//   missed_frames               the intervals longer than 1.5 refreshes of the monitor, of `frames`
+//   missed_frames               the intervals longer than 1.5 refreshes of the monitor, of `frames`; missed_frames_open, those with the popups open
 //   steady_bytes                the bytes the UI thread allocated in those 18
 //   remakes_per_opening         how often a picture got another place or size while open
 //   video_*_mb                  the process's video memory before the first opening, open, and after the last closing
@@ -117,6 +117,7 @@ internal static unsafe class PopupOverViewCost
         int missed = 0;
         long started = 0;
         string shownPart = string.Empty;
+        int missedOpen = 0;
         double longest = 1_500.0 / MonitorChoice.RefreshHz;
         for (int round = 0; round < rounds; round++)
         {
@@ -152,6 +153,8 @@ internal static unsafe class PopupOverViewCost
         {
             for (int i = 0; i < Frames * 2; i++)
             {
+                // With no pause some runs took a refresh's length for each frame, open and closed alike, for the GPU held the frame back.
+                Sleep(40);
                 (_, double present, _) = Frame(renderer, i < Frames ? open[i] : closed);
                 long presented = Stopwatch.GetTimestamp();
                 _ = WaitForSingleObject((HANDLE)renderer.LastFrameDoneEvent, 1_000);
@@ -171,6 +174,7 @@ internal static unsafe class PopupOverViewCost
         report.Number("remakes_per_opening", remakes);
         report.Number("frames", rounds * Frames * 2);
         report.Number("missed_frames", missed);
+        report.Number("missed_frames_open", missedOpen);
         report.Number("gpu_clock_changes", renderer.GpuClockChanges);
         report.Number("gpu_frames_skipped", renderer.GpuFramesSkipped);
         report.Number("steady_bytes", allocated);
@@ -204,6 +208,7 @@ internal static unsafe class PopupOverViewCost
                     double interval = Stopwatch.GetElapsedTime(started, at).TotalMilliseconds;
                     times[shownPart + "_interval"].Add(interval);
                     missed += interval > longest ? 1 : 0;
+                    missedOpen += interval > longest && shownPart.StartsWith("open", StringComparison.Ordinal) ? 1 : 0;
                 }
 
                 started = at;
