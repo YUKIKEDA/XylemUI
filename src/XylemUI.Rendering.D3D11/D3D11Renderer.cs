@@ -1159,7 +1159,7 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
     /// <param name="atlas">The glyph atlas the glyph runs of the lists were written from; null when they have none.</param>
     /// <param name="images">
     /// The app's images, which the lists' images point into; null when they have none. Its queues are emptied after the
-    /// uploads, so a cache is drawn by one renderer only.
+    /// uploads, whose textures every renderer on the device draws: a cache is drawn by the renderers of one device only.
     /// </param>
     /// <exception cref="InvalidOperationException">The calling thread is not the UI thread.</exception>
     /// <exception cref="ArgumentException">
